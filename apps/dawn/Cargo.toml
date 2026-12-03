@@ -8,3 +8,6 @@ license.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 dawn-ui = { path = "../../crates/dawn-ui" }
+
+[build-dependencies]
+embed-resource = "3.0"
