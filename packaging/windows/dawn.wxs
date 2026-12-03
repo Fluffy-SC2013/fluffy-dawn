@@ -50,7 +50,9 @@
               <CreateFolder>
                 <!-- Modify access belongs to the installing user, not all users;
                      executable-directory permissions remain unchanged. -->
-                <PermissionEx Sddl="D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;[UserSID])" />
+                <!-- FormattedSDDLText resolves environment-account references,
+                     but does not expand ordinary MSI properties such as UserSID. -->
+                <PermissionEx Sddl="D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;&lt;[%USERDOMAIN]\[%USERNAME]&gt;)" />
               </CreateFolder>
               <RegistryValue Root="HKLM" Key="Software\FluffyDawn" Name="DataDirectory"
                              Value="[DAWNDATADIR]" Type="string" KeyPath="yes" />

@@ -3,6 +3,7 @@ param(
     [ValidateSet('zh-CN', 'en-US')][string]$Culture = 'zh-CN',
     [string]$WixBin,
     [string]$VCRuntimeDll,
+    [ValidatePattern('^[A-Za-z0-9-]*$')][string]$PackageRevision = '',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -62,8 +63,21 @@ try {
     [System.IO.File]::WriteAllText($licenseRtf, ('{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\f0\fs20 ' + $escapedLicense + '}'), [System.Text.Encoding]::ASCII)
     $productLanguage = if ($Culture -eq 'zh-CN') { '2052' } else { '1033' }
     $productCodepage = if ($Culture -eq 'zh-CN') { '936' } else { '1252' }
+    # Unlike ordinary Formatted fields, native MSI FormattedSDDLText does not
+    # expand public/private properties. Validate before creating another MSI.
+    [xml]$installerSource = Get-Content -LiteralPath (Join-Path $projectRoot 'packaging\windows\dawn.wxs') -Raw
+    $namespace = New-Object System.Xml.XmlNamespaceManager($installerSource.NameTable)
+    $namespace.AddNamespace('w', 'http://schemas.microsoft.com/wix/2006/wi')
+    foreach ($permission in $installerSource.SelectNodes('//w:PermissionEx', $namespace)) {
+        $sddl = $permission.GetAttribute('Sddl')
+        if ($sddl -match '\[(?!%)[^\]]+\]') { throw 'SDDL cannot contain MSI property references; use documented environment-account references' }
+        $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $resolvedSddl = $sddl.Replace('<[%USERDOMAIN]\[%USERNAME]>', $sid)
+        $null = New-Object System.Security.AccessControl.RawSecurityDescriptor($resolvedSddl)
+    }
     $objectPath = Join-Path $packageBuildDir "dawn-$Culture.wixobj"
-    $outputPath = Join-Path $packageOutputDir "DAWN-$productVersion-x64-$Culture.msi"
+    $revisionSuffix = if ($PackageRevision) { "-$PackageRevision" } else { '' }
+    $outputPath = Join-Path $packageOutputDir "DAWN-$productVersion-x64-$Culture$revisionSuffix.msi"
     & (Join-Path $WixBin 'candle.exe') -nologo -arch x64 `
         "-dProjectRoot=$projectRoot" "-dReleaseDir=$releaseDir" `
         "-dProductVersion=$productVersion" "-dProductLanguage=$productLanguage" "-dProductCodepage=$productCodepage" "-dLicenseRtf=$licenseRtf" "-dRuntimeDll=$VCRuntimeDll" `

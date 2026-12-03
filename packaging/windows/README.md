@@ -11,7 +11,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1
 powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1 -Culture en-US
 ```
 
-已完成 release 构建时，可使用 `-SkipBuild` 仅重新制作安装包。该选项不验证 exe 与源代码的新旧关系，仅适合明确知道构建已更新的开发者。
+已完成 release 构建时，可使用 `-SkipBuild` 仅重新制作安装包。可用 `-PackageRevision permissions-fix` 给安装包文件名添加修订后缀，避免与旧包混淆。该选项不验证 exe 与源代码的新旧关系，仅适合明确知道构建已更新的开发者。
 
 输出：`target/msi/DAWN-<版本>-x64-<语言>.msi` 及对应 `.sha256`。版本读取 Cargo 元数据。MSI 不包含开发机的配置、缓存、个人游戏路径或存档，不自动启动 Dawn 或游戏。
 
@@ -46,3 +46,11 @@ msiexec /i "DAWN-0.1.0-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v inst
 ```
 
 `INSTALLFOLDER` 是安装包公开的目录属性。若使用系统账户或其他管理员账户集中部署，需由部署管理员核对最终使用者对 data 的权限。
+
+## data 权限修复记录
+
+旧包在原生 MsiLockPermissionsEx 的 SDDL 中使用了 `[UserSID]`，安装时出现安全描述符解析错误。该字段不支持普通 MSI 属性替换。修复版使用微软文档规定的 `<[%USERDOMAIN]\[%USERNAME]>` 账户格式，仍只为安装用户开放 data 的修改权限。构建脚本拒绝 SDDL 中的普通属性，并用当前账户 SID 替换环境账户模板进行语法检查；这不代替用户的实际安装验收。
+
+参考：[Microsoft FormattedSDDLText](https://learn.microsoft.com/en-us/windows/win32/msi/formattedsddltext)。
+
+修复包验收：重新下载文件名带 `permissions-fix` 的 MSI，选择普通测试目录安装，确认不再报 1943/安全描述符错误；再以普通权限启动 Dawn，验证 data 中主题和语言配置可写、重启后保留。
