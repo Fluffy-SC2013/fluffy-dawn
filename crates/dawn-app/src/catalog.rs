@@ -1,0 +1,228 @@
+//! Metadata-backed content catalog. Filenames never determine categories.
+use dawn_domain::ScanSnapshot;
+use dawn_scp::{InstalledMod, ModOrigin};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    All,
+    Maps,
+    Assets,
+    Mods,
+    Original,
+    Other,
+}
+impl Category {
+    pub const ALL: [Self; 6] = [
+        Self::All,
+        Self::Maps,
+        Self::Assets,
+        Self::Mods,
+        Self::Original,
+        Self::Other,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "全部",
+            Self::Maps => "地图",
+            Self::Assets => "资产",
+            Self::Mods => "模组",
+            Self::Original => "原版",
+            Self::Other => "其他",
+        }
+    }
+}
+#[derive(Clone, Debug)]
+pub struct ContentItem {
+    pub id: String,
+    pub name: String,
+    pub paths: Vec<String>,
+    pub size: u64,
+    pub modified_ms: Option<i64>,
+    pub categories: Vec<Category>,
+    pub kinds: Vec<String>,
+    pub managed: bool,
+    pub native: bool,
+    pub version: Option<String>,
+}
+impl ContentItem {
+    pub fn matches(&self, category: Category) -> bool {
+        category == Category::All || self.categories.contains(&category)
+    }
+}
+fn key(path: &str) -> String {
+    path.replace('\\', "/").to_lowercase()
+}
+pub fn categories(kinds: &[String], native: bool) -> Vec<Category> {
+    let mut result = Vec::new();
+    for kind in kinds {
+        let category = match kind.to_lowercase().as_str() {
+            "map" | "maps" | "terrain" | "region" => Category::Maps,
+            "asset" | "assets" | "building" | "prop" | "texture" | "road" | "lot" | "vehicle"
+            | "tree" => Category::Assets,
+            "mod" | "code" | "script" | "gameplay" | "ui" | "tweak" => Category::Mods,
+            _ => continue,
+        };
+        if !result.contains(&category) {
+            result.push(category);
+        }
+    }
+    if result.is_empty() {
+        result.push(if native {
+            Category::Original
+        } else {
+            Category::Other
+        });
+    }
+    result
+}
+pub fn build(scan: &ScanSnapshot, installed: &[InstalledMod], locale: &str) -> Vec<ContentItem> {
+    let mut items = Vec::new();
+    let mut recorded = BTreeSet::new();
+    let root = scan.game.as_ref().map(|g| std::path::Path::new(&g.root));
+    for module in installed {
+        let paths: Vec<String> = module
+            .files
+            .iter()
+            .map(|file| {
+                root.map(|r| r.join(&file.install_path).to_string_lossy().into_owned())
+                    .unwrap_or_else(|| file.install_path.clone())
+            })
+            .collect();
+        for path in &paths {
+            recorded.insert(key(path));
+        }
+        let modified_ms = scan
+            .packages
+            .iter()
+            .filter(|p| paths.iter().any(|path| key(path) == key(&p.path)))
+            .filter_map(|p| p.modified_ms)
+            .max();
+        let native = module.origin == ModOrigin::NativePackage;
+        items.push(ContentItem {
+            id: module.id.clone(),
+            name: module
+                .name
+                .get(locale)
+                .or_else(|| module.name.get("en-US"))
+                .or_else(|| module.name.values().next())
+                .cloned()
+                .unwrap_or_else(|| module.id.clone()),
+            paths,
+            size: module.files.iter().map(|f| f.size).sum(),
+            modified_ms,
+            categories: categories(&module.content_kinds, native),
+            kinds: module.content_kinds.clone(),
+            managed: true,
+            native,
+            version: Some(module.version.clone()),
+        });
+    }
+    for package in &scan.packages {
+        if recorded.contains(&key(&package.path)) {
+            continue;
+        }
+        items.push(ContentItem {
+            id: package.path.clone(),
+            name: package.name.clone(),
+            paths: vec![package.path.clone()],
+            size: package.size,
+            modified_ms: package.modified_ms,
+            categories: vec![Category::Original],
+            kinds: Vec::new(),
+            managed: false,
+            native: true,
+            version: None,
+        });
+    }
+    items.sort_by_key(|i| i.name.to_lowercase());
+    items
+}
+pub fn page_range(
+    total: usize,
+    requested: usize,
+    size: usize,
+) -> (usize, usize, std::ops::Range<usize>) {
+    let size = size.max(1);
+    let pages = total.div_ceil(size).max(1);
+    let page = requested.min(pages - 1);
+    (page, pages, page * size..((page + 1) * size).min(total))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unknown_native_stays_original() {
+        assert_eq!(
+            categories(&["mixed".into()], true),
+            vec![Category::Original]
+        );
+        assert_eq!(categories(&[], false), vec![Category::Other]);
+        assert_eq!(
+            categories(&["map".into(), "building".into()], true),
+            vec![Category::Maps, Category::Assets]
+        );
+    }
+    #[test]
+    fn pagination_clamps_and_handles_empty() {
+        assert_eq!(page_range(27, 2, 10), (2, 3, 20..27));
+        assert_eq!(page_range(3, 5, 10), (0, 1, 0..3));
+        assert_eq!(page_range(0, 0, 10), (0, 1, 0..0));
+    }
+    #[test]
+    fn metadata_wins_and_multifile_records_are_not_duplicated() {
+        let mut scan = ScanSnapshot::default();
+        scan.game = Some(dawn_domain::GameInstallation {
+            root: "C:/Game".into(),
+            data_dir: "C:/Game/SimCityData".into(),
+            exe: None,
+            source: "test".into(),
+            products: vec![],
+            package_count: 0,
+        });
+        scan.packages.push(dawn_domain::UnmanagedPackage {
+            name: "map_guess.package".into(),
+            path: "c:/game/simcitydata/MAP_GUESS.package".into(),
+            size: 10,
+            modified_ms: Some(5),
+        });
+        let module = InstalledMod {
+            id: "typed-asset".into(),
+            version: "1".into(),
+            origin: ModOrigin::NativePackage,
+            name: [("en-US".into(), "Building".into())].into_iter().collect(),
+            content_kinds: vec!["building".into()],
+            dependencies: Default::default(),
+            playsets: vec![],
+            files: vec![dawn_scp::ScpFile {
+                release_path: "map_guess.package".into(),
+                install_name: "map_guess.package".into(),
+                install_path: "SimCityData/map_guess.package".into(),
+                sha256: "x".into(),
+                size: 10,
+                kind: "native-package".into(),
+                role: "main".into(),
+            }],
+        };
+        let result = build(&scan, &[module], "zh-CN");
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].categories, vec![Category::Assets]);
+        assert_eq!(result[0].name, "Building");
+        assert_eq!(result[0].modified_ms, Some(5));
+    }
+
+    #[test]
+    fn filename_is_not_type_evidence() {
+        let mut scan = ScanSnapshot::default();
+        scan.packages.push(dawn_domain::UnmanagedPackage {
+            name: "map_asset.package".into(),
+            path: "x/map_asset.package".into(),
+            size: 1,
+            modified_ms: None,
+        });
+        assert_eq!(
+            build(&scan, &[], "zh-CN")[0].categories,
+            vec![Category::Original]
+        );
+    }
+}

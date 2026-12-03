@@ -1,5 +1,6 @@
-//! Application state and the read-only management workflows available before
-//! the OpenSCP SDK lands.
+//! Application state, local content management, and SDK-independent workflows.
+
+pub mod catalog;
 
 use dawn_domain::{
     DiagnosticItem, DiagnosticLevel, GameInstallation, PlaysetSummary, SaveRegion, ScanSnapshot,
@@ -9,7 +10,7 @@ pub use dawn_platform::format::{format_bytes, format_ms};
 use dawn_scp::ScpError;
 use dawn_sdk::Sdk;
 use dawn_store::{Settings, SettingsStore};
-use dawn_theme::{AccentPreset, Look, Theme};
+use dawn_theme::{AccentPreset, Look, Palette, Theme};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
@@ -151,6 +152,7 @@ pub struct DawnState {
     pub playset: PlaysetSummary,
     pub scp: ScpUiStatus,
     pub native_mods: Vec<NativeMod>,
+    pub installed: Vec<dawn_scp::InstalledMod>,
     pub toast: Option<ToastMessage>,
     store: SettingsStore,
 }
@@ -163,9 +165,9 @@ impl DawnState {
         let settings_path = config_dir.join("settings.json");
         let store = SettingsStore::new(settings_path.clone());
         let settings = store.load();
-        let theme = Theme::resolve(settings.look, settings.accent);
+        let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
         let scan = platform::scan(settings.game_root.as_deref(), settings.save_root.as_deref());
-        let (scp, native_mods) = read_scp(&scan);
+        let (scp, native_mods, installed) = read_scp(&scan);
 
         let status = if scan.game.is_some() {
             format!(
@@ -189,6 +191,7 @@ impl DawnState {
             playset: PlaysetSummary::default(),
             scp,
             native_mods,
+            installed,
             toast: None,
             store,
         }
@@ -199,9 +202,10 @@ impl DawnState {
             self.settings.game_root.as_deref(),
             self.settings.save_root.as_deref(),
         );
-        let (scp, native_mods) = read_scp(&self.scan);
+        let (scp, native_mods, catalog_records) = read_scp(&self.scan);
         self.scp = scp;
         self.native_mods = native_mods;
+        self.installed = catalog_records;
         self.status = format!(
             "扫描完成 · {} 个区域存档 · {} 个未登记包",
             self.scan.saves.len(),
@@ -218,21 +222,75 @@ impl DawnState {
 
     pub fn set_look(&mut self, look: Look) {
         self.settings.look = look;
-        self.theme = Theme::resolve(self.settings.look, self.settings.accent);
+        self.theme = Theme::resolve(self.settings.look, self.settings.accent)
+            .with_palette(self.settings.palette);
         self.persist_settings();
     }
 
     pub fn set_accent(&mut self, accent: AccentPreset) {
         self.settings.accent = accent;
-        self.theme = Theme::resolve(self.settings.look, self.settings.accent);
+        self.settings
+            .palette_accents
+            .insert(self.settings.palette.label().into(), accent);
+        self.theme = Theme::resolve(self.settings.look, self.settings.accent)
+            .with_palette(self.settings.palette);
         self.persist_settings();
     }
 
     pub fn reset_theme(&mut self) {
+        self.settings.palette = Palette::Brand;
+        self.settings.motion = true;
+        self.settings.gradients = true;
         self.settings.look = Look::Dark;
         self.settings.accent = AccentPreset::OpenScpBlue;
-        self.theme = Theme::resolve(self.settings.look, self.settings.accent);
+        self.theme = Theme::resolve(self.settings.look, self.settings.accent)
+            .with_palette(self.settings.palette);
         self.persist_settings();
+    }
+
+    pub fn set_palette(&mut self, palette: Palette) {
+        self.settings
+            .palette_accents
+            .insert(self.settings.palette.label().into(), self.settings.accent);
+        self.settings.palette = palette;
+        self.settings.look = Look::Dark;
+        self.settings.accent = self
+            .settings
+            .palette_accents
+            .get(palette.label())
+            .copied()
+            .unwrap_or(match palette {
+                Palette::Brand => AccentPreset::OpenScpBlue,
+                Palette::Horizon => AccentPreset::Violet,
+                Palette::Sunrise => AccentPreset::Amber,
+                Palette::Neon | Palette::Ocean => AccentPreset::Teal,
+            });
+        self.theme = Theme::resolve(self.settings.look, self.settings.accent).with_palette(palette);
+        self.persist_settings();
+    }
+    pub fn toggle_glow(&mut self) {
+        self.settings.glow = !self.settings.glow;
+        self.persist_settings();
+    }
+    pub fn toggle_motion(&mut self) {
+        self.settings.motion = !self.settings.motion;
+        self.persist_settings();
+    }
+    pub fn toggle_gradients(&mut self) {
+        self.settings.gradients = !self.settings.gradients;
+        self.persist_settings();
+    }
+
+    pub fn toggle_locale(&mut self) {
+        self.settings.locale = if self.settings.locale == "en-US" {
+            "zh-CN"
+        } else {
+            "en-US"
+        }
+        .into();
+        if let Err(error) = self.store.save(&self.settings) {
+            self.status = error;
+        }
     }
 
     fn persist_settings(&mut self) {
@@ -248,6 +306,11 @@ impl DawnState {
                 self.settings.accent.label()
             );
         }
+    }
+
+    pub fn open_content_location(&self, path: &str) -> Result<(), String> {
+        let parent = Path::new(path).parent().ok_or("文件路径无效")?;
+        platform::open_path(parent)
     }
 
     pub fn open_game_dir(&self) -> Result<(), String> {
@@ -378,8 +441,9 @@ impl DawnState {
                     playsets: playsets.len(),
                     active: Some(active_id.clone()),
                 };
-                let (_, native_mods) = read_scp(&self.scan);
+                let (_, native_mods, catalog_records) = read_scp(&self.scan);
                 self.native_mods = native_mods;
+                self.installed = catalog_records;
                 self.status = format!("已写入 .scp 元数据 · generation {}", report.generation);
                 self.set_toast(
                     ToastLevel::Success,
@@ -602,8 +666,9 @@ impl DawnState {
 
         match dawn_scp::write(&root_canon, &snapshot) {
             Ok(report) => {
-                let (_, native_mods) = read_scp(&self.scan);
+                let (_, native_mods, catalog_records) = read_scp(&self.scan);
                 self.native_mods = native_mods;
+                self.installed = catalog_records;
                 self.scp = ScpUiStatus::Synced {
                     generation: report.generation,
                     mods: installed.len(),
@@ -724,8 +789,9 @@ impl DawnState {
             return Err(format!("写入 .scp 失败：{} ({})", error, error.code()));
         }
 
-        let (_, native_mods) = read_scp(&self.scan);
+        let (_, native_mods, catalog_records) = read_scp(&self.scan);
         self.native_mods = native_mods;
+        self.installed = catalog_records;
         self.status = format!("已移除原生 package · {}", module.id);
         self.set_toast(
             if file_existed {
@@ -904,13 +970,13 @@ impl DawnState {
     }
 }
 
-fn read_scp(scan: &ScanSnapshot) -> (ScpUiStatus, Vec<NativeMod>) {
+fn read_scp(scan: &ScanSnapshot) -> (ScpUiStatus, Vec<NativeMod>, Vec<dawn_scp::InstalledMod>) {
     let Some(game) = &scan.game else {
-        return (ScpUiStatus::Missing, Vec::new());
+        return (ScpUiStatus::Missing, Vec::new(), Vec::new());
     };
     let root = Path::new(&game.root);
     if !root.join(dawn_scp::SCP_DIR).is_dir() {
-        return (ScpUiStatus::Missing, Vec::new());
+        return (ScpUiStatus::Missing, Vec::new(), Vec::new());
     }
     match dawn_scp::read(root) {
         Ok(read) => {
@@ -921,9 +987,9 @@ fn read_scp(scan: &ScanSnapshot) -> (ScpUiStatus, Vec<NativeMod>) {
                 playsets: read.playsets.len(),
                 active: read.manifest.active_playset.clone(),
             };
-            (status, native_mods)
+            (status, native_mods, read.installed)
         }
-        Err(error) => (scp_status_from_error(&error), Vec::new()),
+        Err(error) => (scp_status_from_error(&error), Vec::new(), Vec::new()),
     }
 }
 
