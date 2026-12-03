@@ -1,0 +1,11 @@
+# Context Runtime project rules
+# Add paths that must never enter context collection.
+
+# Build output
+dist/
+build/
+coverage/
+
+# Local secrets
+.env
+.env.*
