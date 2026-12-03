@@ -228,6 +228,15 @@ pub fn tr(text: &str) -> &str {
         }
         "设置未能保存，请重试" => "Could not save your choices. Please try again.",
         "进入 Dawn" => "Open Dawn",
+        "打开" => "Open",
+        "档" => "Save",
+        "原版体验" => "Vanilla experience",
+        "播放集是逻辑配方，不是文件隔离；切换会改变游戏加载的全部包集合。" => {
+            "A collection is a loadout, not file isolation. Switching it changes the game's entire active package set."
+        }
+        "默认主题色来自 OpenSCP #0878FE；强调色切换参考 Horizon。" => {
+            "The default accent is OpenSCP #0878FE; accent switching is inspired by Horizon."
+        }
         _ => text,
     }
 }
@@ -263,4 +272,71 @@ pub fn set_glow(value: bool) {
 }
 pub fn glow() -> bool {
     GLOW.get()
+}
+
+#[path = "i18n/messages.rs"]
+mod messages;
+/// Only launcher-owned messages pass through this function; user content stays opaque.
+pub fn message(text: &str) -> String {
+    if !is_english() {
+        return text.to_owned();
+    }
+    let translated = tr(text);
+    if translated != text {
+        return translated.to_owned();
+    }
+    messages::translate(text).unwrap_or_else(|| text.to_owned())
+}
+pub fn collection_name(name: &str, builtin: bool) -> String {
+    if builtin && name == "原版体验" {
+        tr("原版体验").to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+    #[test]
+    fn every_literal_ui_translation_has_english() {
+        set_locale("en-US");
+        let source = include_str!("lib.rs");
+        for (offset, _) in source.match_indices("tr(") {
+            let rest = source[offset + 3..].trim_start();
+            let Some(rest) = rest.strip_prefix('"') else {
+                continue;
+            };
+            let text = rest.split('"').next().unwrap();
+            if !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) {
+                continue;
+            }
+            if matches!(text, "中 / EN" | "中文 / EN") {
+                continue;
+            }
+            assert_ne!(tr(text), text, "Missing English translation: {text}");
+        }
+    }
+    #[test]
+    fn builtin_names_are_localized_but_custom_names_are_opaque() {
+        set_locale("en-US");
+        assert_eq!(tr("打开"), "Open");
+        assert_eq!(collection_name("原版体验", true), "Vanilla experience");
+        assert_eq!(collection_name("原版体验", false), "原版体验");
+        assert_eq!(collection_name("我的城市", false), "我的城市");
+        assert_eq!(
+            message("已安装原生 package · 我的城市.package"),
+            "Installed native package · 我的城市.package"
+        );
+        assert_eq!(
+            message("文件已备份到 D:/存档/城市.package"),
+            "Files backed up to D:/存档/城市.package"
+        );
+        assert_eq!(message("玩家命名，保持原文"), "玩家命名，保持原文");
+        set_locale("zh-CN");
+        assert_eq!(
+            message("已安装原生 package · 我的城市.package"),
+            "已安装原生 package · 我的城市.package"
+        );
+    }
 }

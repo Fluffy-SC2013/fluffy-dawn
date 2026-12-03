@@ -503,7 +503,7 @@ impl DawnState {
             return Err(message);
         }
 
-        let Some(source) = pick_native_source() else {
+        let Some(source) = pick_native_source(&self.settings.locale) else {
             return Ok(());
         };
         if !source.is_file()
@@ -516,7 +516,7 @@ impl DawnState {
             return Err(message);
         }
 
-        let Some(target_dir) = pick_native_target(&game.data_dir) else {
+        let Some(target_dir) = pick_native_target(&game.data_dir, &self.settings.locale) else {
             return Ok(());
         };
 
@@ -874,10 +874,26 @@ impl DawnState {
                 detail: format!(
                     "{} · 来源：{} · {} 个顶层包 · 产品：{}",
                     game.root,
-                    game.source,
+                    if self.settings.locale == "en-US" {
+                        match game.source.as_str() {
+                            "设置中的手动路径" => "Custom installation folder",
+                            "常见安装路径" => "Standard installation folder",
+                            "目录扫描" => "Folder scan",
+                            "32 位注册表" => "32-bit registry",
+                            "64 位注册表" => "64-bit registry",
+                            other => other,
+                        }
+                    } else {
+                        &game.source
+                    },
                     game.package_count,
                     if game.products.is_empty() {
-                        "未知".to_string()
+                        if self.settings.locale == "en-US" {
+                            "Unknown"
+                        } else {
+                            "未知"
+                        }
+                        .to_string()
                     } else {
                         game.products.join(", ")
                     }
@@ -898,7 +914,13 @@ impl DawnState {
                 detail: format!(
                     "SimCityData：{} · exe：{}",
                     game.data_dir,
-                    game.exe.as_deref().unwrap_or("未找到 SimCity.exe")
+                    game.exe
+                        .as_deref()
+                        .unwrap_or(if self.settings.locale == "en-US" {
+                            "SimCity.exe not found"
+                        } else {
+                            "未找到 SimCity.exe"
+                        })
                 ),
             });
         }
@@ -1125,24 +1147,32 @@ fn scp_status_from_error(error: &ScpError) -> ScpUiStatus {
     }
 }
 
-fn pick_native_source() -> Option<PathBuf> {
+fn pick_native_source(locale: &str) -> Option<PathBuf> {
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("DAWN_NATIVE_SOURCE") {
         return Some(PathBuf::from(path));
     }
     rfd::FileDialog::new()
-        .set_title("选择原生 .package 模组")
+        .set_title(if locale == "en-US" {
+            "Choose a native .package mod"
+        } else {
+            "选择原生 .package 模组"
+        })
         .add_filter("SimCity package", &["package"])
         .pick_file()
 }
 
-fn pick_native_target(default_dir: &str) -> Option<PathBuf> {
+fn pick_native_target(default_dir: &str, locale: &str) -> Option<PathBuf> {
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("DAWN_NATIVE_TARGET") {
         return Some(PathBuf::from(path));
     }
     rfd::FileDialog::new()
-        .set_title("选择安装目标文件夹")
+        .set_title(if locale == "en-US" {
+            "Choose an installation folder"
+        } else {
+            "选择安装目标文件夹"
+        })
         .set_directory(default_dir)
         .pick_folder()
 }

@@ -355,7 +355,7 @@ impl DawnAppView {
                         self.state.scan.errors.len()
                     )
                 } else {
-                    tr(&self.state.status).to_string()
+                    i18n::message(&self.state.status)
                 },
             )
             .child(tr("本地游戏 · 预览版"))
@@ -494,7 +494,10 @@ impl DawnAppView {
         let collection = card(&self.state.theme)
             .w(px(280.))
             .child(eyebrow(&self.state.theme, tr("我的游戏组合")))
-            .child(section_title(&self.state.theme, &self.state.playset.name))
+            .child(section_title(
+                &self.state.theme,
+                i18n::collection_name(&self.state.playset.name, self.state.playset.is_builtin),
+            ))
             .child(
                 div()
                     .text_color(rgb(t.text_muted))
@@ -1158,7 +1161,7 @@ impl DawnAppView {
                     div()
                         .text_size(px(tk::text::CAPTION))
                         .text_color(rgb(t.warning))
-                        .child(detail.clone()),
+                        .child(i18n::message(detail)),
                 );
             }
 
@@ -1250,7 +1253,10 @@ impl DawnAppView {
                                     div()
                                         .text_size(px(tk::text::H1))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .child(self.state.playset.name.clone()),
+                                        .child(i18n::collection_name(
+                                            &self.state.playset.name,
+                                            self.state.playset.is_builtin,
+                                        )),
                                 )
                                 .child(
                                     div()
@@ -1799,7 +1805,7 @@ impl DawnAppView {
                         )
                         .child(badge(
                             &self.state.theme,
-                            scp.label(),
+                            tr(scp.label()),
                             scp_color,
                             scp_bg,
                         )),
@@ -1818,7 +1824,7 @@ impl DawnAppView {
                                 .text_size(px(tk::text::CAPTION))
                                 .line_height(relative(1.55))
                                 .text_color(rgb(t.text_muted))
-                                .child(scp.detail()),
+                                .child(i18n::message(&scp.detail())),
                         ),
                 )
                 .child(
@@ -2070,7 +2076,7 @@ impl Render for DawnAppView {
                                             .text_size(px(tk::text::SMALL))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(rgb(color))
-                                            .child(toast.title.clone()),
+                                            .child(i18n::message(&toast.title)),
                                     ),
                             )
                             .child(
@@ -2092,7 +2098,7 @@ impl Render for DawnAppView {
                             .text_size(px(tk::text::CAPTION))
                             .line_height(relative(1.55))
                             .text_color(rgb(t.text_muted))
-                            .child(toast.detail.clone()),
+                            .child(i18n::message(&toast.detail)),
                     ),
             );
         }
@@ -2396,7 +2402,7 @@ fn banner(theme: &Theme, title: &str, detail: &str, color: u32) -> Div {
                         .text_size(px(tk::text::SMALL))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(color))
-                        .child(title.to_string()),
+                        .child(i18n::message(title)),
                 ),
         )
         .child(
@@ -2404,7 +2410,7 @@ fn banner(theme: &Theme, title: &str, detail: &str, color: u32) -> Div {
                 .text_size(px(tk::text::CAPTION))
                 .line_height(relative(1.55))
                 .text_color(rgb(t.text_muted))
-                .child(detail.to_string()),
+                .child(i18n::message(detail)),
         )
 }
 
@@ -2486,14 +2492,14 @@ fn diagnostic_row(theme: &Theme, color: u32, title: &str, detail: &str) -> Div {
                     div()
                         .text_size(px(tk::text::SMALL))
                         .font_weight(FontWeight::MEDIUM)
-                        .child(title.to_string()),
+                        .child(i18n::message(title)),
                 )
                 .child(
                     div()
                         .text_size(px(tk::text::CAPTION))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(detail.to_string()),
+                        .child(i18n::message(detail)),
                 ),
         )
 }

@@ -78,6 +78,7 @@ pub struct DiagnosticItem {
 
 #[derive(Clone, Debug)]
 pub struct PlaysetSummary {
+    pub is_builtin: bool,
     pub name: String,
     pub active: bool,
     pub member_count: usize,
@@ -87,6 +88,7 @@ pub struct PlaysetSummary {
 impl Default for PlaysetSummary {
     fn default() -> Self {
         Self {
+            is_builtin: true,
             name: "原版体验".into(),
             active: true,
             member_count: 0,
