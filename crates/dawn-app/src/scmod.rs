@@ -116,7 +116,13 @@ impl DawnState {
                     .into(),
             );
         }
-        for file in &package.files { dawn_sdk::install_name(&file.digest, &file.naming)?; }
+        if package
+            .files
+            .iter()
+            .any(|f| f.naming != "content-addressed")
+        {
+            return Err("install_order_unverified: this package requires a load-order policy that Dawn cannot yet verify.".into());
+        }
         let game = self.game().cloned().ok_or("Game folder not found")?;
         if !package.platforms.iter().any(|p| p == "windows-x86") {
             return Err("Package does not support Windows x86".into());
@@ -150,10 +156,16 @@ impl DawnState {
         }
         let mut unverified = Vec::new();
         for dependency in &package.requires {
-            if let Some(version) = dawn_sdk::installer_capability_version(&dependency.id) {
-                if !dawn_sdk::matches_version(&dependency.version,version) {
-                    return Err(format!("Unsupported installer capability version: {} {}",dependency.id,dependency.version));
-                }
+            if installer_capability(&dependency.id).is_some() {
+                let reason = if self.settings.locale == "en-US" {
+                    "Installer adaptation is not integrated in Dawn; installing bundled files alone does not prepare the runtime or shared UI."
+                } else {
+                    "Dawn 尚未接入对应安装器能力；仅安装包内文件不会执行运行环境适配或共享 UI 合并。"
+                };
+                unverified.push(format!(
+                    "{} {}: {reason}",
+                    dependency.id, dependency.version
+                ));
                 continue;
             }
             let record = installed.iter().find(|m| m.id == dependency.id);
@@ -250,7 +262,7 @@ impl DawnState {
         };
         let mut files = Vec::new();
         for payload in &package.files {
-            let name = dawn_sdk::install_name(&payload.digest, &payload.naming)?;
+            let name = format!("OpenSCP_{}.package", payload.digest);
             let path = target.join(&name);
             if path.exists()
                 || files
@@ -318,13 +330,11 @@ impl DawnState {
             if platform::game_running() {
                 return Err("Game started during installation".into());
             }
-            let sources = package.files.iter().map(|file| serde_json::json!({"source":staging.join(format!("{}.package",file.digest))})).collect::<Vec<_>>();
-            let capabilities = dawn_sdk::prepare_install(&sources,&package.extensions,&target,&staging)?;
-            dawn_sdk::install_transaction(&capabilities,&staging,||publish_staged(&staging, &target, &files, || {
+            publish_staged(&staging, &target, &files, || {
                 dawn_scp::write(&root, &snapshot)
                     .map(|_| ())
                     .map_err(|e| e.to_string())
-            }))
+            })
         })();
         // Only the unique staging child created by this invocation is removed.
         let _ = fs::remove_dir_all(&staging);
