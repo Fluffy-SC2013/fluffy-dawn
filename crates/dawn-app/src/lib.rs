@@ -13,7 +13,7 @@ pub use dawn_scp::Playset as ManagedPlayset;
 pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
 pub use dawn_store::GameInstance;
 pub use playsets::PlaysetDraft;
-pub use scmod::installer_capability;
+pub use scmod::{installer_capability, installer_capability_supported};
 
 use dawn_domain::{
     DiagnosticItem, DiagnosticLevel, GameInstallation, PlaysetSummary, SaveRegion, ScanSnapshot,
@@ -983,7 +983,7 @@ impl DawnState {
         items.push(DiagnosticItem {
             level: DiagnosticLevel::Ok,
             title: "OpenSCP SDK".to_string(),
-            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.1.1 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.1.1：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
+            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.1.2 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.1.2：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
                 .to_string(),
         });
 

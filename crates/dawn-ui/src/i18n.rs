@@ -81,8 +81,8 @@ pub fn tr(text: &str) -> &str {
         "SCMOD 导入失败" => "SCMOD import failed",
         "SCMOD 已安装，仍有未验证项" => "SCMOD installed with unverified requirements",
         "仍然安装（跳过未验证项）" => "Install anyway (skip unverified checks)",
-        "已按你的选择安装包内文件。未验证项仍保留，未执行运行环境适配或共享 UI 合并。" => {
-            "Bundled files installed at your request. Requirements remain unverified. No runtime adaptation or shared UI merging was performed."
+        "已按你的选择完成安装，部分 Mod 依赖仍未核实。" => {
+            "Installation completed at your request. Some mod dependencies remain unverified."
         }
         "安装目标已改变" => "Install target changed",
         "请重新选择当前实例中的模组再安装。" => {
@@ -263,11 +263,11 @@ pub fn tr(text: &str) -> &str {
         "人口" => "Population",
         "市长支持率" => "Mayor rating",
         "继续城市" => "Continue city",
-        "已接入 openscp-sdk 0.1.1：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
-            "OpenSCP SDK 0.1.1 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
+        "已接入 openscp-sdk 0.1.2：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
+            "OpenSCP SDK 0.1.2 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
         }
-        "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.1 · Windows x64" => {
-            "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.1 · Windows x64"
+        "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.2 · Windows x64" => {
+            "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.2 · Windows x64"
         }
 
         "首页" => "Home",

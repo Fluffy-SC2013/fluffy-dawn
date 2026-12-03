@@ -46,6 +46,8 @@ pub struct ImportedMod {
     pub archive_hash: String,
     pub files: Vec<Payload>,
     pub presentation: Presentation,
+    #[serde(default)]
+    pub extensions: BTreeMap<String, serde_json::Value>,
     pub requires: Vec<Requirement>,
     pub optional: Vec<Requirement>,
     pub conflicts: Vec<Requirement>,
@@ -179,6 +181,7 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
                 license: m.license.clone(),
                 ..Presentation::default()
             },
+            extensions: m.extensions.clone(),
             requires: m
                 .runtime
                 .requires

@@ -46,9 +46,16 @@ impl DawnAppView {
             let _ = this.update(cx, |this, cx| {
                 this.content_busy = false;
                 if let Some(instance) = instance.as_deref() {
-                    this.state.record_install_attempt(instance, &retry_hash,
-                        if result.is_ok() { dawn_app::InstallPhase::Succeeded } else { dawn_app::InstallPhase::Failed },
-                        result.as_ref().err().cloned().unwrap_or_default());
+                    this.state.record_install_attempt(
+                        instance,
+                        &retry_hash,
+                        if result.is_ok() {
+                            dawn_app::InstallPhase::Succeeded
+                        } else {
+                            dawn_app::InstallPhase::Failed
+                        },
+                        result.as_ref().err().cloned().unwrap_or_default(),
+                    );
                 }
                 let target = snapshot
                     .active_instance()
@@ -69,7 +76,7 @@ impl DawnAppView {
                         "SCMOD 已安装，仍有未验证项",
                         format!(
                             "{name} · {target}\n{}",
-                            tr("已按你的选择安装包内文件。未验证项仍保留，未执行运行环境适配或共享 UI 合并。")
+                            tr("已按你的选择完成安装，部分 Mod 依赖仍未核实。")
                         ),
                     ),
                     Ok(()) => (

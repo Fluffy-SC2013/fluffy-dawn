@@ -9,6 +9,10 @@ pub fn installer_capability(id: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+pub fn installer_capability_supported(id: &str, version: &str) -> bool {
+    dawn_sdk::installer_capability_version(id)
+        .is_some_and(|supported| dawn_sdk::matches_version(version, supported))
+}
 
 impl DawnState {
     pub fn pick_scmod(&self) -> Option<PathBuf> {
@@ -78,7 +82,10 @@ impl DawnState {
             }
             .to_string()
         })?;
-        let pid = dawn_sdk::launch_game(Path::new(executable), box_id)?;
+        let game = self.game().ok_or("Game folder not found")?;
+        let executable =
+            dawn_sdk::effective_executable(Path::new(&game.data_dir), Some(Path::new(executable)))?;
+        let pid = dawn_sdk::launch_game(&executable, box_id)?;
         self.status = if self.settings.locale == "en-US" {
             format!("Game process started · PID {pid}")
         } else {
@@ -110,18 +117,11 @@ impl DawnState {
         if package.archive_hash != hash {
             return Err("Cached archive changed".into());
         }
-        if package.has_save_payloads || package.files.is_empty() {
-            return Err(
-                "Save-family deployment is not supported by Dawn. No save files were changed."
-                    .into(),
-            );
+        if !package.has_save_payloads && package.files.is_empty() {
+            return Err("No installable payloads".into());
         }
-        if package
-            .files
-            .iter()
-            .any(|f| f.naming != "content-addressed")
-        {
-            return Err("install_order_unverified: this package requires a load-order policy that Dawn cannot yet verify.".into());
+        for file in &package.files {
+            dawn_sdk::install_name(&file.digest, &file.naming)?;
         }
         let game = self.game().cloned().ok_or("Game folder not found")?;
         if !package.platforms.iter().any(|p| p == "windows-x86") {
@@ -156,16 +156,13 @@ impl DawnState {
         }
         let mut unverified = Vec::new();
         for dependency in &package.requires {
-            if installer_capability(&dependency.id).is_some() {
-                let reason = if self.settings.locale == "en-US" {
-                    "Installer adaptation is not integrated in Dawn; installing bundled files alone does not prepare the runtime or shared UI."
-                } else {
-                    "Dawn 尚未接入对应安装器能力；仅安装包内文件不会执行运行环境适配或共享 UI 合并。"
-                };
-                unverified.push(format!(
-                    "{} {}: {reason}",
-                    dependency.id, dependency.version
-                ));
+            if let Some(version) = dawn_sdk::installer_capability_version(&dependency.id) {
+                if !dawn_sdk::matches_version(&dependency.version, version) {
+                    return Err(format!(
+                        "Unsupported installer capability version: {} {}",
+                        dependency.id, dependency.version
+                    ));
+                }
                 continue;
             }
             let record = installed.iter().find(|m| m.id == dependency.id);
@@ -262,7 +259,7 @@ impl DawnState {
         };
         let mut files = Vec::new();
         for payload in &package.files {
-            let name = format!("OpenSCP_{}.package", payload.digest);
+            let name = dawn_sdk::install_name(&payload.digest, &payload.naming)?;
             let path = target.join(&name);
             if path.exists()
                 || files
@@ -326,14 +323,32 @@ impl DawnState {
         let staging = target.join(format!(".dawn-scmod-{}-{now}", std::process::id()));
         fs::create_dir(&staging).map_err(|e| e.to_string())?;
         let result: Result<(), String> = (|| {
-            dawn_sdk::stage_payloads(&package, &library, &staging)?;
             if platform::game_running() {
                 return Err("Game started during installation".into());
             }
-            publish_staged(&staging, &target, &files, || {
-                dawn_scp::write(&root, &snapshot)
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
+            let targets = dawn_sdk::InstallTargets {
+                game_data: target.clone(),
+                saves: PathBuf::from(&self.scan.save_root),
+                updates: Default::default(),
+            };
+            let plan = dawn_sdk::prepare_archive(
+                &library.join(hash).join("content.scmod"),
+                &targets,
+                &staging,
+                &Default::default(),
+                &Default::default(),
+            )?;
+            if plan.archive_sha256 != hash {
+                return Err("Cached archive changed".into());
+            }
+            dawn_sdk::install_archive(&plan, &staging, |_| {
+                if package.files.is_empty() {
+                    Ok(())
+                } else {
+                    dawn_scp::write(&root, &snapshot)
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                }
             })
         })();
         // Only the unique staging child created by this invocation is removed.
@@ -346,6 +361,7 @@ impl DawnState {
 
 /// Publish without replacing any existing file, then commit the inventory.
 /// Rollback only removes paths published by this transaction.
+#[cfg(test)]
 fn publish_staged(
     staging: &Path,
     target: &Path,
@@ -385,6 +401,121 @@ fn publish_staged(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn real_map_scmod_installs_through_the_normal_dawn_entry_and_registers_only_bundled_files() {
+        let Some(source) = std::env::var_os("OPENSCP_MAP_SOURCE_DIR").map(PathBuf::from) else {
+            return;
+        };
+        let Some(archive) = std::env::var_os("OPENSCP_MAP_SCMOD").map(PathBuf::from) else {
+            return;
+        };
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tmp/scmod-install-20261204")
+            .join(format!(
+                "dawn-entry-{}-{}",
+                std::process::id(),
+                platform::format::now_ms()
+            ));
+        let game = root.join("game");
+        let target = game.join("SimCityData");
+        let saves = root.join("saves");
+        let data_dir = root.join("data");
+        fs::create_dir_all(&target).unwrap();
+        fs::create_dir_all(game.join("SimCity")).unwrap();
+        fs::create_dir_all(&saves).unwrap();
+        fs::create_dir_all(&data_dir).unwrap();
+        let stock = std::env::var_os("OPENSCP_STOCK_EXE")
+            .map(PathBuf::from)
+            .expect("stock executable fixture");
+        let stock_bytes = fs::read(stock).unwrap();
+        fs::write(game.join("SimCity/SimCity.exe"), &stock_bytes).unwrap();
+        for (name, old) in [
+            (
+                "000_LauncherTweak.package",
+                "000_LauncherTweak-c5069eb6.package",
+            ),
+            (
+                "openscp-panel-runtime-v1.package",
+                "openscp-panel-runtime-v1-037c514d.package",
+            ),
+        ] {
+            fs::copy(
+                source.parent().unwrap().join("archive").join(old),
+                target.join(name),
+            )
+            .unwrap();
+        }
+        let settings = Settings {
+            instances: vec![GameInstance {
+                id: "test".into(),
+                name: "Test".into(),
+                game_root: game.to_string_lossy().into(),
+                save_root: saves.to_string_lossy().into(),
+                version_label: String::new(),
+                icon: 0,
+                custom_icon: None,
+            }],
+            active_instance: Some("test".into()),
+            ..Default::default()
+        };
+        let scan = instances::scan_selected(&settings);
+        let (scp, native_mods, installed) = read_scp(&scan);
+        let (playsets, playset) = playsets::load_selected(&scan);
+        let settings_path = data_dir.join("settings.json");
+        let mut state = DawnState {
+            page: Page::Mods,
+            theme: Theme::resolve(settings.look, settings.accent),
+            settings,
+            scan,
+            notifications: NotificationCenter::load(&data_dir),
+            data_dir: data_dir.clone(),
+            settings_path: settings_path.clone(),
+            sdk: Sdk,
+            status: String::new(),
+            playset,
+            playsets,
+            scp,
+            native_mods,
+            installed,
+            library: vec![],
+            toast: None,
+            store: SettingsStore::new(settings_path),
+        };
+        let package = dawn_sdk::import_archive(&archive, &data_dir.join("scmod")).unwrap();
+        assert!(
+            package
+                .requires
+                .iter()
+                .all(|r| installer_capability_supported(&r.id, &r.version))
+        );
+        state.install_scmod(&package.archive_hash).unwrap();
+        let record = dawn_scp::read(&game).unwrap();
+        let module = record
+            .installed
+            .iter()
+            .find(|m| m.id == package.id)
+            .unwrap();
+        assert_eq!(module.files.len(), package.files.len());
+        assert!(module.dependencies.requires.is_empty());
+        for file in &module.files {
+            assert_eq!(
+                dawn_sdk::hash_file(&game.join(&file.install_path)).unwrap(),
+                file.sha256
+            );
+        }
+        assert!(game.join(".openscp-map-runtime.json").is_file());
+        let executable =
+            dawn_sdk::effective_executable(&target, Some(&game.join("SimCity/SimCity.exe")))
+                .unwrap();
+        assert_eq!(
+            executable.file_name().unwrap(),
+            "SimCity-HalfCoast-8192-Frontage.exe"
+        );
+        assert_eq!(
+            fs::read(game.join("SimCity/SimCity.exe")).unwrap(),
+            stock_bytes
+        );
+    }
     #[test]
     fn deployment_rolls_back_on_commit_failure_and_never_overwrites_existing_content() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

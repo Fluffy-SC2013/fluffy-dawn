@@ -582,6 +582,12 @@ dependencies = [
 
 [[package]]
 name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -1303,6 +1309,17 @@ dependencies = [
  "dawn-theme",
  "gpui-ce",
  "gpui_ce_elements",
+]
+
+[[package]]
+name = "dbpf"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a599577912ef4ac1be6cce9f2af9b267d9c40df70e4607686ffc7b7575c1b5b4"
+dependencies = [
+ "lru",
+ "memmap2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2667,6 +2684,8 @@ version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash 0.1.5",
 ]
 
@@ -3307,6 +3326,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062"
 dependencies = [
  "imgref",
+]
+
+[[package]]
+name = "lru"
+version = "0.12.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "234cf4f4a04dc1f57e24b96cc0cd600cf2af460d4161ac5ecdd0af8e1f3b2a38"
+dependencies = [
+ "hashbrown 0.15.5",
 ]
 
 [[package]]
@@ -4280,14 +4308,15 @@ dependencies = [
 
 [[package]]
 name = "openscp-sdk"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e444a9ead319e867a031bbf7507b59db35a2d517bf796406ec50aecb4bd94eb1"
+checksum = "a352843e954ecde142d2c26bcad821e9855bbf5d30d422555d246ffe68106b8f"
 dependencies = [
  "sc-format",
  "sc-launch",
  "sc-save",
  "scmod",
+ "scmod-install",
  "thiserror 2.0.21",
 ]
 
@@ -5099,6 +5128,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rw4"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f52feb897eae8c9fe2c0439937950cdf61b9896633d51eb5ef19e1a3df30a271"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5125,6 +5163,22 @@ version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6539a6b550462ac11f9e1f872df638bac7ae3092719c75ad28704c9163ba61f9"
 dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sc-properties"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ccdeeb8d0f7923749f3574bd3dddf98a910f8906c463d73efacf5fe1c84406ac"
+dependencies = [
+ "base64 0.22.1",
+ "dbpf",
+ "flate2",
+ "image",
+ "rw4",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -5181,6 +5235,24 @@ dependencies = [
  "unicode-casefold",
  "unicode-normalization",
  "zip",
+]
+
+[[package]]
+name = "scmod-install"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f5293b490c69127c33243a48ed5b6887edf07f45a63d2eedb072d5d61ad7274"
+dependencies = [
+ "chrono",
+ "dbpf",
+ "flate2",
+ "sc-properties",
+ "sc-save",
+ "scmod",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -6145,7 +6217,7 @@ version = "0.48.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "977d0a4abdef933f424a99fe09f95576e089b90aebc6f016a3bc813762493e91"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "data-url",
  "fontdb",
  "harfrust",

@@ -166,7 +166,13 @@ pub fn with_library(
                 modified_ms: None,
                 categories: categories(&package.kinds, false),
                 kinds: package.kinds.clone(),
-                managed: false,
+                managed: scan.game.as_ref().is_some_and(|game| {
+                    dawn_sdk::sdk_archive_installed(
+                        std::path::Path::new(&game.data_dir),
+                        &package.id,
+                        &package.archive_hash,
+                    )
+                }),
                 native: false,
                 version: Some(package.version.clone()),
                 presentation: package.presentation.clone(),

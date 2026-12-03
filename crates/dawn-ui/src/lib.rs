@@ -1213,18 +1213,35 @@ impl DawnAppView {
                     detail=detail.child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(if i18n::is_english() {format!("Bundled packages: {} · Installed and registered together as one mod",package.files.len())} else {format!("容器内 package：{} 份 · 一起安装，统一登记为一个 Mod",package.files.len())}));
                     for dependency in &package.requires {
                         if let Some(capability) = dawn_app::installer_capability(&dependency.id) {
+                            let supported = dawn_app::installer_capability_supported(
+                                &dependency.id,
+                                &dependency.version,
+                            );
                             detail = detail.child(
                                 div()
                                     .text_size(px(11.))
                                     .line_height(relative(1.5))
-                                    .text_color(rgb(t.warning))
+                                    .text_color(rgb(if supported {
+                                        t.text_muted
+                                    } else {
+                                        t.warning
+                                    }))
                                     .child(format!(
                                         "{}: {} · {} {} · {}",
                                         tr("安装器能力"),
                                         tr(capability),
                                         dependency.id,
                                         dependency.version,
-                                        tr("Dawn 尚未接入自动适配，不是未登记的 Mod")
+                                        tr(
+                                            if dawn_app::installer_capability_supported(
+                                                &dependency.id,
+                                                &dependency.version
+                                            ) {
+                                                "共享 SDK 已接入，安装时会校验并适配"
+                                            } else {
+                                                "当前 SDK 不支持此安装器能力版本"
+                                            }
+                                        )
                                     )),
                             );
                             continue;
@@ -2244,7 +2261,7 @@ impl DawnAppView {
                         .text_size(px(tk::text::SMALL))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("已接入 openscp-sdk 0.1.1：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
+                        .child(tr("已接入 openscp-sdk 0.1.2：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
                 )
                 .child(
                     div()
@@ -2289,7 +2306,7 @@ impl DawnAppView {
                         div()
                             .text_size(px(tk::text::SMALL))
                             .text_color(rgb(t.text_muted))
-                            .child(tr("fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.1 · Windows x64")),
+                            .child(tr("fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.2 · Windows x64")),
                     )
                     .child(
                         div()

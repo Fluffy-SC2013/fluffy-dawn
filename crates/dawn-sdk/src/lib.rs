@@ -3,6 +3,10 @@ mod distribution;
 mod game;
 pub use distribution::*;
 pub use game::*;
+pub use openscp_sdk::distribution::install::{
+    InstallPlan, capability_version as installer_capability_version, effective_executable,
+    install_name, prepare as prepare_install, transaction as install_transaction,
+};
 #[cfg(test)]
 mod tests;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,6 +39,11 @@ impl Sdk {
         }
     }
     pub fn summary(&self) -> &'static str {
-        "openscp-sdk 0.1.1"
+        "openscp-sdk 0.1.2"
     }
 }
+
+pub use openscp_sdk::distribution::install::archive_install::{
+    Targets as InstallTargets, install_archive, is_installed as sdk_archive_installed,
+    prepare_archive,
+};
