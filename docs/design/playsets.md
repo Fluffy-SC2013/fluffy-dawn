@@ -2,7 +2,7 @@
 
 - 日期：2026-12-03
 - 状态：前期设计（播放集 UI 骨架已运行，功能待 SDK）
-- 相关文档：[产品篇](overview.md) · [技术架构](architecture.md) · [界面与交互](ui.md)
+- 相关文档：[产品篇](overview.md) · [.scp 元数据](scp.md) · [技术架构](architecture.md) · [界面与交互](ui.md)
 - 外部参考：[Skyve](https://github.com/JadHajjar/Skyve)（Cities: Skylines / PDX Mods 的第三方 Mod 管理器）
 
 ---
@@ -87,6 +87,7 @@ SimCity (2013) **没有原生播放集，也没有 Mod Loader**：
 
 - 激活播放集时，把启用成员解析成目标包集合，执行事务部署。
 - 部署是不可变记录：计划、文件差异、包集合哈希、结果、时间。
+- 部署提交成功后同步游戏侧 `.scp` 索引（见 [.scp 元数据](scp.md)）；索引是镜像，不是操作真相。
 - 回滚/恢复以部署记录和事务日志为准，不重新解释当前状态。
 - 游戏目录中只有部署后的 `.package`；播放集本身不落到游戏目录。
 

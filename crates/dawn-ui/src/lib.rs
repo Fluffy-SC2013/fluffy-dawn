@@ -1,6 +1,6 @@
 //! GPUI presentation layer for the SDK-less management preview.
 
-use dawn_app::{DawnState, Page, format_bytes, format_ms};
+use dawn_app::{DawnState, Page, ScpUiStatus, ToastLevel, format_bytes, format_ms};
 use dawn_domain::{DiagnosticLevel, Health, SaveRegion};
 use dawn_theme::{AccentPreset, Look, Theme, mix, ui as tk};
 use gpui::{
@@ -570,6 +570,8 @@ impl DawnAppView {
                 ),
         );
 
+        root = root.child(self.native_mods_card(cx));
+
         root = root.child(
             div()
                 .flex()
@@ -678,6 +680,153 @@ impl DawnAppView {
             }
         }
         root.child(list)
+    }
+
+    fn native_mods_card(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.state.theme.tokens;
+        let mut card = card(&self.state.theme)
+            .p(px(tk::space::XXL))
+            .gap(px(tk::space::LG));
+        card = card.child(
+            div()
+                .flex()
+                .items_start()
+                .justify_between()
+                .gap(px(tk::space::LG))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(tk::space::XS))
+                        .child(section_title(
+                            &self.state.theme,
+                            "Dawn 管理的原生 Mod",
+                        ))
+                        .child(
+                            div()
+                                .text_size(px(tk::text::CAPTION))
+                                .line_height(relative(1.55))
+                                .text_color(rgb(t.text_muted))
+                                .child("兼容历史存量：原生 .package 没有清单、依赖或冲突信息；安装时由你指定目标文件夹。"),
+                        ),
+                )
+                .child(
+                    secondary_button(&self.state.theme, "安装原生 .package")
+                        .id("install-native-package")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let _ = this.state.install_native_package();
+                            cx.notify();
+                        })),
+                ),
+        );
+
+        if self.state.native_mods.is_empty() {
+            card = card.child(empty_state(
+                &self.state.theme,
+                "包",
+                "还没有通过 Dawn 安装原生 package",
+                "选择 .package 文件和游戏目录内的目标文件夹；Dawn 会记录路径与哈希，并在 .scp 中维护。",
+            ));
+            return card;
+        }
+
+        let mut rows = div().flex().flex_col().gap(px(2.));
+        for (index, module) in self.state.native_mods.iter().enumerate() {
+            rows = rows.child(
+                div()
+                    .id(("native-mod", index))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(tk::space::LG))
+                    .px(px(tk::space::MD))
+                    .py(px(tk::space::MD))
+                    .rounded_md()
+                    .hover(move |style| style.bg(rgb(t.surface_hover)))
+                    .transitions(|transitions| transitions.bg(millis(tk::motion::FAST)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(tk::space::SM))
+                                    .child(
+                                        div()
+                                            .text_size(px(tk::text::SMALL))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .truncate()
+                                            .child(module.name.clone()),
+                                    )
+                                    .child(badge(
+                                        &self.state.theme,
+                                        "原生",
+                                        t.info,
+                                        mix(t.info, t.surface, 0.12),
+                                    ))
+                                    .child(badge(
+                                        &self.state.theme,
+                                        "兼容性未知",
+                                        t.warning,
+                                        mix(t.warning, t.surface, 0.12),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .font_family(tk::FONT_MONO)
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(t.text_subtle))
+                                    .truncate()
+                                    .child(module.install_path.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(tk::space::SM))
+                            .child(
+                                div()
+                                    .text_size(px(tk::text::MICRO))
+                                    .text_color(rgb(t.text_subtle))
+                                    .child(format_bytes(module.size)),
+                            )
+                            .child(
+                                secondary_button(&self.state.theme, "打开位置")
+                                    .id(("native-open", index))
+                                    .on_click(cx.listener({
+                                        let module = module.clone();
+                                        move |this, _, _, cx| {
+                                            this.state.status = match this
+                                                .state
+                                                .open_native_mod(&module)
+                                            {
+                                                Ok(()) => "已打开原生 package 所在目录".to_string(),
+                                                Err(error) => error,
+                                            };
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                            .child(
+                                secondary_button(&self.state.theme, "移除")
+                                    .id(("native-remove", index))
+                                    .on_click(cx.listener({
+                                        let id = module.id.clone();
+                                        move |this, _, _, cx| {
+                                            let _ = this.state.remove_native_mod(&id);
+                                            cx.notify();
+                                        }
+                                    })),
+                            ),
+                    ),
+            );
+        }
+        card.child(rows)
     }
 
     fn page_saves(&self, cx: &mut Context<Self>) -> Div {
@@ -1339,6 +1488,95 @@ impl DawnAppView {
             );
         root = root.child(paths);
 
+        let scp = &self.state.scp;
+        let (scp_color, scp_bg) = match scp {
+            ScpUiStatus::Missing => (t.text_subtle, t.surface_hover),
+            ScpUiStatus::Synced { .. } => (t.success, mix(t.success, t.surface, 0.12)),
+            ScpUiStatus::Unsupported(_) => (t.warning, mix(t.warning, t.surface, 0.12)),
+            ScpUiStatus::Invalid(_) | ScpUiStatus::Error(_) => {
+                (t.danger, mix(t.danger, t.surface, 0.12))
+            }
+        };
+        let scp_path = self
+            .state
+            .scp_path()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "未检测".to_string());
+        root = root.child(
+            card(&self.state.theme)
+                .p(px(tk::space::XXL))
+                .gap(px(tk::space::LG))
+                .child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .justify_between()
+                        .gap(px(tk::space::LG))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(tk::space::XS))
+                                .child(section_title(&self.state.theme, "游戏侧元数据"))
+                                .child(
+                                    div()
+                                        .text_size(px(tk::text::CAPTION))
+                                        .line_height(relative(1.55))
+                                        .text_color(rgb(t.text_muted))
+                                        .child("记录安装 Mod、类型、文件路径、依赖与播放集；类似 .minecraft 的索引，不保存游戏内容。"),
+                                ),
+                        )
+                        .child(badge(
+                            &self.state.theme,
+                            scp.label(),
+                            scp_color,
+                            scp_bg,
+                        )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(tk::space::SM))
+                        .p(px(tk::space::MD))
+                        .rounded_md()
+                        .bg(rgb(t.surface_elevated))
+                        .child(path_line(&self.state.theme, "目录", &scp_path))
+                        .child(
+                            div()
+                                .text_size(px(tk::text::CAPTION))
+                                .line_height(relative(1.55))
+                                .text_color(rgb(t.text_muted))
+                                .child(scp.detail()),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(tk::space::SM))
+                        .child(
+                            secondary_button(&self.state.theme, "写入 / 刷新 .scp")
+                                .id("settings-sync-scp")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let _ = this.state.sync_scp();
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            secondary_button(&self.state.theme, "打开 .scp 目录")
+                                .id("settings-open-scp")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.status = match this.state.open_scp_dir() {
+                                        Ok(()) => "已打开 .scp 目录".to_string(),
+                                        Err(error) => error,
+                                    };
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        );
+
         root = root.child(
             card(&self.state.theme)
                 .p(px(tk::space::XXL))
@@ -1423,6 +1661,7 @@ impl Default for DawnAppView {
 impl Render for DawnAppView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.state.theme.tokens;
+        let toast = self.state.toast.clone();
         let page = self.page(cx).with_animation(
             ("page", self.page_generation),
             Animation::new(millis(tk::motion::ENTER)).with_easing(ease_out_quint()),
@@ -1433,7 +1672,8 @@ impl Render for DawnAppView {
             },
         );
 
-        div()
+        let mut root = div()
+            .relative()
             .size_full()
             .flex()
             .flex_row()
@@ -1462,7 +1702,75 @@ impl Render for DawnAppView {
                             .child(div().w_full().flex().justify_center().child(page)),
                     )
                     .child(self.status_bar()),
-            )
+            );
+
+        if let Some(toast) = toast {
+            let color = match toast.level {
+                ToastLevel::Info => t.info,
+                ToastLevel::Success => t.success,
+                ToastLevel::Warning => t.warning,
+                ToastLevel::Error => t.danger,
+            };
+            root = root.child(
+                div()
+                    .absolute()
+                    .right(px(tk::space::XXL))
+                    .bottom(px(tk::size::STATUS + tk::space::LG))
+                    .w(px(420.))
+                    .p(px(tk::space::LG))
+                    .rounded_lg()
+                    .bg(rgb(t.surface_elevated))
+                    .border_1()
+                    .border_color(rgb(color))
+                    .shadow_md()
+                    .flex()
+                    .flex_col()
+                    .gap(px(tk::space::SM))
+                    .child(
+                        div()
+                            .flex()
+                            .items_start()
+                            .justify_between()
+                            .gap(px(tk::space::MD))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(tk::space::SM))
+                                    .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
+                                    .child(
+                                        div()
+                                            .text_size(px(tk::text::SMALL))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(color))
+                                            .child(toast.title.clone()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("toast-close")
+                                    .cursor_pointer()
+                                    .text_size(px(tk::text::MICRO))
+                                    .text_color(rgb(t.text_subtle))
+                                    .hover(move |style| style.text_color(rgb(t.text)))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.state.dismiss_toast();
+                                        cx.notify();
+                                    }))
+                                    .child("关闭"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(tk::text::CAPTION))
+                            .line_height(relative(1.55))
+                            .text_color(rgb(t.text_muted))
+                            .child(toast.detail.clone()),
+                    ),
+            );
+        }
+
+        root
     }
 }
 

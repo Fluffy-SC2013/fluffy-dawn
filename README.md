@@ -22,6 +22,8 @@
 - **存档安全**：切换播放集前默认备份；存档与包集合关联分级为已知/可能/未知；移除内容前提示存档风险。
 - **主题色**：默认 OpenSCP Blue `#0878FE`、深色外观；支持浅色/跟随系统与强调色切换（预设 + 自定义 HEX）。
 - **统一设计 token**：间距、字号、圆角、控件尺寸与动效统一由 `dawn-theme` 提供；页面切换与 hover 使用克制的过渡。
+- **游戏侧索引**：安装后在游戏根目录维护 `.scp/` JSON，记录 Mod 名称、类型、文件路径、依赖与播放集；缺失时可由启动器重建。
+- **原生 package 兼容**：可直接安装历史 `.package` 到用户指定文件夹，toast 提示兼容性未知；以 `local.<sha256>` 纳入 Dawn 管理与 `.scp` 索引，支持移除到备份。
 - **SDK 边界**：格式、依赖、兼容诊断以 `openscp-sdk` 为准；UI 不解析 DBPF/EGB/SCMOD 二进制。
 - **桌面技术栈**：Rust（edition 2024）+ GPUI；Windows 10/11 x64；离线优先。
 
@@ -43,6 +45,7 @@ cargo run -p dawn
 
 - [产品前期设计](docs/design/overview.md)：定位、范围、信息架构、用户旅程、路线图
 - [播放集设计](docs/design/playsets.md)：内容库 / 播放集 / 部署三层模型、兼容报告、存档风险
+- [游戏侧 .scp 元数据](docs/design/scp.md)：安装/依赖/播放集索引、同步、对账与安全边界
 - [主题与配色](docs/design/theme.md)：默认 OpenSCP 蓝、强调色切换、WCAG 对比度
 - [开发计划](docs/design/development-plan.md)：后端基础 → SDK 封装 → SQLite → UI
 - [技术架构](docs/design/architecture.md)：Rust crate 划分、GPUI 集成、数据模型、安装与存档流程

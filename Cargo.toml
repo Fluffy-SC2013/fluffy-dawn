@@ -5,6 +5,7 @@ members = [
     "crates/dawn-domain",
     "crates/dawn-theme",
     "crates/dawn-store",
+    "crates/dawn-scp",
     "crates/dawn-platform",
     "crates/dawn-sdk",
     "crates/dawn-app",
@@ -23,6 +24,9 @@ gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["clock"] }
+rfd = { version = "0.18", default-features = false }
 dirs = "7"
 walkdir = "2.5"
 winreg = "0.56"
+sha2 = "0.10"
+thiserror = "2"

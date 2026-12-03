@@ -9,4 +9,7 @@ dawn-domain = { path = "../dawn-domain" }
 dawn-theme = { path = "../dawn-theme" }
 dawn-store = { path = "../dawn-store" }
 dawn-platform = { path = "../dawn-platform" }
+dawn-scp = { path = "../dawn-scp" }
 dawn-sdk = { path = "../dawn-sdk" }
+rfd.workspace = true
+sha2.workspace = true

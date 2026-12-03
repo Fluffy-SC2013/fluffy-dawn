@@ -69,6 +69,7 @@
 | `dawn-theme` | 色板、语义 token、间距/字号/圆角/动效 token、强调色派生、WCAG 对比度 | GPUI、IO、系统设置 | 纯函数/快照/属性测试 |
 | `dawn-app` | 用例编排、任务与取消、进度、事务执行、恢复 | 视图渲染 | 端口 mock 后可端到端测试 |
 | `dawn-store` | SQLite schema、迁移、查询、事务 | 业务规则 | 临时 DB 测试 |
+| `dawn-scp` | 游戏侧 `.scp` JSON 索引、generation、SHA-256、读取校验 | 游戏包部署、UI、SDK | 合成目录 roundtrip/篡改测试 |
 | `dawn-platform` | Windows 集成 | 业务决策 | trait mock + 可选真机测试 |
 | `dawn-sdk` | SDK 类型转换、错误映射、宿主上下文 | UI/存储 | 合成 fixture 消费测试 |
 | `dawn-ui` | GPUI 视图与组件；`dawn-theme` token 映射 | 文件/格式逻辑、颜色计算 | 视图模型测试 + 冒烟 |
@@ -102,6 +103,7 @@ fluffy-dawn/
 │   ├── dawn-theme/
 │   ├── dawn-app/
 │   ├── dawn-store/
+│   ├── dawn-scp/
 │   ├── dawn-platform/
 │   ├── dawn-sdk/
 │   └── dawn-ui/
@@ -127,6 +129,7 @@ members = [
   "crates/dawn-theme",
   "crates/dawn-app",
   "crates/dawn-store",
+  "crates/dawn-scp",
   "crates/dawn-platform",
   "crates/dawn-sdk",
   "crates/dawn-ui",
@@ -168,8 +171,10 @@ gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
 | `gpui` / `gpui_platform` | UI 与窗口 | 使用独立应用维护分支 `gpui-ce 0.3.0` + `gpui_ce_platform 0.3.0`（Win32/DirectX）；固定版本，升级需回归；不在业务 crate 中出现 |
 | `gpui-component` / `gpui-kit`（评估） | 文本输入、IME、列表等 | M0 评估许可证、维护状态、IME 行为；必要时自研最小输入组件 |
 | `rusqlite` | 本地库存 | bundled SQLite；WAL；单写者 |
+| `dawn-scp` | 游戏侧 `.scp` 索引 | 自研纯 JSON；不依赖 SDK/GPUI；安装事务后写入 |
 | `windows` | 注册表、进程、Known Folder、权限 | 只在 `dawn-platform` 使用 |
 | `trash` | 回收站删除 | 用户显式删除存档/未管理文件时使用 |
+| `rfd` | 原生文件/文件夹选择 | 仅在 `dawn-app`；debug 构建可用环境变量注入测试路径；正式构建走系统对话框 |
 | `zip` | 存档包导入导出 | 若 SDK 不提供，仅用于 Dawn 自有存档包格式 |
 | 颜色计算 | OKLCH/sRGB 转换、对比度 | 优先在 `dawn-theme` 内部实现；若引入 `palette` 等库，锁定版本并纳入对比度测试 |
 | 异步运行时 | — | 不引入 Tokio；使用 GPUI executor + 专用阻塞工作线程 |
@@ -461,9 +466,20 @@ Unknown ──────┘        └→ LaunchFailed
 
 便携模式：程序目录存在 `portable.flag` 时，以上全部落在 `./data/` 下；不写注册表、不写 `%APPDATA%`。
 
+游戏根目录额外维护：
+
+```text
+<game root>/.scp/
+├── manifest.json
+├── installed.json
+└── playsets/<id>.json
+```
+
+`.scp` 是启动器管理的安装/依赖/播放集索引，放在游戏根目录而不是 `SimCityData` 内，避免游戏把它当作资源。详见 [.scp 元数据](scp.md)。
+
 原则：
 
-- 游戏目录只放部署后的 `.package` 与必要的锁/临时文件；不放数据库、缓存、日志。
+- 游戏目录只放部署后的 `.package`、`.scp` 元数据与必要的锁/临时文件；不放数据库、缓存、日志。
 - 内容库按 SHA-256 去重；包文件不可变。
 - 暂存目录由宿主显式提供；不使用 `std::env::temp_dir()`（与 OpenSCP 的 tmp 约束一致）。
 - 备份与内容库都记录引用关系；GC 只清理无引用且超过保留期的对象。
@@ -686,6 +702,16 @@ CREATE TABLE transactions (
 - 路径使用绝对路径；展示时可用 `%USERPROFILE%` 归一化。
 - 未知字段保留（向前兼容）；非法值报错并回退到安全默认，不静默改写。
 
+### 6.4 游戏侧 `.scp` 元数据
+
+- 路径：`<game root>/.scp/`；结构、JSON 合同与对账规则见 [.scp 元数据](scp.md)。
+- `manifest.json` 是提交点：`generation` + `installed.json`/播放集文件哈希；数据文件先写，manifest 最后写。
+- 读取必须校验格式、版本、哈希、ID 与相对路径；失败返回 `scp_invalid_layout` / `scp_hash_mismatch` / `scp_unsupported_format`，不静默信任。
+- 写入由安装/卸载/启停/播放集切换事务在提交后触发；失败不回滚包部署，但标记需要重同步。
+- 操作真相仍是启动器 DB + 实际文件；`.scp` 是镜像与恢复证据。DB 与 `.scp` 不一致时必须报告，不自动覆盖任一方。
+- `.scp` 不保存游戏内容、存档内容、绝对路径或 EA 凭据。
+- 原生 package 记录使用 `origin: native-package`、本地 ID `local.<sha256>`；播放集成员 `dependencies_ok = null`。
+
 ---
 
 ## 7. SDK 集成边界
@@ -703,6 +729,7 @@ CREATE TABLE transactions (
 | 游戏安装检测 | ❌ | ✅ |
 | 包集合计划与事务执行 | ❌ | ✅ |
 | 库存、部署历史、播放集 | ❌ | ✅ |
+| 游戏侧 `.scp` 索引 | ❌ | ✅ |
 | UI、i18n、启动 Provider | ❌ | ✅ |
 
 SDK 不强制 Dawn 使用其 SQLite 路径或状态；Dawn 通过适配层传入显式路径、预算、取消与进度。
@@ -922,8 +949,9 @@ pub struct RemovalRisk {
 3. 旧文件先复制到 `backups/packages/<sha>.package` 并校验；再 `rename` 临时文件覆盖目标（同卷原子）。
 4. 每个文件动作后写 journal；全部完成后回读目标文件哈希。
 5. 更新 DB（事务）：mod_library、mod_files、playset_mods、deployments、deployment_files。
-6. 清理临时/暂存；释放锁。
-7. 任何失败：按 journal 逆序恢复旧文件；恢复失败则保留现场并提示诊断包。
+6. 同步游戏侧 `.scp`（best-effort；失败标记需要重同步，不回滚已部署包）。
+7. 清理临时/暂存；释放锁。
+8. 任何失败：按 journal 逆序恢复旧文件；恢复失败则保留现场并提示诊断包。
 
 崩溃恢复：
 
@@ -931,6 +959,29 @@ pub struct RemovalRisk {
 - `Applying`：逐个文件核对目标哈希；全部匹配 → 继续提交；不匹配 → 回滚。
 - `RollingBack`：继续回滚；失败则标记 `Failed` 并保留证据。
 - 不自动删除 journal；由用户显式清理已完成的旧记录。
+
+### 9.2.1 原生 package 兼容安装
+
+历史社区 Mod 大量是裸 `.package`，没有 `.scmod` 清单。Dawn 在 SDK 安装器之外提供兼容入口：
+
+```text
+Mods 页“安装原生 .package”
+  → 选择 .package 源文件
+  → 用户选择游戏根目录内的目标文件夹（不能是 .scp）
+  → 校验源文件与目标（同名不覆盖）
+  → 复制到目标目录临时文件 → SHA-256 → rename
+  → 写入 .scp（origin=native-package, local.<sha256>）
+  → Toast 警告兼容性未知
+```
+
+- 身份：`local.<sha256>`，版本 `0.0.0-local`；不伪造 SCMOD ID、依赖或发布者。
+- 依赖：不做求解；`dependencies_ok = null`，UI 显示“兼容性未知”。
+- 目标：用户显式选择；启动器只校验目录边界，不猜测游戏加载目录。
+- 移除：文件先备份到启动器数据目录 `backups/native/`，再清理 `.scp` 记录；写盘失败时尝试恢复文件。
+- 风险提示：Toast 明确说明没有清单/依赖/冲突信息，建议先备份存档。
+- 后续增强：DBPF 资源扫描、重复 TGI 报告、原生 Mod 启用/禁用（需要内容库保存被禁用文件）。
+
+---
 
 ### 9.3 启用 / 禁用 / 移除 / 删除内容
 
@@ -1200,8 +1251,9 @@ pub enum Severity { Info, Warning, Error, Blocking }
 |---|---|---|
 | `dawn-domain` | 纯单测/proptest | 包集合哈希、diff、依赖约束、风险规则、保留策略、播放集合并/排除 |
 | `dawn-theme` | 纯单测/快照/proptest | 色板、强调色派生、WCAG 对比度、确定性 |
-| `dawn-app` | 端口 mock + 临时目录 | 安装成功/失败/取消/崩溃恢复；启停；播放集切换；合并/排除；跨播放集批量 |
+| `dawn-app` | 端口 mock + 临时目录 | 安装成功/失败/取消/崩溃恢复；启停；播放集切换；合并/排除；跨播放集批量；原生 package 安装/移除（debug 路径注入） |
 | `dawn-store` | 临时 SQLite | 迁移、事务、并发读、崩溃后一致性 |
+| `dawn-scp` | 临时目录 roundtrip | manifest/installed/playset 写入、哈希篡改、路径/ID 校验 |
 | `dawn-platform` | trait mock；可选 Windows 集成 | 注册表探测、路径归一化、进程检测、可写性 |
 | `dawn-sdk` | 合成 `.scmod` fixture；SDK 消费测试 | 清单、哈希、路径安全、错误映射、未知 feature |
 | `dawn-ui` | 视图模型测试 + GPUI 冒烟 | 状态渲染、空状态、错误展示、i18n 切换 |
@@ -1263,6 +1315,8 @@ pub enum Severity { Info, Warning, Error, Blocking }
 | 杀毒/文件锁 | 安装中断 | 重试、清晰错误、恢复流程 |
 | 存档格式未知 | 编辑能力受限 | 只读/备份先行；SDK 验证后再开放写入 |
 | 双启动器冲突 | 文件被覆盖 | 检测 OpenSCP 台账；外部冲突阻断；不写对方台账 |
+| 原生 package 无清单 | 兼容性/依赖/冲突未知 | 安装 Toast 警告；不参与依赖求解；移除保留备份；后续资源扫描增强 |
+| `.scp` 与 DB/文件漂移 | 错误展示已安装 | 读取校验哈希；三方对账；不静默覆盖；不一致必须报告 |
 | 自定义强调色对比度不足 | 可读性/无障碍 | 自动调整明度；WCAG 测试；无法满足时拒绝并提示 |
 
 ---
@@ -1284,6 +1338,8 @@ pub enum Severity { Info, Warning, Error, Blocking }
 | ADR-11 | 内容库与播放集成员分离（Skyve 模式） | 同一 Mod 多播放集复用、多版本并存、禁用不影响其它播放集 | 数据模型与 UI 复杂度上升 |
 | ADR-12 | 兼容报告只自动应用安全修复 | 资源重叠/加载顺序无法可靠推断，自动修复可能造成破坏 | 部分问题需要玩家手动选择 |
 | ADR-13 | 默认 OpenSCP 蓝 `#0878FE`，支持强调色切换 | 品牌连续 + 玩家个性化；Horizon 已证明 GPUI 主题切换可行 | 自定义色需要派生与对比度测试 |
+| ADR-14 | `.scp` 是游戏侧镜像，不是操作真相 | 换启动器/重装后可读；DB + 实际文件仍是权威 | 需要三方对账与冲突报告 |
+| ADR-15 | 原生 package 使用 `local.<sha256>`，不伪造 SCMOD 身份 | 历史 Mod 无 ID/依赖；伪造会导致错误管理 | 无依赖求解；UI 明确未知 |
 
 ---
 
@@ -1292,7 +1348,7 @@ pub enum Severity { Info, Warning, Error, Blocking }
 | 里程碑 | 技术出口 |
 |---|---|
 | M0 | GPUI 中文输入/主题切换 Demo；SDK/`scmod` 读取报告；游戏检测原型；存档扫描只读原型；依赖基线锁定 |
-| M1 | 管理闭环（内容库 + 默认播放集；导入/安装/移除/启停/备份/恢复/诊断），全部可在无游戏启动下验收；主题默认 OpenSCP 蓝 + 强调色切换；事务故障注入通过 |
+| M1 | 管理闭环（内容库 + 默认播放集；导入/安装/移除/启停/备份/恢复/诊断；`.scp` 索引同步；原生 package 兼容安装/移除），可在无游戏启动下验收；主题默认 OpenSCP 蓝 + 强调色切换；事务故障注入通过 |
 | M2 | 多播放集与切换、合并/排除、兼容报告、依赖/冲突、共享运行库、存档关联、LaunchProvider 接口与 EA App 探测；直接拉起按逆向结论接入 |
 | M3 | 在线目录、播放集分享、SDK 存档编辑、自更新、协议唤起 |
 

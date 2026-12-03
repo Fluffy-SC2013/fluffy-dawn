@@ -11,6 +11,26 @@ use std::path::PathBuf;
 
 pub use paths::{app_data_dir, default_save_root, is_portable, open_path};
 
+pub fn game_running() -> bool {
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        let Ok(output) = Command::new("tasklist")
+            .args(["/FO", "CSV", "/NH"])
+            .output()
+        else {
+            return false;
+        };
+        let text = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+        text.lines()
+            .any(|line| line.trim_start_matches('"').starts_with("simcity"))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 pub fn scan(game_root: Option<&str>, save_root: Option<&str>) -> ScanSnapshot {
     let game = game::detect(game_root);
     let (packages, openscp_records) = match &game {

@@ -22,6 +22,8 @@ Both share the future `openscp-sdk`: `.scmod` I/O, save I/O, dependency and conf
 - **Save safety**: back up affected saves before switching playsets; save-to-package-set associations are classified as known/probable/unknown; warn about save risks before removing content.
 - **Theme**: defaults to OpenSCP Blue `#0878FE` with a dark look; supports light/system looks and accent switching (presets + custom HEX).
 - **Unified design tokens**: spacing, type, radii, control sizes, and motion come from `dawn-theme`; page switches and hover states use restrained transitions.
+- **Game-side index**: keeps a `.scp/` JSON index in the game root for mod names, types, file paths, dependencies, and playsets; it can be rebuilt by the launcher.
+- **Native package compatibility**: legacy `.package` files can be installed into a user-chosen folder, with a toast warning that compatibility is unknown; they are tracked as `local.<sha256>` in Dawn and `.scp`, and removal keeps a backup.
 - **SDK boundary**: formats, dependencies, and compatibility diagnostics come from `openscp-sdk`; the UI never parses DBPF/EGB/SCMOD binaries.
 - **Desktop stack**: Rust (edition 2024) + GPUI; Windows 10/11 x64; offline first.
 
@@ -43,6 +45,7 @@ The design documents are currently written in Chinese:
 
 - [Product design (中文)](docs/design/overview.md): positioning, scope, information architecture, journeys, roadmap
 - [Playset design (中文)](docs/design/playsets.md): content library / playset / deployment model, compatibility report, save risk
+- [Game-side .scp metadata (中文)](docs/design/scp.md): install/dependency/playset index, sync, reconciliation, safety
 - [Theme and colors (中文)](docs/design/theme.md): OpenSCP Blue default, accent switching, WCAG contrast
 - [Development plan (中文)](docs/design/development-plan.md): backend foundation → SDK wrapper → SQLite → UI
 - [Architecture (中文)](docs/design/architecture.md): Rust crate layout, GPUI integration, data model, install/save flows
