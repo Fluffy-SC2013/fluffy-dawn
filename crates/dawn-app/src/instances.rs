@@ -16,17 +16,14 @@ impl DawnState {
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default()
     }
-    pub fn pick_instance_folder(&self, saves: bool) -> Option<String> {
+    pub fn instance_folder_dialog(&self, saves: bool) -> rfd::AsyncFileDialog {
         let title = match (self.settings.locale == "en-US", saves) {
             (true, false) => "Choose the game folder containing SimCityData",
             (true, true) => "Choose the save folder (Games)",
             (false, false) => "选择包含 SimCityData 的游戏目录",
             (false, true) => "选择存档目录（Games）",
         };
-        rfd::FileDialog::new()
-            .set_title(title)
-            .pick_folder()
-            .map(|p| p.to_string_lossy().into_owned())
+        rfd::AsyncFileDialog::new().set_title(title)
     }
     pub fn save_instance(&mut self, mut instance: GameInstance) -> Result<(), String> {
         let _guard = CONTENT_WRITE_LOCK

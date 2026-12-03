@@ -726,20 +726,26 @@ impl DawnAppView {
                             },
                         )
                         .id("content-import-scmod")
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_click(cx.listener(|this, _, window, cx| {
                             if this.content_busy {
                                 return;
                             }
-                            let Some(source) = this.state.pick_scmod() else {
-                                return;
-                            };
+                            let picker = this.state.scmod_dialog().set_parent(window);
                             let root = this.state.data_dir.join("scmod");
                             this.content_busy = true;
-                            let task = cx
-                                .background_executor()
-                                .spawn(async move { dawn_app::import_archive(&source, &root) });
+                            let executor = cx.background_executor().clone();
                             cx.spawn(async move |this, cx| {
-                                let result = task.await;
+                                let Some(source) = picker.pick_file().await else {
+                                    let _ = this.update(cx, |this, cx| {
+                                        this.content_busy = false;
+                                        cx.notify();
+                                    });
+                                    return;
+                                };
+                                let source = source.path().to_path_buf();
+                                let result = executor
+                                    .spawn(async move { dawn_app::import_archive(&source, &root) })
+                                    .await;
                                 let _ = this.update(cx, |this, cx| {
                                     this.content_busy = false;
                                     match result {
@@ -799,14 +805,8 @@ impl DawnAppView {
                     .child(
                         secondary_button(theme, tr("安装 .package"))
                             .id("content-install")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Err(error) = this.state.install_native_package() {
-                                    this.state.status = error;
-                                } else {
-                                    this.state.refresh();
-                                }
-                                this.content_selected = None;
-                                cx.notify();
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.start_native_package_install(window, cx);
                             })),
                     )
                     .child(

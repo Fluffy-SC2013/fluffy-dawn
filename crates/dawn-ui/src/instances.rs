@@ -9,6 +9,7 @@ pub(super) struct InstanceForm {
     custom_icon: Option<String>,
     error: Option<String>,
     forget: bool,
+    picker_busy: bool,
     _subscriptions: Vec<gpui::Subscription>,
 }
 impl DawnAppView {
@@ -69,32 +70,105 @@ impl DawnAppView {
             fields,
             error: None,
             forget: false,
+            picker_busy: false,
             _subscriptions: subscriptions,
         });
         cx.notify();
     }
-    fn upload_instance_icon(&mut self, cx: &mut Context<Self>) {
-        match self.state.pick_instance_image() {
-            Ok(Some(name)) => {
-                if let Some(form) = &mut self.instance_form {
-                    form.custom_icon = Some(name);
-                    form.icon = 3;
-                    form.error = None;
-                }
-            }
-            Ok(None) => {}
-            Err(error) => {
-                if let Some(form) = &mut self.instance_form {
-                    form.error = Some(error);
-                }
-            }
+    fn choose_instance_folder(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(form) = &mut self.instance_form else {
+            return;
+        };
+        if form.picker_busy {
+            return;
         }
+        form.picker_busy = true;
+        let identity = form.fields[0].entity_id();
+        let previous = form.fields[index].read(cx).as_str().to_string();
+        let mut picker = self
+            .state
+            .instance_folder_dialog(index == 3)
+            .set_parent(window);
+        if std::path::Path::new(&previous).is_dir() {
+            picker = picker.set_directory(previous);
+        }
+        cx.spawn(async move |this, cx| {
+            let path = picker.pick_folder().await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(form) = &mut this.instance_form
+                    && form.fields[0].entity_id() == identity
+                {
+                    form.picker_busy = false;
+                    if let Some(path) = path {
+                        let value = path.path().to_string_lossy().into_owned();
+                        form.fields[index].update(cx, |field, cx| field.emplace(&value, cx));
+                        form.error = None;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+    fn upload_instance_icon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = &mut self.instance_form else {
+            return;
+        };
+        if form.picker_busy {
+            return;
+        }
+        form.picker_busy = true;
+        let identity = form.fields[0].entity_id();
+        let picker = self.state.instance_image_dialog().set_parent(window);
+        let snapshot = self.state.clone();
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let result = if let Some(file) = picker.pick_file().await {
+                let path = file.path().to_path_buf();
+                executor
+                    .spawn(async move { snapshot.cache_instance_image(&path).map(Some) })
+                    .await
+            } else {
+                Ok(None)
+            };
+            let _ = this.update(cx, |this, cx| {
+                if let Some(form) = &mut this.instance_form
+                    && form.fields[0].entity_id() == identity
+                {
+                    form.picker_busy = false;
+                    match result {
+                        Ok(Some(name)) => {
+                            form.custom_icon = Some(name);
+                            form.icon = 3;
+                            form.error = None;
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            form.error = Some(error.clone());
+                            this.state
+                                .set_toast(ToastLevel::Error, "选择图片失败", error);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
     fn submit_instance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = &self.instance_form else {
             return;
         };
+        if form.picker_busy {
+            return;
+        }
         let value = dawn_app::GameInstance {
             id: form.id.clone(),
             name: form.fields[0].read(cx).as_str().into(),
@@ -385,13 +459,13 @@ impl DawnAppView {
                 .hover(move |s| s.bg(rgb(t.surface_hover)).border_color(rgb(t.primary)))
                 .focus(move |s| s.border_color(rgb(t.primary)))
                 .child("+")
-                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                     if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                        this.upload_instance_icon(cx);
+                        this.upload_instance_icon(window, cx);
                         cx.stop_propagation();
                     }
                 }))
-                .on_click(cx.listener(|this, _, _, cx| this.upload_instance_icon(cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.upload_instance_icon(window, cx))),
         );
         preview = preview
             .child(
@@ -438,16 +512,18 @@ impl DawnAppView {
             );
             if index >= 2 {
                 row = row.child(
-                    secondary_button(&self.state.theme, tr("浏览…"))
-                        .id(("instance-browse", index))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(path) = this.state.pick_instance_folder(index == 3)
-                                && let Some(form) = &this.instance_form
-                            {
-                                form.fields[index].update(cx, |field, cx| field.emplace(&path, cx));
-                            }
-                            cx.notify();
-                        })),
+                    secondary_button(
+                        &self.state.theme,
+                        if form.picker_busy {
+                            tr("选择中…")
+                        } else {
+                            tr("浏览…")
+                        },
+                    )
+                    .id(("instance-browse", index))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.choose_instance_folder(index, window, cx);
+                    })),
                 );
             }
             inputs = inputs.child(

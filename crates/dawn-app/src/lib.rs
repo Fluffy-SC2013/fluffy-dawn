@@ -518,7 +518,11 @@ impl DawnState {
         }
     }
 
-    pub fn install_native_package(&mut self) -> Result<(), String> {
+    pub fn install_native_package_from(
+        &mut self,
+        source: PathBuf,
+        target_dir: PathBuf,
+    ) -> Result<(), String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
@@ -533,9 +537,6 @@ impl DawnState {
             return Err(message);
         }
 
-        let Some(source) = pick_native_source(&self.settings.locale) else {
-            return Ok(());
-        };
         if !source.is_file()
             || !source
                 .extension()
@@ -545,10 +546,6 @@ impl DawnState {
             self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
             return Err(message);
         }
-
-        let Some(target_dir) = pick_native_target(&game.data_dir, &self.settings.locale) else {
-            return Ok(());
-        };
 
         let root = PathBuf::from(&game.root);
         let root_canon = root
@@ -1184,32 +1181,26 @@ fn scp_status_from_error(error: &ScpError) -> ScpUiStatus {
     }
 }
 
-fn pick_native_source(locale: &str) -> Option<PathBuf> {
-    #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("DAWN_NATIVE_SOURCE") {
-        return Some(PathBuf::from(path));
+impl DawnState {
+    pub fn native_source_dialog(&self) -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_title(if self.settings.locale == "en-US" {
+                "Choose a native .package mod"
+            } else {
+                "选择原生 .package 模组"
+            })
+            .add_filter("SimCity package", &["package"])
     }
-    rfd::FileDialog::new()
-        .set_title(if locale == "en-US" {
-            "Choose a native .package mod"
-        } else {
-            "选择原生 .package 模组"
-        })
-        .add_filter("SimCity package", &["package"])
-        .pick_file()
-}
-
-fn pick_native_target(default_dir: &str, locale: &str) -> Option<PathBuf> {
-    #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("DAWN_NATIVE_TARGET") {
-        return Some(PathBuf::from(path));
+    pub fn native_target_dialog(&self) -> Option<rfd::AsyncFileDialog> {
+        let game = self.game()?;
+        Some(
+            rfd::AsyncFileDialog::new()
+                .set_title(if self.settings.locale == "en-US" {
+                    "Choose an installation folder"
+                } else {
+                    "选择安装目标文件夹"
+                })
+                .set_directory(&game.data_dir),
+        )
     }
-    rfd::FileDialog::new()
-        .set_title(if locale == "en-US" {
-            "Choose an installation folder"
-        } else {
-            "选择安装目标文件夹"
-        })
-        .set_directory(default_dir)
-        .pick_folder()
 }

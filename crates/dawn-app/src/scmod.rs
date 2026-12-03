@@ -15,15 +15,14 @@ pub fn installer_capability_supported(id: &str, version: &str) -> bool {
 }
 
 impl DawnState {
-    pub fn pick_scmod(&self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
+    pub fn scmod_dialog(&self) -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
             .set_title(if self.settings.locale == "en-US" {
                 "Import SCMOD"
             } else {
                 "导入 SCMOD"
             })
             .add_filter("SCMOD", &["scmod"])
-            .pick_file()
     }
     pub fn import_scmod(&mut self, source: &Path) -> Result<String, String> {
         let package = dawn_sdk::import_archive(source, &self.data_dir.join("scmod"))?;

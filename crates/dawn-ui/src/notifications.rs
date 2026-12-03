@@ -2,6 +2,77 @@ use super::*;
 use dawn_app::NotificationCategory;
 
 impl DawnAppView {
+    pub(super) fn start_native_package_install(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.content_busy {
+            return;
+        }
+        let Some(target_picker) = self.state.native_target_dialog() else {
+            self.state.set_toast(
+                ToastLevel::Error,
+                "无法安装原生 package",
+                "请选择可用的游戏实例",
+            );
+            cx.notify();
+            return;
+        };
+        let source_picker = self.state.native_source_dialog().set_parent(window);
+        let target_picker = target_picker.set_parent(window);
+        let instance = self.state.settings.active_instance.clone();
+        self.content_busy = true;
+        cx.spawn(async move |this, cx| {
+            let selection = if let Some(source) = source_picker.pick_file().await {
+                target_picker
+                    .pick_folder()
+                    .await
+                    .map(|target| (source.path().to_path_buf(), target.path().to_path_buf()))
+            } else {
+                None
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.content_busy = false;
+                let Some((source, target)) = selection else {
+                    cx.notify();
+                    return;
+                };
+                if this.state.settings.active_instance != instance {
+                    this.state.set_toast(
+                        ToastLevel::Error,
+                        "安装目标已改变",
+                        "请重新选择当前实例中的模组再安装。",
+                    );
+                    cx.notify();
+                    return;
+                }
+                match this.state.install_native_package_from(source, target) {
+                    Ok(()) => {
+                        let status = this.state.status.clone();
+                        this.state.refresh();
+                        this.state.status = status;
+                    }
+                    Err(error) => {
+                        this.state.status = error.clone();
+                        if !this
+                            .state
+                            .toast
+                            .as_ref()
+                            .is_some_and(|toast| toast.detail == error)
+                        {
+                            this.state
+                                .set_toast(ToastLevel::Error, "无法安装原生 package", error);
+                        }
+                    }
+                }
+                this.content_selected = None;
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
     pub(super) fn start_scmod_install(
         &mut self,
         hash: String,

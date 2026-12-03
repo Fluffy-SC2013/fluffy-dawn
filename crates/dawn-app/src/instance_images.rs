@@ -15,20 +15,18 @@ impl DawnState {
         let path = root.join(name).canonicalize().ok()?;
         (path.starts_with(root) && path.is_file()).then_some(path)
     }
-    pub fn pick_instance_image(&self) -> Result<Option<String>, String> {
+    pub fn instance_image_dialog(&self) -> rfd::AsyncFileDialog {
         let title = if self.settings.locale == "en-US" {
             "Choose a custom instance image"
         } else {
             "选择自定义实例图片"
         };
-        let Some(path) = rfd::FileDialog::new()
+        rfd::AsyncFileDialog::new()
             .set_title(title)
             .add_filter("PNG / JPEG / WebP", &["png", "jpg", "jpeg", "webp"])
-            .pick_file()
-        else {
-            return Ok(None);
-        };
-        cache_image(&path, &self.data_dir.join("instance-images")).map(Some)
+    }
+    pub fn cache_instance_image(&self, path: &Path) -> Result<String, String> {
+        cache_image(path, &self.data_dir.join("instance-images"))
     }
 }
 /// Normalize to a bounded PNG while retaining the complete image and aspect ratio.
