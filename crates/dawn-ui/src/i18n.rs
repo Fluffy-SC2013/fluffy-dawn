@@ -8,6 +8,35 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "启用标记必须属于播放集成员" => {
+            "Enabled entries must belong to this collection"
+        }
+        "保存播放集失败" => "Could not save collection",
+        "删除播放集失败" => "Could not delete collection",
+        "详情" => "Details",
+        "编辑" => "Edit",
+        "删除" => "Delete",
+        "播放集详情" => "Collection details",
+        "配方哈希" => "Recipe hash",
+        "依赖已核实" => "Dependencies verified",
+        "存在未验证依赖或安装能力" => {
+            "Some dependencies or installer capabilities are unverified"
+        }
+        "依赖未核实" => "Dependencies not verified",
+        "标记启用" => "Marked enabled",
+        "标记停用" => "Marked disabled",
+        "播放集已保存，游戏文件未改变" => "Collection saved. Game files unchanged.",
+        "编辑当前启用的播放集" => "Editing the active collection",
+        "改名直接保留启用状态。修改成员或启用标记只保存配方，现有加载集合另存为当前游戏配置；游戏文件不变。" => {
+            "Renaming keeps this collection active. Changes to members or enabled flags save a recipe; the loaded set is preserved as Current game configuration. Game files stay unchanged."
+        }
+        "删除只移除这个播放集，模组文件和存档保留。若当前启用，现有加载集合将保留为当前游戏配置。" => {
+            "Deleting removes this collection only. Mod files and saves are kept. If active, its loaded set is preserved as Current game configuration."
+        }
+        "查看详情、编辑成员与启用标记，或删除播放集。保存修改只更新配方，实际文件部署尚未开放。" => {
+            "View details, edit members and enabled flags, or delete a collection. Saving updates the recipe only; file deployment is not available yet."
+        }
+
         "安装失败" => "Installation failed",
         "安装中" => "Installing",
         "已安装" => "Installed",
@@ -20,6 +49,12 @@ pub fn tr(text: &str) -> &str {
         "共享地图 UI 合并" => "Shared map UI merging",
         "面板运行环境适配" => "Panel runtime adaptation",
         "安装器能力" => "Installer capability",
+        "共享 SDK 已接入，安装时会校验并适配" => {
+            "Shared SDK adapter is available; installation verifies and applies it"
+        }
+        "当前 SDK 不支持此安装器能力版本" => {
+            "This installer capability version is not supported by the current SDK"
+        }
         "Dawn 尚未接入自动适配，不是未登记的 Mod" => {
             "Automatic adaptation is not integrated in Dawn; this is not an unregistered mod"
         }

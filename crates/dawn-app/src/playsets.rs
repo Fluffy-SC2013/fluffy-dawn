@@ -8,6 +8,7 @@ pub struct PlaysetDraft {
     pub source_id: Option<String>,
     pub name: String,
     pub members: Vec<String>,
+    pub enabled_members: Option<Vec<String>>,
 }
 fn default_playset() -> ManagedPlayset {
     ManagedPlayset {
@@ -152,13 +153,55 @@ fn remove_playset(snapshot: &mut dawn_scp::ScpSnapshot, id: &str) -> Result<(), 
         .find(|p| p.id == id)
         .ok_or("播放集不存在，请重新扫描")?;
     if playset.active || snapshot.active_playset.as_deref() == Some(id) {
-        return Err("当前启用的播放集不能编辑或删除，请先克隆".into());
+        preserve_loaded_configuration(snapshot, id)?;
     }
     snapshot.playsets.retain(|p| p.id != id);
     for module in &mut snapshot.installed {
         module.playsets.retain(|p| p != id);
     }
     snapshot.generated_at_ms = platform::format::now_ms();
+    Ok(())
+}
+
+// Keep the on-disk loaded package set represented independently when a user
+// edits or deletes its recipe. This operation never deploys or removes files.
+fn preserve_loaded_configuration(
+    snapshot: &mut dawn_scp::ScpSnapshot,
+    id: &str,
+) -> Result<(), String> {
+    let mut current = snapshot
+        .playsets
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or("播放集不存在，请重新扫描")?
+        .clone();
+    let base = "当前游戏配置";
+    let mut name = base.to_string();
+    let mut suffix = 2;
+    while snapshot.playsets.iter().any(|p| p.name == name) {
+        name = format!("{base} {suffix}");
+        suffix += 1;
+    }
+    current.name = name;
+    current.id = format!(
+        "current-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_nanos()
+    );
+    current.active = true;
+    current.updated_at_ms = platform::format::now_ms();
+    for playset in &mut snapshot.playsets {
+        playset.active = false;
+    }
+    for module in &mut snapshot.installed {
+        if current.members.iter().any(|m| m.mod_id == module.id) {
+            module.playsets.push(current.id.clone());
+        }
+    }
+    snapshot.active_playset = Some(current.id.clone());
+    snapshot.playsets.push(current);
     Ok(())
 }
 fn apply_draft(
@@ -186,19 +229,23 @@ fn apply_draft(
     } else {
         None
     };
-    if draft.id.is_some()
+    let was_active = draft.id.is_some()
         && source
             .as_ref()
-            .is_some_and(|p| p.active || snapshot.active_playset.as_deref() == Some(&p.id))
-    {
-        return Err("当前启用的播放集不能编辑或删除，请先克隆".into());
-    }
+            .is_some_and(|p| p.active || snapshot.active_playset.as_deref() == Some(&p.id));
     if draft.id.is_none() && snapshot.playsets.len() >= 128 {
         return Err("播放集数量已达上限（128 个）".into());
     }
     let requested: BTreeSet<_> = draft.members.iter().collect();
     if requested.len() != draft.members.len() {
         return Err("播放集成员重复".into());
+    }
+    if draft
+        .enabled_members
+        .as_ref()
+        .is_some_and(|ids| ids.iter().any(|id| !draft.members.contains(id)))
+    {
+        return Err("启用标记必须属于播放集成员".into());
     }
     let mut members = Vec::new();
     for id in requested {
@@ -216,7 +263,10 @@ fn apply_draft(
         members.push(dawn_scp::PlaysetMember {
             mod_id: module.id.clone(),
             version: module.version.clone(),
-            enabled: old.is_none_or(|m| m.enabled),
+            enabled: draft
+                .enabled_members
+                .as_ref()
+                .map_or_else(|| old.is_none_or(|m| m.enabled), |ids| ids.contains(id)),
             install_paths: module
                 .files
                 .iter()
@@ -235,11 +285,22 @@ fn apply_draft(
                 .as_nanos()
         ),
     };
+    let changed = source.as_ref().is_some_and(|old| {
+        old.members.len() != members.len()
+            || old.members.iter().any(|a| {
+                !members.iter().any(|b| {
+                    a.mod_id == b.mod_id && a.version == b.version && a.enabled == b.enabled
+                })
+            })
+    });
+    if was_active && changed {
+        preserve_loaded_configuration(snapshot, &id)?;
+    }
     let now = platform::format::now_ms();
     let mut playset = ManagedPlayset {
         id: id.clone(),
         name: name.into(),
-        active: false,
+        active: was_active && !changed,
         updated_at_ms: now,
         package_set_hash: dawn_scp::empty_package_set_hash(),
         members,

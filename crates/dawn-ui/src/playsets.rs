@@ -7,6 +7,7 @@ pub(super) enum EditorMode {
     New,
     Clone(String),
     Edit(String),
+    View(String),
 }
 pub(super) struct PlaysetForm {
     instance_id: String,
@@ -16,11 +17,228 @@ pub(super) struct PlaysetForm {
     members: BTreeSet<String>,
     error: Option<String>,
     delete_confirm: bool,
+    read_only: bool,
+    disabled: BTreeSet<String>,
     _subscription: gpui::Subscription,
 }
 impl DawnAppView {
+    fn open_playset_delete(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_playset(EditorMode::Edit(id), window, cx);
+        if let Some(form) = &mut self.playset_form {
+            form.delete_confirm = true;
+        }
+        cx.notify();
+    }
+    fn playset_details_dialog(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let t = self.state.theme.tokens;
+        let form = self.playset_form.as_ref().expect("playset details");
+        let playset = self
+            .state
+            .playsets
+            .iter()
+            .find(|p| Some(&p.id) == form.id.as_ref());
+        let mut body = div().flex_none().flex().flex_col().gap(px(14.));
+        let mut actions = div().flex_none().flex().flex_wrap().gap(px(8.));
+        if let Some(playset) = playset {
+            body = body
+                .child(
+                    div()
+                        .text_size(px(24.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(i18n::collection_name(
+                            &playset.name,
+                            playset.id == "default" && playset.name == "原版体验",
+                        )),
+                )
+                .child(chip(
+                    &self.state.theme,
+                    if playset.active {
+                        tr("当前启用")
+                    } else {
+                        tr("未启用")
+                    },
+                    t.accent_foreground,
+                    t.accent_weak,
+                ))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(t.text_muted))
+                        .child(format!(
+                            "ID: {} · {}",
+                            playset.id,
+                            format_ms(Some(playset.updated_at_ms))
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(t.text_muted))
+                        .child(breakable_content_text(&format!(
+                            "{}: {}",
+                            tr("配方哈希"),
+                            playset.package_set_hash
+                        ))),
+                );
+            if playset.members.is_empty() {
+                body = body.child(div().p(px(18.)).child(tr("空播放集")));
+            }
+            for member in &playset.members {
+                let module = self.state.installed.iter().find(|m| m.id == member.mod_id);
+                let name = module
+                    .map(|m| self.state.content_text(&m.name))
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(&member.mod_id);
+                let dependency = match member.dependencies_ok {
+                    Some(true) => tr("依赖已核实"),
+                    Some(false) => tr("存在未验证依赖或安装能力"),
+                    None => tr("依赖未核实"),
+                };
+                let mut row = div()
+                    .p(px(16.))
+                    .rounded_lg()
+                    .bg(rgb(t.surface_elevated))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(10.))
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(breakable_content_text(name)),
+                            )
+                            .child(chip(
+                                &self.state.theme,
+                                if member.enabled {
+                                    tr("标记启用")
+                                } else {
+                                    tr("标记停用")
+                                },
+                                t.accent_foreground,
+                                t.accent_weak,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .child(format!("{} · {}", member.version, dependency)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(t.text_muted))
+                            .child(breakable_content_text(&member.mod_id)),
+                    );
+                if let Some(module) = module {
+                    row = row.child(
+                        div()
+                            .text_size(px(12.))
+                            .child(format_bytes(module.files.iter().map(|f| f.size).sum())),
+                    );
+                }
+                for path in &member.install_paths {
+                    row = row.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(t.text_muted))
+                            .child(breakable_content_text(path)),
+                    );
+                }
+                body = body.child(row);
+            }
+            let edit = playset.id.clone();
+            let clone = edit.clone();
+            let delete = edit.clone();
+            actions = actions
+                .child(
+                    primary_button(&self.state.theme, tr("编辑播放集"))
+                        .id("playset-detail-edit")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_playset(EditorMode::Edit(edit.clone()), window, cx)
+                        })),
+                )
+                .child(
+                    secondary_button(&self.state.theme, tr("克隆"))
+                        .id("playset-detail-clone")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_playset(EditorMode::Clone(clone.clone()), window, cx)
+                        })),
+                )
+                .child(
+                    secondary_button(&self.state.theme, tr("删除"))
+                        .id("playset-detail-delete")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_playset_delete(delete.clone(), window, cx)
+                        })),
+                );
+        } else {
+            body = body.child(tr("播放集不存在，请重新扫描"));
+        }
+        gallery::modal_backdrop().child(
+            div()
+                .id("playset-details")
+                .role(gpui::Role::Dialog)
+                .track_focus(&self.modal_focus)
+                .w(px(
+                    (f32::from(window.viewport_size().width) - 80.).clamp(500., 800.)
+                ))
+                .h(px(
+                    (f32::from(window.viewport_size().height) - 80.).clamp(350., 760.)
+                ))
+                .p(px(24.))
+                .rounded_xl()
+                .bg(rgb(t.surface))
+                .border_1()
+                .border_color(rgb(t.border))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        this.close_modal(window, cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_size(px(20.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(tr("播放集详情")),
+                        )
+                        .child(
+                            secondary_button(&self.state.theme, tr("关闭"))
+                                .id("playset-details-close")
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("playset-details-scroll")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .child(body),
+                )
+                .child(actions),
+        )
+    }
     fn open_playset(&mut self, mode: EditorMode, window: &mut Window, cx: &mut Context<Self>) {
-        if self.content_busy {
+        if self.content_busy && !matches!(&mode, EditorMode::View(_)) {
             self.state.status = tr("内容操作进行中，请完成后再编辑播放集").into();
             cx.notify();
             return;
@@ -34,10 +252,11 @@ impl DawnAppView {
             return;
         };
         let instance_id = instance.id.clone();
+        let read_only = matches!(&mode, EditorMode::View(_));
         let (id, source_id) = match mode {
             EditorMode::New => (None, None),
             EditorMode::Clone(id) => (None, Some(id)),
-            EditorMode::Edit(id) => (Some(id.clone()), Some(id)),
+            EditorMode::Edit(id) | EditorMode::View(id) => (Some(id.clone()), Some(id)),
         };
         let source = source_id
             .as_ref()
@@ -67,10 +286,25 @@ impl DawnAppView {
         let members = source
             .map(|p| p.members.iter().map(|m| m.mod_id.clone()).collect())
             .unwrap_or_default();
+        let disabled = source
+            .map(|p| {
+                p.members
+                    .iter()
+                    .filter(|m| !m.enabled)
+                    .map(|m| m.mod_id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
         let name = cx.new(|cx| EditableTextState::new(StringStorage::from(initial), cx));
         let subscription = cx.subscribe(&name, |_, _, _: &TextChanged, cx| cx.notify());
-        self.return_focus = window.focused(cx);
-        window.focus(&name.read(cx).focus_handle(cx), cx);
+        if self.playset_form.is_none() {
+            self.return_focus = window.focused(cx);
+        }
+        if read_only {
+            window.focus(&self.modal_focus, cx);
+        } else {
+            window.focus(&name.read(cx).focus_handle(cx), cx);
+        }
         self.playset_form = Some(PlaysetForm {
             instance_id,
             id,
@@ -79,6 +313,8 @@ impl DawnAppView {
             members,
             error: None,
             delete_confirm: false,
+            read_only,
+            disabled,
             _subscription: subscription,
         });
         cx.notify();
@@ -87,20 +323,37 @@ impl DawnAppView {
         let Some(form) = &self.playset_form else {
             return;
         };
+        if form.read_only {
+            return;
+        }
         let draft = dawn_app::PlaysetDraft {
             instance_id: form.instance_id.clone(),
             id: form.id.clone(),
             source_id: form.source_id.clone(),
             name: form.name.read(cx).as_str().into(),
             members: form.members.iter().cloned().collect(),
+            enabled_members: Some(
+                form.members
+                    .iter()
+                    .filter(|id| !form.disabled.contains(*id))
+                    .cloned()
+                    .collect(),
+            ),
         };
         match self.state.save_playset(&draft) {
             Ok(_) => {
-                self.state.status = tr("播放集配方已保存，尚未启用").into();
+                self.state.status = tr("播放集已保存，游戏文件未改变").into();
+                self.state.set_toast(
+                    ToastLevel::Success,
+                    "播放集已保存，游戏文件未改变",
+                    self.state.status.clone(),
+                );
                 self.page_generation += 1;
                 self.close_modal(window, cx);
             }
             Err(error) => {
+                self.state
+                    .set_toast(ToastLevel::Error, "保存播放集失败", error.clone());
                 if let Some(form) = &mut self.playset_form {
                     form.error = Some(error);
                 }
@@ -139,7 +392,7 @@ impl DawnAppView {
                 .child(primary_button(&self.state.theme,tr("新建播放集")).id("playset-create").focusable().tab_stop(true)
                     .on_key_down(cx.listener(|this,event:&gpui::KeyDownEvent,window,cx|{if matches!(event.keystroke.key.as_str(),"enter"|"space") {this.open_playset(EditorMode::New,window,cx);cx.stop_propagation();}}))
                     .on_click(cx.listener(|this,_,window,cx|this.open_playset(EditorMode::New,window,cx)))))
-            .child(banner(&self.state.theme,tr("保存配方，准备下一次游玩"),tr("可新建、克隆和编辑未启用的播放集。保存只更新配方；实际切换与游戏文件部署尚未开放。"),t.info));
+            .child(banner(&self.state.theme,tr("保存配方，准备下一次游玩"),tr("查看详情、编辑成员与启用标记，或删除播放集。保存修改只更新配方，实际文件部署尚未开放。"),t.info));
         let mut list = div().flex().flex_wrap().items_start().gap(px(16.));
         for playset in &self.state.playsets {
             let name = i18n::collection_name(
@@ -237,27 +490,46 @@ impl DawnAppView {
                         .child(names.join(" · ")),
                 );
             }
+            let view_id = playset.id.clone();
+            let edit_id = playset.id.clone();
+            let delete_id = playset.id.clone();
             let clone_id = playset.id.clone();
-            let mut actions = div().flex().flex_wrap().gap(px(8.)).child(
-                secondary_button(&self.state.theme, tr("克隆"))
-                    .id(gpui::SharedString::from(format!(
-                        "clone-playset-{}",
-                        playset.id
-                    )))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_playset(EditorMode::Clone(clone_id.clone()), window, cx)
-                    })),
-            );
-            if !playset.active {
-                let id = playset.id.clone();
-                actions = actions.child(
-                    secondary_button(&self.state.theme, tr("编辑配方"))
-                        .id(gpui::SharedString::from(format!("edit-playset-{id}")))
+            let actions = div()
+                .flex()
+                .flex_wrap()
+                .gap(px(8.))
+                .child(
+                    secondary_button(&self.state.theme, tr("详情"))
+                        .id(gpui::SharedString::from(format!("view-playset-{view_id}")))
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_playset(EditorMode::Edit(id.clone()), window, cx)
+                            this.open_playset(EditorMode::View(view_id.clone()), window, cx)
+                        })),
+                )
+                .child(
+                    secondary_button(&self.state.theme, tr("编辑"))
+                        .id(gpui::SharedString::from(format!("edit-playset-{edit_id}")))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_playset(EditorMode::Edit(edit_id.clone()), window, cx)
+                        })),
+                )
+                .child(
+                    secondary_button(&self.state.theme, tr("删除"))
+                        .id(gpui::SharedString::from(format!(
+                            "delete-playset-{delete_id}"
+                        )))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_playset_delete(delete_id.clone(), window, cx)
+                        })),
+                )
+                .child(
+                    secondary_button(&self.state.theme, tr("克隆"))
+                        .id(gpui::SharedString::from(format!(
+                            "clone-playset-{clone_id}"
+                        )))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_playset(EditorMode::Clone(clone_id.clone()), window, cx)
                         })),
                 );
-            }
             tile = tile.child(actions);
             list = list.child(tile);
         }
@@ -276,6 +548,9 @@ impl DawnAppView {
     }
     pub(super) fn playset_dialog(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let form = self.playset_form.as_ref().expect("open playset form");
+        if form.read_only {
+            return self.playset_details_dialog(window, cx);
+        }
         let t = self.state.theme.tokens;
         let title = if form.id.is_some() {
             tr("编辑播放集")
@@ -294,12 +569,21 @@ impl DawnAppView {
             .child(div().flex().items_center().justify_between().gap(px(8.))
                 .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(if i18n::is_english(){format!("Selected mods: {}",form.members.len())} else {format!("已选模组：{}",form.members.len())}))
                 .child(text_button(&self.state.theme,tr("清空选择")).id("playset-clear-members").on_click(cx.listener(|this,_,_,cx|{if let Some(f)=&mut this.playset_form {f.members.clear();}cx.notify();}))));
+        if form
+            .id
+            .as_ref()
+            .is_some_and(|id| self.state.playsets.iter().any(|p| &p.id == id && p.active))
+        {
+            body=body.child(banner(&self.state.theme,tr("编辑当前启用的播放集"),tr("改名直接保留启用状态。修改成员或启用标记只保存配方，现有加载集合另存为当前游戏配置；游戏文件不变。"),t.info));
+        }
         let mut modules = self.state.installed.iter().collect::<Vec<_>>();
         modules.sort_by_key(|m| self.state.content_text(&m.name).to_lowercase());
         for module in modules {
             let selected = form.members.contains(&module.id);
             let id = module.id.clone();
             let key_id = id.clone();
+            let enable_id = id.clone();
+            let enabled = !form.disabled.contains(&id);
             let name = self.state.content_text(&module.name);
             let name = if name.is_empty() {
                 module.id.as_str()
@@ -356,6 +640,32 @@ impl DawnAppView {
                                     .child(module.version.clone()),
                             ),
                     )
+                    .when(selected, |row| {
+                        row.child(
+                            secondary_button(
+                                &self.state.theme,
+                                if enabled {
+                                    tr("标记启用")
+                                } else {
+                                    tr("标记停用")
+                                },
+                            )
+                            .id(gpui::SharedString::from(format!(
+                                "playset-enabled-{enable_id}"
+                            )))
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if let Some(form) = &mut this.playset_form {
+                                        if !form.disabled.remove(&enable_id) {
+                                            form.disabled.insert(enable_id.clone());
+                                        }
+                                    }
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                    })
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.toggle_playset_member(&id, cx)),
                     )
@@ -391,7 +701,7 @@ impl DawnAppView {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(t.warning))
-                    .child(tr("只删除播放集配方，模组文件和存档都会保留。")),
+                    .child(tr("删除只移除这个播放集，模组文件和存档保留。若当前启用，现有加载集合将保留为当前游戏配置。")),
             );
         }
         let mut footer = div()
@@ -425,9 +735,19 @@ impl DawnAppView {
                     match this.state.delete_playset(&instance, &id) {
                         Ok(()) => {
                             this.state.status = tr("播放集配方已删除，文件已保留").into();
+                            this.state.set_toast(
+                                ToastLevel::Success,
+                                "播放集配方已删除，文件已保留",
+                                this.state.status.clone(),
+                            );
                             this.close_modal(window, cx);
                         }
                         Err(error) => {
+                            this.state.set_toast(
+                                ToastLevel::Error,
+                                "删除播放集失败",
+                                error.clone(),
+                            );
                             if let Some(f) = &mut this.playset_form {
                                 f.error = Some(error);
                             }
