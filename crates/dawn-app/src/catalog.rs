@@ -171,15 +171,17 @@ mod tests {
     }
     #[test]
     fn metadata_wins_and_multifile_records_are_not_duplicated() {
-        let mut scan = ScanSnapshot::default();
-        scan.game = Some(dawn_domain::GameInstallation {
-            root: "C:/Game".into(),
-            data_dir: "C:/Game/SimCityData".into(),
-            exe: None,
-            source: "test".into(),
-            products: vec![],
-            package_count: 0,
-        });
+        let mut scan = ScanSnapshot {
+            game: Some(dawn_domain::GameInstallation {
+                root: "C:/Game".into(),
+                data_dir: "C:/Game/SimCityData".into(),
+                exe: None,
+                source: "test".into(),
+                products: vec![],
+                package_count: 0,
+            }),
+            ..ScanSnapshot::default()
+        };
         scan.packages.push(dawn_domain::UnmanagedPackage {
             name: "map_guess.package".into(),
             path: "c:/game/simcitydata/MAP_GUESS.package".into(),
