@@ -1,0 +1,643 @@
+use super::*;
+use gpui::Focusable;
+use gpui_ce_elements::editable_text::{EditableTextState, StringStorage, TextChanged, text_input};
+
+pub(super) struct InstanceForm {
+    id: String,
+    fields: [gpui::Entity<EditableTextState>; 4],
+    icon: usize,
+    custom_icon: Option<String>,
+    error: Option<String>,
+    forget: bool,
+    _subscriptions: Vec<gpui::Subscription>,
+}
+impl DawnAppView {
+    pub(super) fn first_instance_home(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.state.theme.tokens;
+        div().w_full().flex().flex_col().gap(px(24.))
+            .child(div().relative().w_full().min_h(px(390.)).rounded_xl().overflow_hidden().bg(rgb(t.surface))
+                .child(rounded_image(self.city_image.clone()).absolute().inset_0().rounded_xl().size_full().object_fit(gpui::ObjectFit::Cover))
+                .child(div().absolute().inset_0().rounded_xl().size_full().bg(linear_gradient(90.,linear_color_stop(gpui::rgba((t.bg<<8)|0xF5),0.),linear_color_stop(gpui::rgba((t.bg<<8)|0x85),1.))))
+                .child(div().relative().p(px(36.)).max_w(px(650.)).flex().flex_col().gap(px(20.))
+                    .child(eyebrow(&self.state.theme,tr("从一个游戏实例开始")))
+                    .child(div().text_size(px(36.)).font_weight(FontWeight::BOLD).child(tr("你的游戏，你的城市。")))
+                    .child(div().text_size(px(14.)).text_color(rgb(t.text_muted)).line_height(relative(1.7)).child(tr("选择一个已有的 SimCity 安装目录，为它起个名字。你可以为原版、离线版和测试版分别创建实例。")))
+                    .child(primary_button(&self.state.theme,tr("创建第一个实例")).id("home-create-first-instance").self_start()
+                        .on_click(cx.listener(|this,_,window,cx|this.open_instance_form(None,window,cx))))
+                    .child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(tr("游戏和存档保留在你选择的目录中。")))))
+            .child(div().text_size(px(13.)).text_color(rgb(t.text_muted)).line_height(relative(1.7)).child(tr("实例保存游戏路径、版本备注和存档目录。创建后可随时从左侧切换，并在实例设置中修改。")))
+    }
+    pub(super) fn open_instance_form(
+        &mut self,
+        id: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let old = id
+            .and_then(|id| self.state.settings.instances.iter().find(|i| i.id == id))
+            .cloned();
+        let values = old
+            .as_ref()
+            .map(|i| {
+                [
+                    i.name.clone(),
+                    i.version_label.clone(),
+                    i.game_root.clone(),
+                    i.save_root.clone(),
+                ]
+            })
+            .unwrap_or_else(|| {
+                [
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    self.state.default_save_folder(),
+                ]
+            });
+        let fields =
+            values.map(|value| cx.new(|cx| EditableTextState::new(StringStorage::from(value), cx)));
+        let subscriptions = fields
+            .iter()
+            .map(|field| cx.subscribe(field, |_, _, _: &TextChanged, cx| cx.notify()))
+            .collect();
+        self.return_focus = window.focused(cx);
+        window.focus(&fields[0].read(cx).focus_handle(cx), cx);
+        self.instance_form = Some(InstanceForm {
+            id: old.as_ref().map(|i| i.id.clone()).unwrap_or_default(),
+            icon: old.as_ref().map(|i| i.icon).unwrap_or(0),
+            custom_icon: old.as_ref().and_then(|i| i.custom_icon.clone()),
+            fields,
+            error: None,
+            forget: false,
+            _subscriptions: subscriptions,
+        });
+        cx.notify();
+    }
+    fn upload_instance_icon(&mut self, cx: &mut Context<Self>) {
+        match self.state.pick_instance_image() {
+            Ok(Some(name)) => {
+                if let Some(form) = &mut self.instance_form {
+                    form.custom_icon = Some(name);
+                    form.icon = 3;
+                    form.error = None;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                if let Some(form) = &mut self.instance_form {
+                    form.error = Some(error);
+                }
+            }
+        }
+        cx.notify();
+    }
+    fn submit_instance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = &self.instance_form else {
+            return;
+        };
+        let value = dawn_app::GameInstance {
+            id: form.id.clone(),
+            name: form.fields[0].read(cx).as_str().into(),
+            version_label: form.fields[1].read(cx).as_str().into(),
+            game_root: form.fields[2].read(cx).as_str().into(),
+            save_root: form.fields[3].read(cx).as_str().into(),
+            icon: form.icon,
+            custom_icon: form.custom_icon.clone(),
+        };
+        match self.state.save_instance(value) {
+            Ok(()) => {
+                self.content_selected = None;
+                self.content_page = 0;
+                self.page_generation += 1;
+                self.close_modal(window, cx);
+            }
+            Err(error) => {
+                if let Some(form) = &mut self.instance_form {
+                    form.error = Some(error);
+                }
+                cx.notify();
+            }
+        }
+    }
+    pub(super) fn instance_icon(&self, icon: usize, custom_icon: Option<&str>, size: f32) -> Div {
+        let t = self.state.theme.tokens;
+        let mut image = div()
+            .size(px(size))
+            .flex_none()
+            .rounded_lg()
+            .overflow_hidden()
+            .bg(rgb(t.surface_elevated))
+            .flex()
+            .items_center()
+            .justify_center();
+        if icon == 3
+            && let Some(path) = custom_icon.and_then(|name| self.state.instance_image_path(name))
+        {
+            return image.child(
+                rounded_image(path)
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Contain),
+            );
+        }
+        image = match icon {
+            1 => image.child(
+                rounded_image(self.city_image.clone())
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Cover),
+            ),
+            2 => image
+                .text_size(px(size * 0.45))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(t.primary))
+                .child("SC"),
+            _ => image.child(
+                rounded_image(self.logo.clone())
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Contain),
+            ),
+        };
+        image
+    }
+    pub(super) fn instance_sidebar(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.state.theme.tokens;
+        let mut rail =
+            div()
+                .w(px(190.))
+                .flex_none()
+                .px(px(14.))
+                .pb(px(18.))
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .child(
+                    primary_button(&self.state.theme, tr("＋ 新建实例"))
+                        .id("instance-create")
+                        .focusable()
+                        .tab_stop(true)
+                        .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                this.open_instance_form(None, window, cx);
+                                cx.stop_propagation();
+                            }
+                        }))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_instance_form(None, window, cx)
+                        })),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(t.text_muted))
+                        .mt(px(8.))
+                        .child(tr("游戏实例")),
+                );
+        let mut list = div()
+            .id("instances-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(8.));
+        for instance in &self.state.settings.instances {
+            let id = instance.id.clone();
+            let active = self.state.settings.active_instance.as_ref() == Some(&id);
+            let keyboard_id = id.clone();
+            list = list.child(
+                div()
+                    .id(gpui::SharedString::from(format!("instance-{}", id)))
+                    .role(gpui::Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .focus(move |s| s.border_color(rgb(t.primary)))
+                    .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            match this.state.select_instance(&keyboard_id) {
+                                Ok(()) => {
+                                    this.content_selected = None;
+                                    this.content_page = 0;
+                                    this.page_generation += 1;
+                                }
+                                Err(e) => this.state.status = i18n::message(&e),
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
+                    .p(px(10.))
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(rgb(if active { t.primary } else { t.border }))
+                    .bg(rgb(if active { t.accent_weak } else { t.surface }))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(t.surface_hover)))
+                    .transitions(|s| s.bg(millis(140)).border_color(millis(140)))
+                    .flex()
+                    .items_center()
+                    .gap(px(9.))
+                    .child(self.instance_icon(instance.icon, instance.custom_icon.as_deref(), 34.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate()
+                                    .child(instance.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(t.text_muted))
+                                    .truncate()
+                                    .child(if instance.version_label.is_empty() {
+                                        "SimCity 2013".into()
+                                    } else {
+                                        instance.version_label.clone()
+                                    }),
+                            ),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        match this.state.select_instance(&id) {
+                            Ok(()) => {
+                                this.content_selected = None;
+                                this.content_page = 0;
+                                this.page_generation += 1;
+                            }
+                            Err(e) => this.state.status = i18n::message(&e),
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        if self.state.settings.instances.is_empty() {
+            list = list.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(t.text_subtle))
+                    .line_height(relative(1.6))
+                    .child(tr("为你的第一个游戏版本创建实例。")),
+            );
+        }
+        rail = rail.child(list);
+        if let Some(instance) = self.state.active_instance() {
+            let id = instance.id.clone();
+            rail = rail.child(
+                secondary_button(&self.state.theme, tr("实例设置"))
+                    .id("instance-edit")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_instance_form(Some(&id), window, cx)
+                    })),
+            );
+        }
+        rail
+    }
+    pub(super) fn instance_dialog(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let form = self.instance_form.as_ref().expect("instance dialog open");
+        let t = self.state.theme.tokens;
+        let editing = !form.id.is_empty();
+        let width = (f32::from(window.viewport_size().width) - 80.).clamp(600., 860.);
+        let height = (f32::from(window.viewport_size().height) - 80.).clamp(420., 720.);
+        let mut preview = div()
+            .w(px(180.))
+            .flex_none()
+            .p(px(18.))
+            .rounded_lg()
+            .bg(rgb(t.surface_elevated))
+            .flex()
+            .flex_col()
+            .gap(px(18.))
+            .child(self.instance_icon(form.icon, form.custom_icon.as_deref(), 90.))
+            .child(
+                div()
+                    .text_size(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(if form.fields[0].read(cx).as_str().is_empty() {
+                        tr("我的 SimCity").into()
+                    } else {
+                        form.fields[0].read(cx).as_str().to_string()
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(t.text_muted))
+                    .line_height(relative(1.6))
+                    .child(tr(
+                        "一个实例对应一个已有的游戏安装。切换实例时，内容和存档目录随之切换。",
+                    )),
+            );
+        let mut icons = div().flex().flex_wrap().gap(px(6.));
+        for icon in 0..3 {
+            icons = icons.child(
+                div()
+                    .id(("instance-icon", icon))
+                    .size(px(42.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .p(px(3.))
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(rgb(if form.icon == icon {
+                        t.primary
+                    } else {
+                        t.border
+                    }))
+                    .cursor_pointer()
+                    .child(self.instance_icon(icon, None, 34.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(f) = &mut this.instance_form {
+                            f.icon = icon;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        icons = icons.child(
+            div()
+                .id("instance-custom-icon")
+                .role(gpui::Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .size(px(42.))
+                .flex_none()
+                .rounded_lg()
+                .border_1()
+                .border_color(rgb(if form.icon == 3 { t.primary } else { t.border }))
+                .bg(rgb(if form.icon == 3 {
+                    t.accent_weak
+                } else {
+                    t.surface
+                }))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(24.))
+                .text_color(rgb(t.text_muted))
+                .cursor_pointer()
+                .hover(move |s| s.bg(rgb(t.surface_hover)).border_color(rgb(t.primary)))
+                .focus(move |s| s.border_color(rgb(t.primary)))
+                .child("+")
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                        this.upload_instance_icon(cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .on_click(cx.listener(|this, _, _, cx| this.upload_instance_icon(cx))),
+        );
+        preview = preview
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(t.text_muted))
+                    .child(tr("实例图标")),
+            )
+            .child(icons)
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(t.text_muted))
+                    .child(tr("点击 + 选择自定义图片")),
+            );
+        let mut inputs = div().flex_1().min_w_0().flex().flex_col().gap(px(16.));
+        for (index, label, placeholder) in [
+            (0, "实例名称", "我的 SimCity"),
+            (1, "版本备注（可选）", "例如：原版 / 离线版 / 测试版"),
+            (2, "游戏根目录", "包含 SimCityData 的文件夹"),
+            (3, "存档目录", "例如：Documents\\SimCity\\Games"),
+        ] {
+            let field = &form.fields[index];
+            let mut row = div().flex().items_center().gap(px(8.)).child(
+                text_input(("instance-field", index))
+                    .state(field.downgrade())
+                    .placeholder(tr(placeholder).to_string())
+                    .placeholder_color(rgb(t.text_subtle))
+                    .caret_color(gpui::rgb_to_hsla(rgb(t.primary)))
+                    .caret_blink_interval_500ms()
+                    .w_full()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h(px(42.))
+                    .max_h_auto()
+                    .whitespace_nowrap()
+                    .px(px(12.))
+                    .py(px(10.))
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(rgb(t.border))
+                    .bg(rgb(t.bg))
+                    .text_size(px(13.)),
+            );
+            if index >= 2 {
+                row = row.child(
+                    secondary_button(&self.state.theme, tr("浏览…"))
+                        .id(("instance-browse", index))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(path) = this.state.pick_instance_folder(index == 3)
+                                && let Some(form) = &this.instance_form
+                            {
+                                form.fields[index].update(cx, |field, cx| field.emplace(&path, cx));
+                            }
+                            cx.notify();
+                        })),
+                );
+            }
+            inputs = inputs.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(t.text_muted))
+                            .child(tr(label)),
+                    )
+                    .child(row),
+            );
+        }
+        inputs=inputs.child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).line_height(relative(1.6)).child(tr("这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；相同目录会共享存档。")));
+        if let Some(error) = &form.error {
+            inputs = inputs.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(t.danger))
+                    .child(i18n::message(error)),
+            );
+        }
+        if form.forget {
+            inputs = inputs.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(t.warning))
+                    .child(tr("只移除实例记录，游戏文件、模组和存档都会保留。")),
+            );
+        }
+        let mut footer = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.));
+        if editing {
+            footer = footer.child(
+                secondary_button(
+                    &self.state.theme,
+                    if form.forget {
+                        tr("确认移除实例")
+                    } else {
+                        tr("移除实例记录")
+                    },
+                )
+                .id("instance-forget")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let Some(form) = &mut this.instance_form else {
+                        return;
+                    };
+                    if !form.forget {
+                        form.forget = true;
+                        cx.notify();
+                        return;
+                    }
+                    let id = form.id.clone();
+                    match this.state.forget_instance(&id) {
+                        Ok(()) => this.close_modal(window, cx),
+                        Err(e) => {
+                            if let Some(f) = &mut this.instance_form {
+                                f.error = Some(e);
+                            }
+                            cx.notify();
+                        }
+                    }
+                })),
+            );
+        } else {
+            footer = footer.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(t.text_muted))
+                    .child(tr("Ctrl + Enter 保存")),
+            );
+        }
+        footer = footer.child(
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(
+                    secondary_button(&self.state.theme, tr("取消"))
+                        .id("instance-cancel")
+                        .on_click(cx.listener(|this, _, window, cx| this.close_modal(window, cx))),
+                )
+                .child(
+                    primary_button(
+                        &self.state.theme,
+                        if editing {
+                            tr("保存实例")
+                        } else {
+                            tr("创建实例")
+                        },
+                    )
+                    .id("instance-save")
+                    .on_click(cx.listener(|this, _, window, cx| this.submit_instance(window, cx))),
+                ),
+        );
+        gallery::modal_backdrop().child(
+            div()
+                .id("instance-dialog")
+                .role(gpui::Role::Dialog)
+                .track_focus(&self.modal_focus)
+                .w(px(width))
+                .h(px(height))
+                .p(px(24.))
+                .rounded_xl()
+                .bg(rgb(t.surface))
+                .border_1()
+                .border_color(rgb(t.border))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap(px(20.))
+                .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    match event.keystroke.key.as_str() {
+                        "escape" => {
+                            this.close_modal(window, cx);
+                            cx.stop_propagation();
+                        }
+                        "enter" if event.keystroke.modifiers.control => {
+                            this.submit_instance(window, cx);
+                            cx.stop_propagation();
+                        }
+                        "tab" => {
+                            if let Some(f) = &this.instance_form {
+                                let handles: Vec<_> = f
+                                    .fields
+                                    .iter()
+                                    .map(|field| field.read(cx).focus_handle(cx))
+                                    .collect();
+                                let pos = handles
+                                    .iter()
+                                    .position(|h| h.is_focused(window))
+                                    .unwrap_or(0);
+                                let next = if event.keystroke.modifiers.shift {
+                                    (pos + 3) % 4
+                                } else {
+                                    (pos + 1) % 4
+                                };
+                                window.focus(&handles[next], cx);
+                            }
+                            cx.stop_propagation();
+                        }
+                        _ => {}
+                    }
+                }))
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(24.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(if editing {
+                                    tr("实例设置")
+                                } else {
+                                    tr("新建游戏实例")
+                                }),
+                        )
+                        .child(
+                            secondary_button(&self.state.theme, tr("关闭"))
+                                .id("instance-close")
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("instance-form-scroll")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .child(
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(20.))
+                                .child(preview)
+                                .child(inputs),
+                        ),
+                )
+                .child(footer),
+        )
+    }
+}

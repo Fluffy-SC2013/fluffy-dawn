@@ -8,6 +8,118 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "实例图片缓存校验失败" => "The cached instance image failed verification",
+        "图片尺寸过大，请选择不超过 1600 万像素的图片" => {
+            "Choose an image with at most 16 million pixels"
+        }
+        "无法读取图片" => "Could not read the image",
+        "请选择 PNG、JPEG 或 WebP 图片" => "Choose a PNG, JPEG or WebP image",
+        "图片不能超过 16 MB" => "The image must be 16 MB or smaller",
+        "请重新选择自定义实例图片" => "Choose the custom instance image again",
+        "点击 + 选择自定义图片" => "Click + to choose a custom image",
+        "资金" => "Funds",
+        "开始游戏" => "Play",
+        "混合内容" => "Mixed content",
+        "运行时模组" => "Runtime mod",
+        "道路" => "Road",
+        "建筑" => "Building",
+        "这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；相同目录会共享存档。" => {
+            "This registers paths without copying files. The save folder is used for browsing in Dawn and does not change where the game saves. Instances using the same folder share saves."
+        }
+        "安装到当前实例" => "Install to selected instance",
+        "安装目标" => "Install target",
+        "未找到游戏实例" => "Game instance not found",
+        "这个游戏目录已有实例，请选择另一个版本的目录" => {
+            "An instance already uses this game folder. Choose another installation."
+        }
+        "请选择存档目录的绝对路径" => "Choose an absolute path for the save folder",
+        "请选择包含 SimCityData 的游戏根目录" => {
+            "Choose a game folder containing SimCityData"
+        }
+        "游戏目录不存在" => "The game folder does not exist",
+        "实例名称需要 1–80 个字符" => "Use 1–80 characters for the instance name",
+        "请先创建或选择游戏实例" => "Create or select a game instance first",
+        "未选择实例" => "No instance selected",
+        "实例保存游戏路径、版本备注和存档目录。创建后可随时从左侧切换，并在实例设置中修改。" => {
+            "An instance remembers game and save folders and a version label. Switch instances from the left, or edit them in Instance settings."
+        }
+        "游戏和存档保留在你选择的目录中。" => {
+            "Your game and saves stay in the folders you choose."
+        }
+        "创建第一个实例" => "Create your first instance",
+        "选择一个已有的 SimCity 安装目录，为它起个名字。你可以为原版、离线版和测试版分别创建实例。" => {
+            "Choose an existing SimCity installation and give it a name. Keep separate instances for vanilla, offline and testing versions."
+        }
+        "你的游戏，你的城市。" => "Your game. Your cities.",
+        "从一个游戏实例开始" => "START WITH A GAME INSTANCE",
+        "创建实例" => "Create instance",
+        "保存实例" => "Save instance",
+        "取消" => "Cancel",
+        "Ctrl + Enter 保存" => "Ctrl + Enter to save",
+        "移除实例记录" => "Remove instance registration",
+        "确认移除实例" => "Confirm removal",
+        "只移除实例记录，游戏文件、模组和存档都会保留。" => {
+            "Only the instance registration is removed. Game files, mods and saves are kept."
+        }
+        "这里只登记路径，不复制游戏或移动存档。多个实例选择相同存档目录时，会共享这些存档。" => {
+            "This registers paths without copying the game or moving saves. Instances using the same save folder share those saves."
+        }
+        "一个实例对应一个已有的游戏安装。切换实例时，内容和存档目录随之切换。" => {
+            "Each instance points to an existing game installation. Content and save folders follow your selection."
+        }
+        "实例图标" => "Instance icon",
+        "浏览…" => "Browse…",
+        "例如：Documents\\SimCity\\Games" => "e.g. Documents\\SimCity\\Games",
+        "包含 SimCityData 的文件夹" => "Folder containing SimCityData",
+        "游戏根目录" => "Game folder",
+        "例如：原版 / 离线版 / 测试版" => "e.g. Vanilla / Offline / Testing",
+        "版本备注（可选）" => "Version label (optional)",
+        "实例名称" => "Instance name",
+        "我的 SimCity" => "My SimCity",
+        "当前游戏实例" => "CURRENT INSTANCE",
+        "新建游戏实例" => "New game instance",
+        "为你的第一个游戏版本创建实例。" => {
+            "Create an instance for your first game installation."
+        }
+        "实例设置" => "Instance settings",
+        "游戏实例" => "Game instances",
+        "＋ 新建实例" => "+ Add instance",
+        "← / → 翻页 · Esc 关闭" => "← / → to browse · Esc to close",
+        "下一张" => "Next image",
+        "上一张" => "Previous image",
+        "画廊" => "Gallery",
+        "切换（开发中）" => "Switch (in development)",
+        "播放集切换尚未开放" => "Collection switching is not enabled",
+        "SDK 已接入；成员启停、完整兼容报告与播放集事务切换仍在开发中。" => {
+            "The SDK is integrated. Enable/disable controls, full compatibility reports and transactional collection switching are still in development."
+        }
+        "正在校验并安装…" => "Verifying and installing…",
+        "正在校验…" => "Verifying…",
+        "导入完成，请查看详情后安装。" => {
+            "Imported. Review the details before installing."
+        }
+        "待安装" => "Ready to install",
+        "作者" => "Authors",
+        "游戏构建兼容性未验证。安装会检查声明的依赖与冲突。" => {
+            "Game build compatibility is unverified. Installation checks declared dependencies and conflicts."
+        }
+        "目标构建" => "Target builds",
+        "安装到游戏（兼容性未知）" => "Install (compatibility unknown)",
+        "SCMOD 已安装" => "SCMOD installed",
+        "类型来源：SCMOD 清单" => "Type source: SCMOD manifest",
+        "开始游戏，或前往城市页面继续指定城市。" => {
+            "Start the game, or continue a specific city from Cities."
+        }
+        "人口" => "Population",
+        "市长支持率" => "Mayor rating",
+        "继续城市" => "Continue city",
+        "已接入 openscp-sdk 0.1.1：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
+            "OpenSCP SDK 0.1.1 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
+        }
+        "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.1 · Windows x64" => {
+            "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.1 · Windows x64"
+        }
+
         "首页" => "Home",
         "模组" => "Mods",
         "存档" => "Cities",
@@ -301,7 +413,12 @@ mod coverage_tests {
     #[test]
     fn every_literal_ui_translation_has_english() {
         set_locale("en-US");
-        let source = include_str!("lib.rs");
+        let source = [
+            include_str!("lib.rs"),
+            include_str!("gallery.rs"),
+            include_str!("instances.rs"),
+        ]
+        .join("\n");
         for (offset, _) in source.match_indices("tr(") {
             let rest = source[offset + 3..].trim_start();
             let Some(rest) = rest.strip_prefix('"') else {

@@ -20,7 +20,7 @@ fn main() {
                     traffic_light_position: None,
                 }));
 
-            cx.open_window(options, |_window, cx| cx.new(|_cx| DawnAppView::new()))
+            cx.open_window(options, |_window, cx| cx.new(DawnAppView::new))
                 .expect("failed to open fluffy-dawn window");
             cx.activate(true);
         });
