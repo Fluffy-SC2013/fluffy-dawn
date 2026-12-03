@@ -3,6 +3,12 @@ use gpui::Focusable;
 use gpui_ce_elements::editable_text::{EditableTextState, StringStorage, TextChanged, text_input};
 use std::collections::BTreeSet;
 
+pub(super) struct PlaysetMenu {
+    pub id: String,
+    pub position: gpui::Point<gpui::Pixels>,
+    selected: usize,
+}
+
 pub(super) enum EditorMode {
     New,
     Clone(String),
@@ -22,6 +28,112 @@ pub(super) struct PlaysetForm {
     _subscription: gpui::Subscription,
 }
 impl DawnAppView {
+    fn close_playset_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.playset_menu = None;
+        if let Some(focus) = self.return_focus.take() {
+            window.focus(&focus, cx);
+        }
+        cx.notify();
+    }
+    fn activate_playset_menu(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = &self.playset_menu else {
+            return;
+        };
+        let id = menu.id.clone();
+        self.close_playset_menu(window, cx);
+        match index {
+            0 => self.open_playset(EditorMode::Edit(id), window, cx),
+            1 => self.open_playset_delete(id, window, cx),
+            _ => self.open_playset(EditorMode::Clone(id), window, cx),
+        }
+    }
+    pub(super) fn playset_context_menu(&self, cx: &mut Context<Self>) -> Div {
+        let menu = self.playset_menu.as_ref().expect("open playset menu");
+        let t = self.state.theme.tokens;
+        let mut options = div()
+            .id("playset-context-menu")
+            .role(gpui::Role::Menu)
+            .track_focus(&self.modal_focus)
+            .w(px(168.))
+            .p(px(6.))
+            .rounded_lg()
+            .bg(rgb(t.surface_elevated))
+            .border_1()
+            .border_color(rgb(t.border))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                match event.keystroke.key.as_str() {
+                    "escape" | "tab" => this.close_playset_menu(window, cx),
+                    "down" | "up" => {
+                        if let Some(menu) = &mut this.playset_menu {
+                            menu.selected = (menu.selected
+                                + if event.keystroke.key == "down" { 1 } else { 2 })
+                                % 3;
+                        }
+                        cx.notify();
+                    }
+                    "enter" | "space" => {
+                        if let Some(menu) = &this.playset_menu {
+                            this.activate_playset_menu(menu.selected, window, cx);
+                        }
+                    }
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }));
+        for (index, label) in ["编辑", "删除", "克隆"].into_iter().enumerate() {
+            options = options.child(
+                div()
+                    .id(("playset-menu-item", index))
+                    .role(gpui::Role::MenuItem)
+                    .aria_label(tr(label))
+                    .h(px(36.))
+                    .px(px(12.))
+                    .rounded_md()
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_size(px(13.))
+                    .text_color(rgb(if index == 1 { t.danger } else { t.text }))
+                    .bg(rgb(if menu.selected == index {
+                        t.surface_hover
+                    } else {
+                        t.surface_elevated
+                    }))
+                    .hover(move |s| s.bg(rgb(t.surface_hover)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.activate_playset_menu(index, window, cx);
+                        cx.stop_propagation();
+                    }))
+                    .child(tr(label)),
+            );
+        }
+        div()
+            .absolute()
+            .inset_0()
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    this.close_playset_menu(window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_scroll_wheel(cx.listener(|this, _, window, cx| {
+                this.close_playset_menu(window, cx);
+                cx.stop_propagation();
+            }))
+            .child(
+                gpui::anchored()
+                    .anchor(gpui::Anchor::TopRight)
+                    .position(menu.position)
+                    .snap_to_window_with_margin(px(12.))
+                    .child(options),
+            )
+    }
     fn open_playset_delete(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.open_playset(EditorMode::Edit(id), window, cx);
         if let Some(form) = &mut self.playset_form {
@@ -491,44 +603,49 @@ impl DawnAppView {
                 );
             }
             let view_id = playset.id.clone();
-            let edit_id = playset.id.clone();
-            let delete_id = playset.id.clone();
-            let clone_id = playset.id.clone();
+            let menu_id = view_id.clone();
             let actions = div()
                 .flex()
-                .flex_wrap()
+                .items_center()
                 .gap(px(8.))
                 .child(
                     secondary_button(&self.state.theme, tr("详情"))
                         .id(gpui::SharedString::from(format!("view-playset-{view_id}")))
+                        .role(gpui::Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .gap(px(8.))
+                        .child(northeast_arrow(t.text))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_playset(EditorMode::View(view_id.clone()), window, cx)
                         })),
                 )
                 .child(
-                    secondary_button(&self.state.theme, tr("编辑"))
-                        .id(gpui::SharedString::from(format!("edit-playset-{edit_id}")))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_playset(EditorMode::Edit(edit_id.clone()), window, cx)
-                        })),
-                )
-                .child(
-                    secondary_button(&self.state.theme, tr("删除"))
-                        .id(gpui::SharedString::from(format!(
-                            "delete-playset-{delete_id}"
-                        )))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_playset_delete(delete_id.clone(), window, cx)
-                        })),
-                )
-                .child(
-                    secondary_button(&self.state.theme, tr("克隆"))
-                        .id(gpui::SharedString::from(format!(
-                            "clone-playset-{clone_id}"
-                        )))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_playset(EditorMode::Clone(clone_id.clone()), window, cx)
-                        })),
+                    secondary_button(&self.state.theme, "")
+                        .id(gpui::SharedString::from(format!("more-playset-{menu_id}")))
+                        .role(gpui::Role::Button)
+                        .aria_label(tr("播放集更多操作"))
+                        .aria_expanded(self.playset_menu.as_ref().is_some_and(|m| m.id == menu_id))
+                        .focusable()
+                        .tab_stop(true)
+                        .w(px(tk::size::CONTROL))
+                        .px(px(0.))
+                        .gap(px(3.))
+                        .child(div().size(px(3.)).rounded_full().bg(rgb(t.text)))
+                        .child(div().size(px(3.)).rounded_full().bg(rgb(t.text)))
+                        .child(div().size(px(3.)).rounded_full().bg(rgb(t.text)))
+                        .on_click(cx.listener(
+                            move |this, event: &gpui::ClickEvent, window, cx| {
+                                this.return_focus = window.focused(cx);
+                                this.playset_menu = Some(PlaysetMenu {
+                                    id: menu_id.clone(),
+                                    position: event.position() + gpui::point(px(0.), px(10.)),
+                                    selected: 0,
+                                });
+                                window.focus(&this.modal_focus, cx);
+                                cx.notify();
+                            },
+                        )),
                 );
             tile = tile.child(actions);
             list = list.child(tile);
@@ -583,6 +700,7 @@ impl DawnAppView {
             let id = module.id.clone();
             let key_id = id.clone();
             let enable_id = id.clone();
+            let enable_key_id = id.clone();
             let enabled = !form.disabled.contains(&id);
             let name = self.state.content_text(&module.name);
             let name = if name.is_empty() {
@@ -642,19 +760,64 @@ impl DawnAppView {
                     )
                     .when(selected, |row| {
                         row.child(
-                            secondary_button(
-                                &self.state.theme,
-                                if enabled {
-                                    tr("标记启用")
+                            div()
+                                .id(gpui::SharedString::from(format!(
+                                    "playset-enabled-{enable_id}"
+                                )))
+                                .role(gpui::Role::Switch)
+                                .aria_label(format!("{} · {}", name, tr("启用此成员")))
+                                .aria_toggled(if enabled {
+                                    gpui::Toggled::True
                                 } else {
-                                    tr("标记停用")
-                                },
-                            )
-                            .id(gpui::SharedString::from(format!(
-                                "playset-enabled-{enable_id}"
-                            )))
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
+                                    gpui::Toggled::False
+                                })
+                                .focusable()
+                                .tab_stop(true)
+                                .w(px(48.))
+                                .h(px(36.))
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .cursor_pointer()
+                                .child(
+                                    div()
+                                        .w(px(44.))
+                                        .h(px(26.))
+                                        .rounded_full()
+                                        .p(px(3.))
+                                        .bg(rgb(if enabled { t.primary } else { t.border }))
+                                        .flex()
+                                        .items_center()
+                                        .when(enabled, |s| s.justify_end())
+                                        .when(!enabled, |s| s.justify_start())
+                                        .child(div().size(px(20.)).rounded_full().bg(rgb(
+                                            if enabled {
+                                                t.primary_foreground
+                                            } else {
+                                                t.text_muted
+                                            },
+                                        ))),
+                                )
+                                .capture_key_up(|event: &gpui::KeyUpEvent, _, cx| {
+                                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                        cx.stop_propagation();
+                                    }
+                                })
+                                .on_key_down(cx.listener(
+                                    move |this, event: &gpui::KeyDownEvent, _, cx| {
+                                        if matches!(event.keystroke.key.as_str(), "enter" | "space")
+                                        {
+                                            if let Some(form) = &mut this.playset_form {
+                                                if !form.disabled.remove(&enable_key_id) {
+                                                    form.disabled.insert(enable_key_id.clone());
+                                                }
+                                            }
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }
+                                    },
+                                ))
+                                .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(form) = &mut this.playset_form {
                                         if !form.disabled.remove(&enable_id) {
                                             form.disabled.insert(enable_id.clone());
@@ -662,8 +825,7 @@ impl DawnAppView {
                                     }
                                     cx.stop_propagation();
                                     cx.notify();
-                                },
-                            )),
+                                })),
                         )
                     })
                     .on_click(
@@ -878,4 +1040,22 @@ fn checkmark(color: u32) -> impl IntoElement {
         },
     )
     .size(px(18.))
+}
+
+fn northeast_arrow(color: u32) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let mut path = gpui::PathBuilder::stroke(px(1.6));
+            path.move_to(bounds.origin + gpui::point(px(3.), px(12.)));
+            path.line_to(bounds.origin + gpui::point(px(12.), px(3.)));
+            path.move_to(bounds.origin + gpui::point(px(5.), px(3.)));
+            path.line_to(bounds.origin + gpui::point(px(12.), px(3.)));
+            path.line_to(bounds.origin + gpui::point(px(12.), px(10.)));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, rgb(color));
+            }
+        },
+    )
+    .size(px(15.))
 }

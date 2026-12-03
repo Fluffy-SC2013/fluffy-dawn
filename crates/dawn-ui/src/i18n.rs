@@ -8,6 +8,8 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "播放集更多操作" => "More collection actions",
+        "启用此成员" => "Enable this member",
         "启用标记必须属于播放集成员" => {
             "Enabled entries must belong to this collection"
         }

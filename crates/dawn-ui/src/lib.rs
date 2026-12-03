@@ -40,6 +40,7 @@ pub struct DawnAppView {
     gallery: Option<gallery::Viewer>,
     instance_form: Option<instances::InstanceForm>,
     playset_form: Option<playsets::PlaysetForm>,
+    playset_menu: Option<playsets::PlaysetMenu>,
     modal_focus: gpui::FocusHandle,
     return_focus: Option<gpui::FocusHandle>,
     logo: std::sync::Arc<gpui::Image>,
@@ -73,6 +74,7 @@ impl DawnAppView {
             gallery: None,
             instance_form: None,
             playset_form: None,
+            playset_menu: None,
             modal_focus: cx.focus_handle(),
             return_focus: None,
             logo: std::sync::Arc::new(gpui::Image::from_bytes(
@@ -2389,6 +2391,7 @@ impl Render for DawnAppView {
                     && this.gallery.is_none()
                     && this.instance_form.is_none()
                     && this.playset_form.is_none()
+                    && this.playset_menu.is_none()
                     && !this.notifications_open
                 {
                     if event.keystroke.modifiers.shift {
@@ -2521,6 +2524,9 @@ impl Render for DawnAppView {
 
         if self.notifications_open {
             root = root.child(self.notification_panel(window, cx));
+        }
+        if self.playset_menu.is_some() {
+            root = root.child(self.playset_context_menu(cx));
         }
         if self.gallery.is_some() {
             root = root.child(self.gallery_dialog(window, cx));
