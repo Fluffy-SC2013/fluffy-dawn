@@ -1,0 +1,12 @@
+[package]
+name = "dawn-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dawn-domain = { path = "../dawn-domain" }
+dawn-theme = { path = "../dawn-theme" }
+dawn-store = { path = "../dawn-store" }
+dawn-platform = { path = "../dawn-platform" }
+dawn-sdk = { path = "../dawn-sdk" }

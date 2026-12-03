@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/dawn",
+    "crates/dawn-domain",
+    "crates/dawn-theme",
+    "crates/dawn-store",
+    "crates/dawn-platform",
+    "crates/dawn-sdk",
+    "crates/dawn-app",
+    "crates/dawn-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.95"
+
+[workspace.dependencies]
+gpui = { package = "gpui-ce", version = "0.3.0" }
+gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["clock"] }
+dirs = "7"
+walkdir = "2.5"
+winreg = "0.56"

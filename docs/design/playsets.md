@@ -1,7 +1,7 @@
 # 播放集（Playset）设计
 
 - 日期：2026-12-03
-- 状态：前期设计，未实现
+- 状态：前期设计（播放集 UI 骨架已运行，功能待 SDK）
 - 相关文档：[产品篇](overview.md) · [技术架构](architecture.md) · [界面与交互](ui.md)
 - 外部参考：[Skyve](https://github.com/JadHajjar/Skyve)（Cities: Skylines / PDX Mods 的第三方 Mod 管理器）
 

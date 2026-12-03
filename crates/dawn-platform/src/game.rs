@@ -1,0 +1,217 @@
+use dawn_domain::GameInstallation;
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
+use winreg::RegKey;
+use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
+
+pub fn detect(override_root: Option<&str>) -> Option<GameInstallation> {
+    let mut candidates: Vec<(PathBuf, String)> = Vec::new();
+    if let Some(root) = override_root.filter(|value| !value.trim().is_empty()) {
+        candidates.push((PathBuf::from(root), "设置中的手动路径".to_string()));
+    }
+    push_registry_candidates(&mut candidates);
+    for path in default_paths() {
+        candidates.push((path, "常见安装路径".to_string()));
+    }
+    for path in scan_known_parents() {
+        candidates.push((path, "目录扫描".to_string()));
+    }
+
+    let mut seen = HashSet::new();
+    for (path, source) in candidates {
+        if let Some((root, data_dir)) = normalize(&path) {
+            if !seen.insert(root.clone()) {
+                continue;
+            }
+            return Some(build_installation(root, data_dir, source));
+        }
+    }
+    None
+}
+
+fn normalize(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    if path.join("SimCityData").is_dir() {
+        return Some((path.to_path_buf(), path.join("SimCityData")));
+    }
+    if path
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("SimCityData"))
+        && path.is_dir()
+        && let Some(parent) = path.parent()
+    {
+        return Some((parent.to_path_buf(), path.to_path_buf()));
+    }
+    if path.join("SimCity").join("SimCityData").is_dir() {
+        let root = path.join("SimCity");
+        return Some((root.clone(), root.join("SimCityData")));
+    }
+    if let Some(parent) = path.parent()
+        && parent.join("SimCityData").is_dir()
+    {
+        return Some((parent.to_path_buf(), parent.join("SimCityData")));
+    }
+    None
+}
+
+fn build_installation(root: PathBuf, data_dir: PathBuf, source: String) -> GameInstallation {
+    let exe = [
+        root.join("SimCity.exe"),
+        root.join("SimCity").join("SimCity.exe"),
+        root.join("SimCityUserData")
+            .join("Patches")
+            .join("UpdatedApp")
+            .join("SimCity.exe"),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
+    .map(|path| path.to_string_lossy().into_owned());
+
+    let mut products = vec!["base".to_string()];
+    if data_dir.join("SimCityDataEP1.package").is_file() {
+        products.push("ep1".to_string());
+    }
+    if data_dir.join("SimCityDataDeluxe.package").is_file() {
+        products.push("deluxe".to_string());
+    }
+
+    let package_count = fs::read_dir(&data_dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("package"))
+                })
+                .count()
+        })
+        .unwrap_or(0);
+
+    GameInstallation {
+        root: root.to_string_lossy().into_owned(),
+        data_dir: data_dir.to_string_lossy().into_owned(),
+        exe,
+        source,
+        products,
+        package_count,
+    }
+}
+
+fn default_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for key in ["ProgramFiles(x86)", "ProgramFiles"] {
+        if let Some(base) = std::env::var_os(key) {
+            let base = PathBuf::from(base);
+            paths.push(base.join("Origin Games").join("SimCity"));
+            paths.push(base.join("EA Games").join("SimCity"));
+        }
+    }
+    paths.push(PathBuf::from(
+        r"D:\ea-games\simcity_offline\SimCity：Cites of Tomorrow",
+    ));
+    paths.push(PathBuf::from(
+        r"D:\ea-games\simcity_offline\SimCity:Cites of Tomorrow",
+    ));
+    paths.push(PathBuf::from(r"D:\ea-games\SimCity"));
+    paths
+}
+
+fn scan_known_parents() -> Vec<PathBuf> {
+    let mut parents = vec![
+        PathBuf::from(r"D:\ea-games"),
+        PathBuf::from(r"D:\Games"),
+        PathBuf::from(r"C:\Games"),
+    ];
+    if let Some(base) = std::env::var_os("ProgramFiles(x86)") {
+        let base = PathBuf::from(base);
+        parents.push(base.join("Origin Games"));
+        parents.push(base.join("EA Games"));
+    }
+    if let Some(base) = std::env::var_os("ProgramFiles") {
+        let base = PathBuf::from(base);
+        parents.push(base.join("Origin Games"));
+        parents.push(base.join("EA Games"));
+    }
+
+    let mut found = Vec::new();
+    for parent in parents {
+        if !parent.is_dir() {
+            continue;
+        }
+        for entry in WalkDir::new(&parent)
+            .max_depth(3)
+            .follow_links(false)
+            .into_iter()
+            .filter_map(Result::ok)
+        {
+            if !entry.file_type().is_dir() {
+                continue;
+            }
+            let path = entry.path();
+            if path.join("SimCityData").is_dir()
+                || path.join("SimCity").join("SimCityData").is_dir()
+            {
+                found.push(path.to_path_buf());
+                if found.len() >= 16 {
+                    return found;
+                }
+            }
+        }
+    }
+    found
+}
+
+fn push_registry_candidates(out: &mut Vec<(PathBuf, String)>) {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let views = [
+        ("32 位注册表", KEY_WOW64_32KEY),
+        ("64 位注册表", KEY_WOW64_64KEY),
+    ];
+
+    for (view, flag) in views {
+        for base in [r"SOFTWARE\Maxis", r"SOFTWARE\WOW6432Node\Maxis"] {
+            let Ok(root) = hklm.open_subkey_with_flags(base, KEY_READ | flag) else {
+                continue;
+            };
+            for name in root.enum_keys().flatten() {
+                if !name.to_ascii_lowercase().contains("simcity") {
+                    continue;
+                }
+                let Ok(key) = root.open_subkey(&name) else {
+                    continue;
+                };
+                if let Ok(dir) = key.get_value::<String, _>("Install Dir") {
+                    out.push((PathBuf::from(dir), format!("{view} Maxis")));
+                }
+            }
+        }
+
+        for base in [
+            r"SOFTWARE\Origin Games",
+            r"SOFTWARE\WOW6432Node\Origin Games",
+            r"SOFTWARE\EA Games",
+            r"SOFTWARE\WOW6432Node\EA Games",
+        ] {
+            let Ok(root) = hklm.open_subkey_with_flags(base, KEY_READ | flag) else {
+                continue;
+            };
+            for name in root.enum_keys().flatten() {
+                let Ok(key) = root.open_subkey(&name) else {
+                    continue;
+                };
+                let display: String = key.get_value("DisplayName").unwrap_or_default();
+                if !display.to_ascii_lowercase().contains("simcity")
+                    && !name.to_ascii_lowercase().contains("simcity")
+                {
+                    continue;
+                }
+                if let Ok(dir) = key.get_value::<String, _>("Install Dir") {
+                    out.push((PathBuf::from(dir), format!("{view} EA/Origin")));
+                }
+            }
+        }
+    }
+}

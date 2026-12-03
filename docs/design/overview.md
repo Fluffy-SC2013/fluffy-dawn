@@ -1,8 +1,8 @@
 # fluffy-dawn 前期设计：产品篇
 
 - 日期：2026-12-03
-- 状态：前期设计，未实现
-- 相关文档：[播放集设计](playsets.md) · [技术架构](architecture.md) · [界面与交互](ui.md)
+- 状态：前期设计 + 无 SDK 预览版（早期实现）
+- 相关文档：[播放集设计](playsets.md) · [主题与配色](theme.md) · [开发计划](development-plan.md) · [技术架构](architecture.md) · [界面与交互](ui.md)
 
 ---
 
@@ -76,7 +76,7 @@ Dawn 借鉴 Minecraft 启动器的交互，但不能照搬其“实例隔离”�
 | 账号 | 微软/离线/第三方认证 | EA App 负责 | 非目标 |
 | Java/内存 | Java 检测、内存与 JVM 参数 | 无 Java；可有启动参数 | 只保留窗口化/分辨率等游戏参数 |
 | 崩溃诊断 | 日志、崩溃报告、可疑 Mod、修复建议 | 安装/启动/存档/包集合诊断 | P0 结构化诊断与导出；P2 游戏日志关联 |
-| 主题/语言/便携 | 主题、动画、i18n、绿色版 | 同样适用 | P0 明暗主题 + zh-CN/en-US；P1 便携模式 |
+| 主题/语言/便携 | 主题、动画、i18n、绿色版 | 同样适用 | P0 默认深色 + OpenSCP 蓝、强调色切换、zh-CN/en-US；P1 便携模式 |
 | 启动器更新 | 自动更新、更新通道 | 同样适用 | P2；签名与回滚 |
 | 导入迁移 | 从其他启动器导入实例 | 可从 OpenSCP 安装台账导入 | P1 只读识别 + 接管 |
 | 联机/服务器 | 服务器列表、本地开服、服务器导出 | EA 托管，无对应物 | 非目标 |
@@ -111,6 +111,19 @@ Skyve 把播放集做成了 Mod 管理的一等公民：订阅内容全局共享
 - Skyve 的常驻后台更新服务、一键修复全部兼容问题：Dawn 离线优先，只做启动时检查与安全修复。
 
 完整模型见 [播放集设计](playsets.md)。
+
+### 3.3 Horizon 的主题系统参考
+
+Horizon 是 Rust 重写 Minecraft 的社区项目，其启动器使用 GPUI。它的 `horizon-theme` crate 把色板、字号、间距、半径与动效集中为设计系统；支持浅/深外观、预设强调色（violet/blue/teal/green/amber/red/pink）与自定义 HEX；强调色会自动调整明度，保证主按钮白字 4.5:1、强调色在背景上 3:1，并用测试守住每个组合。
+
+Dawn 采用相同方向，但不照搬视觉：
+
+- 默认强调色使用 OpenSCP 蓝 `#0878FE`，不采用 Horizon 的 violet。
+- 引入纯 Rust `dawn-theme`，把色板、派生与对比度与 GPUI 解耦。
+- MVP 只做深/浅 + 强调色切换；不做 11 套完整主题、玻璃/模糊/动态背景。
+- 主题切换即时生效，不重启、不重建窗口，不改变布局与滚动位置。
+
+详见 [主题与配色](theme.md)。
 
 ---
 
@@ -171,7 +184,7 @@ Skyve 把播放集做成了 Mod 管理的一等公民：订阅内容全局共享
 - 结构化诊断：阶段、错误码、来源、期望/实际、下一步。
 - 操作日志、诊断包导出（脱敏）。
 - 崩溃/中断后的恢复入口。
-- zh-CN/en-US、明暗主题、便携模式、数据目录管理。
+- zh-CN/en-US、默认深色 + OpenSCP 蓝、强调色切换、便携模式、数据目录管理。
 
 ### 5.2 P1：播放集与启动
 
@@ -429,6 +442,7 @@ fluffy-dawn
 - [XMCL 功能目录](https://xmcl.app/en/features/)
 - [Prism Launcher](https://prismlauncher.org/)
 - [Skyve 官方仓库](https://github.com/JadHajjar/Skyve)（Cities: Skylines Mod 管理器，播放集参考）
+- [Horizon](https://playhorizon.dev)（Rust + GPUI 的 Minecraft 启动器，主题系统参考）
 - [PCGamingWiki: SimCity (2013)](https://www.pcgamingwiki.com/wiki/SimCity_%282013%29)
 - [SimCity 2013 存档系统探索](../../../fluffy-open-scp/docs/overview/saves-exploration.md)
 - [SCMOD v1 格式与 Rust Native SDK 设计](../../../fluffy-open-scp/docs/scmod-format-and-native-sdk-design-20261202.md)

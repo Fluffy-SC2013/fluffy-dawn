@@ -1,8 +1,8 @@
 # fluffy-dawn 技术架构（前期设计）
 
 - 日期：2026-12-03
-- 状态：前期设计，未实现
-- 相关文档：[产品篇](overview.md) · [播放集设计](playsets.md) · [界面与交互](ui.md)
+- 状态：设计与早期实现（无 SDK 预览版已可运行）
+- 相关文档：[产品篇](overview.md) · [播放集设计](playsets.md) · [主题与配色](theme.md) · [开发计划](development-plan.md) · [界面与交互](ui.md)
 
 ---
 
@@ -21,7 +21,7 @@
 
 | 约束 | 说明 | 设计响应 |
 |---|---|---|
-| GPUI 处于 pre-1.0 | API 可能变动；Windows 使用 Win32 + DX11 + DirectWrite；IMEs 支持脆弱 | 固定 Zed commit；UI 隔离在 `dawn-ui`；M0 先做 IME/CJK Spike |
+| GPUI 处于 pre-1.0 | API 可能变动；Windows 使用 Win32 + DX11 + DirectWrite；IMEs 支持脆弱 | 固定 `gpui-ce` 版本（当前 0.3.0）；UI 隔离在 `dawn-ui`；M0 先做 IME/CJK Spike |
 | `openscp-sdk` 尚未交付 | 当前只有 open-scp workspace 内的 `scmod` crate；存档 SDK 在规划 | `dawn-sdk` 适配层；先接 `scmod`，后切换到 SDK；UI 不直接依赖 |
 | SimCity 无 Mod Loader | 所有 `.package` 全局加载，无法按实例隔离 | 内容库 + 播放集 + 事务式部署 |
 | 包集合变更可能破坏存档绑定 | unit 索引随包集合变化 | 变更前备份、存档关联、风险提示、回滚 |
@@ -66,11 +66,12 @@
 | crate | 职责 | 不负责 | 可测试性 |
 |---|---|---|---|
 | `dawn-domain` | 模型、包集合、安装计划、差异、风险、状态机 | IO、UI、SDK 类型 | 纯函数单测，无 IO |
+| `dawn-theme` | 色板、语义 token、间距/字号/圆角/动效 token、强调色派生、WCAG 对比度 | GPUI、IO、系统设置 | 纯函数/快照/属性测试 |
 | `dawn-app` | 用例编排、任务与取消、进度、事务执行、恢复 | 视图渲染 | 端口 mock 后可端到端测试 |
 | `dawn-store` | SQLite schema、迁移、查询、事务 | 业务规则 | 临时 DB 测试 |
 | `dawn-platform` | Windows 集成 | 业务决策 | trait mock + 可选真机测试 |
 | `dawn-sdk` | SDK 类型转换、错误映射、宿主上下文 | UI/存储 | 合成 fixture 消费测试 |
-| `dawn-ui` | GPUI 视图与组件 | 文件/格式逻辑 | 视图模型测试 + 冒烟 |
+| `dawn-ui` | GPUI 视图与组件；`dawn-theme` token 映射 | 文件/格式逻辑、颜色计算 | 视图模型测试 + 冒烟 |
 | `apps/dawn` | 组合根、CLI 参数、日志初始化、单实例 | 业务 | 手动/集成 |
 
 未来可增加 `dawn-cli`（无 UI 的扫描/诊断/安装）而不改核心；这也是把核心与 GPUI 解耦的直接收益。
@@ -98,6 +99,7 @@ fluffy-dawn/
 │       └── src/main.rs         # composition root
 ├── crates/
 │   ├── dawn-domain/
+│   ├── dawn-theme/
 │   ├── dawn-app/
 │   ├── dawn-store/
 │   ├── dawn-platform/
@@ -122,6 +124,7 @@ resolver = "2"
 members = [
   "apps/dawn",
   "crates/dawn-domain",
+  "crates/dawn-theme",
   "crates/dawn-app",
   "crates/dawn-store",
   "crates/dawn-platform",
@@ -150,8 +153,8 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Thre
 trash = "5"
 
 # 版本在 M0 锁定，不在设计期固定具体 commit
-gpui = { git = "https://github.com/zed-industries/zed", rev = "<PIN>" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "<PIN>" }
+gpui = { package = "gpui-ce", version = "0.3.0" }
+gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
 ```
 
 > 具体版本/commit 在 M0 的依赖基线中锁定；`<PIN>` 不允许浮动。
@@ -162,12 +165,13 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "<PIN>" }
 |---|---|---|
 | `openscp-sdk` | SCMOD/存档/资源索引 | 优先 git + rev；联调期可用 path；feature：`distribution`、`save`、`resource-index` |
 | `scmod`（过渡） | 当前唯一可用的 SCMOD codec | 仅 `dawn-sdk` 直接依赖；SDK 就绪后删除直接依赖 |
-| `gpui` / `gpui_platform` | UI 与窗口 | 固定 Zed commit；每季度评估升级；不在业务 crate 中出现 |
+| `gpui` / `gpui_platform` | UI 与窗口 | 使用独立应用维护分支 `gpui-ce 0.3.0` + `gpui_ce_platform 0.3.0`（Win32/DirectX）；固定版本，升级需回归；不在业务 crate 中出现 |
 | `gpui-component` / `gpui-kit`（评估） | 文本输入、IME、列表等 | M0 评估许可证、维护状态、IME 行为；必要时自研最小输入组件 |
 | `rusqlite` | 本地库存 | bundled SQLite；WAL；单写者 |
 | `windows` | 注册表、进程、Known Folder、权限 | 只在 `dawn-platform` 使用 |
 | `trash` | 回收站删除 | 用户显式删除存档/未管理文件时使用 |
 | `zip` | 存档包导入导出 | 若 SDK 不提供，仅用于 Dawn 自有存档包格式 |
+| 颜色计算 | OKLCH/sRGB 转换、对比度 | 优先在 `dawn-theme` 内部实现；若引入 `palette` 等库，锁定版本并纳入对比度测试 |
 | 异步运行时 | — | 不引入 Tokio；使用 GPUI executor + 专用阻塞工作线程 |
 
 **禁止：** UI 依赖 `scmod`/`dbpf`/`egb` 类型；业务层直接调用 Windows API；任何 crate 使用 `std::env::temp_dir()` 作为暂存位置。
@@ -175,7 +179,7 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "<PIN>" }
 ### 3.4 工具链
 
 - `rust-toolchain.toml` 固定 stable（edition 2024，MSRV ≥ 1.85）。
-- 若 GPUI 固定 commit 要求特定工具链，以该 commit 的 `rust-toolchain.toml` 为准，并在仓库中显式固定。
+- 若 GPUI 固定版本要求特定工具链，以对应发行说明为准，并在仓库中显式固定。
 - CI 矩阵：Windows x64；后续可加 clippy/fmt/deny。
 
 ### 3.5 `dawn-ui` 内部结构
@@ -185,7 +189,7 @@ crates/dawn-ui/src/
 ├── app.rs          # 根视图、导航、全局浮层、任务中心
 ├── views/          # home / mods / saves / playsets / library / diagnostics / settings
 ├── components/     # button / card / dialog / drawer / list / progress / toast ...
-├── theme/          # design tokens、亮暗主题、字体
+├── theme/          # 由 dawn-theme 提供 token；亮暗映射、强调色切换
 ├── i18n/           # locale 加载、key 查找、复数/格式化
 └── model/          # view model、展示格式化、筛选状态
 ```
@@ -611,14 +615,11 @@ CREATE TABLE transactions (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
-
-CREATE TABLE settings (
-  key TEXT PRIMARY KEY,
-  value_json TEXT NOT NULL
-);
 ```
 
 说明：
+
+- 用户偏好只存在 `config/settings.json`，不进入 SQLite；SQLite 只存库存、部署、存档关联与事务记录。
 
 - `mod_library` 是全局内容库：同一 `mod_id` 可保留多个版本，播放集通过 `playset_mods.mod_pk` 选择版本。
 - `playset_mods.mod_id` 是从内容库冗余的列，`UNIQUE (playset_id, mod_id)` 在 DB 层保证同一播放集只有一个版本；写入时必须与 `mod_library.mod_id` 一致。
@@ -645,8 +646,14 @@ CREATE TABLE settings (
   },
   "ui": {
     "locale": "zh-CN",
-    "theme": "system",
-    "font_scale": 1.0
+    "look": "dark",
+    "accent": { "preset": "openscp-blue" },
+    "font_scale": 1.0,
+    "effects": {
+      "reduced_motion": "system",
+      "glow": false,
+      "gradients": false
+    }
   },
   "storage": {
     "portable": false,
@@ -674,6 +681,8 @@ CREATE TABLE settings (
 规则：
 
 - 设置只存偏好，不存库存真值。
+- 默认外观：深色 + 强调色 `#0878FE`（OpenSCP 品牌色）；`look` 可取 `dark | light | system`。
+- `accent` 可为 `{ "preset": "openscp-blue" }` 或 `{ "custom": "#RRGGBB" }`；解析与对比度调整在 `dawn-theme`，UI 只保存用户选择。
 - 路径使用绝对路径；展示时可用 `%USERPROFILE%` 归一化。
 - 未知字段保留（向前兼容）；非法值报错并回退到安全默认，不静默改写。
 
@@ -1190,6 +1199,7 @@ pub enum Severity { Info, Warning, Error, Blocking }
 | 层 | 方式 | 关键用例 |
 |---|---|---|
 | `dawn-domain` | 纯单测/proptest | 包集合哈希、diff、依赖约束、风险规则、保留策略、播放集合并/排除 |
+| `dawn-theme` | 纯单测/快照/proptest | 色板、强调色派生、WCAG 对比度、确定性 |
 | `dawn-app` | 端口 mock + 临时目录 | 安装成功/失败/取消/崩溃恢复；启停；播放集切换；合并/排除；跨播放集批量 |
 | `dawn-store` | 临时 SQLite | 迁移、事务、并发读、崩溃后一致性 |
 | `dawn-platform` | trait mock；可选 Windows 集成 | 注册表探测、路径归一化、进程检测、可写性 |
@@ -1217,6 +1227,7 @@ pub enum Severity { Info, Warning, Error, Blocking }
 | `.scmod` 校验 | 磁盘带宽上限 | 流式 SHA-256；进度；可取消 |
 | 安装 100 MB | ≤ 5 s（不含校验） | 流式复制 + 同卷 rename |
 | 区域备份 1 GB | 磁盘带宽上限 | 顺序 IO；有限并发；进度 |
+| 主题切换 | 首帧 ≤ 16 ms | 只更新全局 token 并重绘；不重建窗口、不重载数据 |
 | 内存常驻 | ≤ 300 MB | 不整包加载；分块缓冲 |
 
 大文件操作全部后台执行；UI 只接收聚合进度，避免每字节刷新。
@@ -1227,7 +1238,9 @@ pub enum Severity { Info, Warning, Error, Blocking }
 
 - i18n：`locales/zh-CN.json`、`locales/en-US.json`；默认 zh-CN；错误码到文案的映射集中在 UI 层。
 - 所有用户可见文本（按钮、提示、错误、空状态、无障碍名称）必须走 i18n；禁止硬编码。
-- 主题：明/暗/跟随系统；颜色、圆角、间距、字体 token 化；主题文件可扩展。
+- 主题：默认深色 + OpenSCP 蓝 `#0878FE`；支持浅色/跟随系统与强调色切换（预设 + 自定义 HEX）；颜色、圆角、间距、字体全部 token 化。
+- 主题 token 来自纯 Rust `dawn-theme`，`dawn-ui` 只做 GPUI 映射；组件禁止硬编码颜色；切换即时生效、不重建窗口。
+- 对比度：主按钮白字 ≥ 4.5:1，强调色在背景上 ≥ 3:1，焦点环 ≥ 3:1；每个预设与自定义色都跑 WCAG 测试。
 - 字体：优先 `Microsoft YaHei UI`，回退 `Noto Sans SC` / 系统 sans；等宽用于哈希。
 - GPUI 当前无成熟无障碍支持：键盘导航、焦点环、对比度、避免仅靠颜色表达状态作为补偿；在 M0 评估社区组件。
 - IME：文本输入全部使用经过验证的组件；输入法组合期间暂停全局快捷键（Enter/Esc/Tab 等）；M0 必须验证中文输入、候选窗、失焦提交。
@@ -1250,6 +1263,7 @@ pub enum Severity { Info, Warning, Error, Blocking }
 | 杀毒/文件锁 | 安装中断 | 重试、清晰错误、恢复流程 |
 | 存档格式未知 | 编辑能力受限 | 只读/备份先行；SDK 验证后再开放写入 |
 | 双启动器冲突 | 文件被覆盖 | 检测 OpenSCP 台账；外部冲突阻断；不写对方台账 |
+| 自定义强调色对比度不足 | 可读性/无障碍 | 自动调整明度；WCAG 测试；无法满足时拒绝并提示 |
 
 ---
 
@@ -1262,13 +1276,14 @@ pub enum Severity { Info, Warning, Error, Blocking }
 | ADR-3 | 播放集是逻辑配方，不是隔离 | SimCity 无加载器/单安装 | 切换有全局副作用，需要风险提示 |
 | ADR-4 | 存档以区域为最小单元 | 城市状态依赖区域元数据/文件族 | 城市级独立备份后置 |
 | ADR-5 | 内容寻址库 + 事务部署 | 去重、可回滚、可审计 | 磁盘占用与实现复杂度 |
-| ADR-6 | GPUI 固定 commit + UI 隔离 | 降低 pre-1.0 风险 | 升级需要专门任务 |
+| ADR-6 | GPUI 固定版本（gpui-ce 0.3.0）+ UI 隔离 | 降低 pre-1.0 风险；Windows 后端已可用 | 升级需要专门回归 |
 | ADR-7 | SQLite 库存 + JSON 设置 | 结构化查询/事务 vs 易读可迁移 | 两套存储需同步边界 |
 | ADR-8 | 默认备份、显式跳过 | 存档损失不可逆 | 磁盘与时间成本 |
 | ADR-9 | 未管理文件不自动认领 | 避免伪造身份/误删 | 玩家需手动整理 |
 | ADR-10 | 不自动提权 | 安全与可预期 | 部分安装需用户手动处理 |
 | ADR-11 | 内容库与播放集成员分离（Skyve 模式） | 同一 Mod 多播放集复用、多版本并存、禁用不影响其它播放集 | 数据模型与 UI 复杂度上升 |
 | ADR-12 | 兼容报告只自动应用安全修复 | 资源重叠/加载顺序无法可靠推断，自动修复可能造成破坏 | 部分问题需要玩家手动选择 |
+| ADR-13 | 默认 OpenSCP 蓝 `#0878FE`，支持强调色切换 | 品牌连续 + 玩家个性化；Horizon 已证明 GPUI 主题切换可行 | 自定义色需要派生与对比度测试 |
 
 ---
 
@@ -1276,8 +1291,8 @@ pub enum Severity { Info, Warning, Error, Blocking }
 
 | 里程碑 | 技术出口 |
 |---|---|
-| M0 | GPUI 中文输入 Demo；SDK/`scmod` 读取报告；游戏检测原型；存档扫描只读原型；依赖基线锁定 |
-| M1 | 管理闭环（内容库 + 默认播放集；导入/安装/移除/启停/备份/恢复/诊断），全部可在无游戏启动下验收；事务故障注入通过 |
+| M0 | GPUI 中文输入/主题切换 Demo；SDK/`scmod` 读取报告；游戏检测原型；存档扫描只读原型；依赖基线锁定 |
+| M1 | 管理闭环（内容库 + 默认播放集；导入/安装/移除/启停/备份/恢复/诊断），全部可在无游戏启动下验收；主题默认 OpenSCP 蓝 + 强调色切换；事务故障注入通过 |
 | M2 | 多播放集与切换、合并/排除、兼容报告、依赖/冲突、共享运行库、存档关联、LaunchProvider 接口与 EA App 探测；直接拉起按逆向结论接入 |
 | M3 | 在线目录、播放集分享、SDK 存档编辑、自更新、协议唤起 |
 

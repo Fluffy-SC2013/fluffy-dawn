@@ -1,2 +1,6 @@
 # fluffy-context runtime data (local only)
 .context/
+target/
+tmp/
+*.log
+debug.log

@@ -4,7 +4,7 @@
 
 A third-party launcher for SimCity (2013), built with **Rust + GPUI** and focused on **save management** and **mod management**. It consumes the `.scmod` distribution format from the [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) ecosystem and the future `openscp-sdk`.
 
-> Status: preliminary design (2026-12-03). There is no runnable code yet; see [`docs/design/`](docs/design/).
+> Status: early implementation (2026-12-03). A Windows SDK-less preview is runnable; it supports read-only game/package/save scanning and theme/accent switching. SCMOD installation, dependency/conflict checks, playset switching, and save writes wait for `openscp-sdk`.
 
 ## Ecosystem
 
@@ -20,8 +20,22 @@ Both share the future `openscp-sdk`: `.scmod` I/O, save I/O, dependency and conf
 - **Management first**: mods, saves, diagnostics, and playsets work without launching the game; launching is an optional `LaunchProvider`.
 - **Content Library / Playset / Deployment**: content is shared globally and may keep multiple versions; a playset is an enablement recipe; a deployment is a transactional package set with rollback.
 - **Save safety**: back up affected saves before switching playsets; save-to-package-set associations are classified as known/probable/unknown; warn about save risks before removing content.
+- **Theme**: defaults to OpenSCP Blue `#0878FE` with a dark look; supports light/system looks and accent switching (presets + custom HEX).
+- **Unified design tokens**: spacing, type, radii, control sizes, and motion come from `dawn-theme`; page switches and hover states use restrained transitions.
 - **SDK boundary**: formats, dependencies, and compatibility diagnostics come from `openscp-sdk`; the UI never parses DBPF/EGB/SCMOD binaries.
 - **Desktop stack**: Rust (edition 2024) + GPUI; Windows 10/11 x64; offline first.
+
+## Running
+
+Requirements: Windows 10/11 x64, stable Rust, Visual Studio 2022 (MSVC), and the Windows SDK.
+
+```bash
+cargo run -p dawn
+```
+
+The first GPUI build takes about 3–5 minutes. It starts in dark mode with OpenSCP Blue; Settings switches between light/dark and accent colors.
+
+Current scope: read-only scanning of `SimCityData` and `Documents\SimCity\Games`, region/city display, open-folder actions, and diagnostics. It never writes to the game directory or launches the game. SCMOD install, dependency/conflict checks, and playset switching wait for the SDK.
 
 ## Design documents
 
@@ -29,6 +43,8 @@ The design documents are currently written in Chinese:
 
 - [Product design (中文)](docs/design/overview.md): positioning, scope, information architecture, journeys, roadmap
 - [Playset design (中文)](docs/design/playsets.md): content library / playset / deployment model, compatibility report, save risk
+- [Theme and colors (中文)](docs/design/theme.md): OpenSCP Blue default, accent switching, WCAG contrast
+- [Development plan (中文)](docs/design/development-plan.md): backend foundation → SDK wrapper → SQLite → UI
 - [Architecture (中文)](docs/design/architecture.md): Rust crate layout, GPUI integration, data model, install/save flows
 - [UI and interaction (中文)](docs/design/ui.md): pages, wireframes, interactions, components, copy
 

@@ -4,7 +4,7 @@
 
 面向 SimCity (2013) 普通玩家的第三方启动器，使用 **Rust + GPUI** 构建。以 **存档管理** 与 **模组管理** 为核心，消费 [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) 生态的 `.scmod` 分发格式与未来的 `openscp-sdk`。
 
-> 状态：前期设计（2026-12-03）。当前仓库没有可运行代码，设计结论见 [`docs/design/`](docs/design/)。
+> 状态：早期实现（2026-12-03）。Windows 无 SDK 预览版可运行；当前支持只读游戏/包/存档扫描、主题与强调色切换。SCMOD 安装、依赖/冲突、播放集切换与存档写入等待 `openscp-sdk`。
 
 ## 系列定位
 
@@ -20,8 +20,22 @@
 - **管理优先**：模组、存档、诊断、播放集管理全部不依赖启动游戏；启动是可插拔的 `LaunchProvider`。
 - **内容库 / 播放集 / 部署**：内容全局共享并可多版本共存；播放集是启用配方；部署是事务式包集合，失败可回滚。
 - **存档安全**：切换播放集前默认备份；存档与包集合关联分级为已知/可能/未知；移除内容前提示存档风险。
+- **主题色**：默认 OpenSCP Blue `#0878FE`、深色外观；支持浅色/跟随系统与强调色切换（预设 + 自定义 HEX）。
+- **统一设计 token**：间距、字号、圆角、控件尺寸与动效统一由 `dawn-theme` 提供；页面切换与 hover 使用克制的过渡。
 - **SDK 边界**：格式、依赖、兼容诊断以 `openscp-sdk` 为准；UI 不解析 DBPF/EGB/SCMOD 二进制。
 - **桌面技术栈**：Rust（edition 2024）+ GPUI；Windows 10/11 x64；离线优先。
+
+## 运行
+
+环境：Windows 10/11 x64、Rust stable、Visual Studio 2022（MSVC）与 Windows SDK。
+
+```bash
+cargo run -p dawn
+```
+
+首次构建 GPUI 依赖约 3–5 分钟。默认深色 + OpenSCP Blue；设置页可切换深/浅与强调色。
+
+当前范围：只读扫描 `SimCityData` 与 `Documents\SimCity\Games`、区域/城市展示、打开目录、诊断；不写游戏目录、不启动游戏。SCMOD 安装/依赖/冲突、播放集切换等待 SDK。
 
 ## 设计文档
 
@@ -29,6 +43,8 @@
 
 - [产品前期设计](docs/design/overview.md)：定位、范围、信息架构、用户旅程、路线图
 - [播放集设计](docs/design/playsets.md)：内容库 / 播放集 / 部署三层模型、兼容报告、存档风险
+- [主题与配色](docs/design/theme.md)：默认 OpenSCP 蓝、强调色切换、WCAG 对比度
+- [开发计划](docs/design/development-plan.md)：后端基础 → SDK 封装 → SQLite → UI
 - [技术架构](docs/design/architecture.md)：Rust crate 划分、GPUI 集成、数据模型、安装与存档流程
 - [界面与交互](docs/design/ui.md)：页面结构、线框图、关键交互、组件与文案
 
