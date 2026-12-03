@@ -11,12 +11,17 @@ pub fn is_portable() -> bool {
 }
 
 pub fn app_data_dir() -> PathBuf {
-    if is_portable()
-        && let Ok(exe) = std::env::current_exe()
+    if let Ok(exe) = std::env::current_exe()
         && let Some(parent) = exe.parent()
+        && (!cfg!(debug_assertions)
+            || parent.join("installed.flag").is_file()
+            || parent.join("portable.flag").is_file())
     {
+        // Installed/release builds keep all launcher data under the selected
+        // installation directory. Markers also allow packaged debug builds.
         return parent.join("data");
     }
+    // Unpackaged development builds retain the existing local development data.
     dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("FluffyDawn")

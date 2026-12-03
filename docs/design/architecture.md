@@ -445,10 +445,10 @@ Unknown ──────┘        └→ LaunchFailed
 
 ### 6.1 目录布局
 
-默认（安装版）：
+默认（安装版 / release）：
 
 ```text
-%LOCALAPPDATA%\FluffyDawn\
+<用户选择的安装目录>\data\
 ├── config\
 │   └── settings.json
 ├── data\
@@ -464,7 +464,9 @@ Unknown ──────┘        └→ LaunchFailed
 └── diagnostics\
 ```
 
-便携模式：程序目录存在 `portable.flag` 时，以上全部落在 `./data/` 下；不写注册表、不写 `%APPDATA%`。
+直接运行 debug exe 且无标记时使用 `%LOCALAPPDATA%\FluffyDawn`。exe 旁存在 `installed.flag` 或 `portable.flag` 时，即使是 debug 构建也使用 `<exe 所在目录>\data`。release 构建默认使用该目录，不依赖安装器类型。所有路径以 exe 位置为准，不随快捷方式的工作目录改变。
+
+安装器必须确保 data 子目录可写，升级及默认卸载保留用户数据；不得因写入失败静默切换到 AppData。现已提供 MSI 脚本 `scripts/build-msi.ps1`（NSIS 尚未提供），打包约定见[数据目录说明](../testing/data-directory.md)。
 
 游戏根目录额外维护：
 

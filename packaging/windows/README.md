@@ -1,0 +1,48 @@
+# Windows MSI
+
+DAWN 的 x64 MSI 使用正式 release exe，安装位置可由用户选择。中文和英文安装界面分别打包，程序内仍可切换语言。
+
+## 构建
+
+需要 Windows、Rust/MSVC 构建环境、Windows SDK 和 Visual Studio 的 x64 VC143 可再发行文件。WiX 3.14.1 构建工具会下载到被 Git 忽略的 `target/tools/`，下载后检查固定 SHA-256。也可通过 `-WixBin` 指定现有工具目录。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1 -Culture en-US
+```
+
+已完成 release 构建时，可使用 `-SkipBuild` 仅重新制作安装包。该选项不验证 exe 与源代码的新旧关系，仅适合明确知道构建已更新的开发者。
+
+输出：`target/msi/DAWN-<版本>-x64-<语言>.msi` 及对应 `.sha256`。版本读取 Cargo 元数据。MSI 不包含开发机的配置、缓存、个人游戏路径或存档，不自动启动 Dawn 或游戏。
+
+工具来源：[WiX 3.14.1 官方发行](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm)。脚本校验的归档哈希与 [Tauri 的 WiX 下载配置](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri-bundler/src/bundle/windows/msi/mod.rs)一致。
+
+## 安装和数据
+
+- 需要管理员批准，默认安装到 Program Files 下的 DAWN，可在向导中改为其他本地目录。
+- 系统要求：64 位 Windows 10 1703 或更新版本。exe 导入的系统 ICU 库由 Windows 提供；[Microsoft ICU 文档](https://learn.microsoft.com/en-us/windows/win32/intl/international-components-for-unicode--icu-)说明其可用版本。
+- 包内包含 `dawn.exe`、`installed.flag`、`LICENSE.txt` 和 Microsoft 签名的 x64 `vcruntime140.dll`。运行库来自 Visual Studio 可再发行目录，不需要另行运行 VC 安装器。
+- 开始菜单创建 DAWN 快捷方式；应用和控制面板使用项目图标。
+- 数据在 `<安装位置>\data`。安装器仅为安装用户授予该子目录的修改权限，保留管理员和 SYSTEM 权限，不开放程序二进制目录的写入权限。
+- 升级记住原安装目录。卸载只移除已安装的程序文件和快捷方式，不递归删除 data。自建配置、通知、导入内容和备份保留。
+- 当前预览包允许相同三段版本号覆盖升级，因此 WiX 会产生一条 ICE61 提示。其他 ICE 校验仍启用，没有通过禁用校验掩盖错误。正式发版应递增 Cargo 版本。
+- 当前包未做代码签名；发布签名需要项目的真实签名证书，构建脚本不生成自签名证书。
+
+## 手动验收
+
+本轮只构建、检查安装数据库及提取文件，不在开发机执行安装/卸载，也不测试游戏启动。
+
+1. 使用中文 MSI，选择 `D:\Apps\DAWN` 或含中文、空格的测试目录安装；确认有目录选择页和 DAWN 开始菜单入口。
+2. 正常用户启动 Dawn，在设置页确认数据目录为所选位置下的 `data`，保存语言、主题和实例后退出并重启，确认配置保留。
+3. 核对任务栏/开始菜单图标；用英文 MSI 验证英文安装界面。
+4. 安装新构建进行覆盖升级：默认路径沿用原值，配置、导入内容和通知历史保持。
+5. 从 Windows 的应用列表卸载，确认程序与快捷方式移除，data 中的用户文件保留；重新安装后再次读取配置。
+6. 完成模组安装通知、播放集详情/菜单/switch 的回归。游戏启动仍由用户单独验收。
+
+仅当需要静默安装时，可以由用户手动执行：
+
+```powershell
+msiexec /i "DAWN-0.1.0-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
+```
+
+`INSTALLFOLDER` 是安装包公开的目录属性。若使用系统账户或其他管理员账户集中部署，需由部署管理员核对最终使用者对 data 的权限。

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="DAWN" Manufacturer="FluffyCHi Xing"
+           Language="$(var.ProductLanguage)" Codepage="$(var.ProductCodepage)"
+           Version="$(var.ProductVersion)" UpgradeCode="399C29DE-68D4-4E6D-B4C8-2797A22C1D14">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Description="DAWN SimCity launcher" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="!(loc.DowngradeError)" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <Property Id="ARPPRODUCTICON" Value="DawnIcon" />
+    <Icon Id="DawnIcon" SourceFile="$(var.ProjectRoot)\apps\dawn\assets\dawn.ico" />
+    <Property Id="WINDOWSBUILD">
+      <RegistrySearch Id="WindowsBuildSearch" Root="HKLM" Win64="yes" Type="raw"
+                      Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" />
+    </Property>
+    <Condition Message="!(loc.WindowsRequired)">Installed OR (VersionNT64 AND WINDOWSBUILD &gt;= 15063)</Condition>
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousInstallFolder" Root="HKLM" Win64="yes" Type="raw"
+                      Key="Software\FluffyDawn" Name="InstallDirectory" />
+    </Property>
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <UIRef Id="WixUI_InstallDir" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="DAWN">
+          <Component Id="DawnExecutable" Guid="*" Win64="yes">
+            <File Id="DawnExe" Source="$(var.ReleaseDir)\dawn.exe" KeyPath="yes">
+              <Shortcut Id="DawnShortcut" Directory="DawnStartMenu" Name="DAWN" Advertise="yes"
+                        WorkingDirectory="INSTALLFOLDER" />
+            </File>
+            <RemoveFolder Id="RemoveDawnStartMenu" Directory="DawnStartMenu" On="uninstall" />
+            <RegistryValue Root="HKLM" Key="Software\FluffyDawn" Name="InstallDirectory"
+                           Value="[INSTALLFOLDER]" Type="string" />
+          </Component>
+          <Component Id="InstalledMarker" Guid="*" Win64="yes">
+            <File Id="InstalledFlag" Source="$(var.ProjectRoot)\packaging\windows\installed.flag" KeyPath="yes" />
+          </Component>
+          <Component Id="LicenseFile" Guid="*" Win64="yes">
+            <File Id="DawnLicense" Name="LICENSE.txt" Source="$(var.ProjectRoot)\LICENSE" KeyPath="yes" />
+          </Component>
+          <Component Id="VisualCppRuntime" Guid="*" Win64="yes">
+            <File Id="VCRuntime140" Name="vcruntime140.dll" Source="$(var.RuntimeDll)" KeyPath="yes" />
+          </Component>
+          <Directory Id="DAWNDATADIR" Name="data">
+            <Component Id="WritableDataFolder" Guid="*" Win64="yes">
+              <CreateFolder>
+                <!-- Modify access belongs to the installing user, not all users;
+                     executable-directory permissions remain unchanged. -->
+                <PermissionEx Sddl="D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;[UserSID])" />
+              </CreateFolder>
+              <RegistryValue Root="HKLM" Key="Software\FluffyDawn" Name="DataDirectory"
+                             Value="[DAWNDATADIR]" Type="string" KeyPath="yes" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="DawnStartMenu" Name="DAWN" />
+      </Directory>
+    </Directory>
+    <Feature Id="MainFeature" Title="DAWN" Level="1" Absent="disallow">
+      <ComponentRef Id="DawnExecutable" />
+      <ComponentRef Id="InstalledMarker" />
+      <ComponentRef Id="LicenseFile" />
+      <ComponentRef Id="VisualCppRuntime" />
+      <ComponentRef Id="WritableDataFolder" />
+    </Feature>
+  </Product>
+</Wix>

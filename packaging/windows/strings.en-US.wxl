@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization xmlns="http://schemas.microsoft.com/wix/2006/localization" Culture="en-US" Codepage="1252">
+  <String Id="Language">1033</String>
+  <String Id="Codepage">1252</String>
+  <String Id="DowngradeError">A newer version of DAWN is installed. Uninstall it before installing this version. User data is kept by default.</String>
+  <String Id="WindowsRequired">DAWN requires 64-bit Windows 10 version 1703 or later.</String>
+</WixLocalization>

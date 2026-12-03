@@ -415,7 +415,7 @@ fluffy-dawn
 | `SimCityData` 写入权限 | 安装失败 | 检测可写性；无权限时给出明确指引，不静默提权 |
 | `.scmod` 存档族安装策略 | 存档导入 | MVP 拒绝未验证策略；等 SDK 支持 `new-save-import`/`save-update` |
 | 存档格式认知边界 | 存档编辑 | 先读/备份/导入；编辑仅在 SDK 验证后开放 |
-| 便携模式与多用户 | 数据目录 | 默认 `%LOCALAPPDATA%`；`portable.flag` 切换；不写注册表 |
+| 便携模式与多用户 | 数据目录 | 安装/release 默认 `<安装目录>\data`；裸 debug exe 使用 `%LOCALAPPDATA%`；标记可显式启用程序旁存储 |
 | 法务与内容授权 | 分发、分享 | 不重分发游戏文件；尊重模组许可；上线前复核 |
 
 ---

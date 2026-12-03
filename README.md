@@ -6,9 +6,9 @@
 
 # fluffy-dawn
 
-面向 SimCity (2013) 普通玩家的第三方启动器，使用 **Rust + GPUI** 构建。以 **存档管理** 与 **模组管理** 为核心，消费 [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) 生态的 `.scmod` 分发格式与 [`openscp-sdk 0.1.1`](https://docs.rs/openscp-sdk/0.1.1)。
+面向 SimCity (2013) 普通玩家的第三方启动器，使用 **Rust + GPUI** 构建。以 **存档管理** 与 **模组管理** 为核心，消费 [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) 生态的 `.scmod` 分发格式与 [`openscp-sdk 0.1.2`](https://docs.rs/openscp-sdk/0.1.2)。
 
-> 状态：早期实现（2026-12-03）。已接入 OpenSCP SDK 0.1.1，支持 SCMOD 导入与基础安装、头像/画廊、存档元数据解析和直接启动游戏。已支持播放集新建、克隆、详情、编辑和删除；实际切换、存档编辑及自动依赖求解尚未开放。
+> 状态：早期实现（2026-12-03）。已接入 OpenSCP SDK 0.1.2，支持 SCMOD 导入与基础安装、头像/画廊、存档元数据解析和直接启动游戏。已支持播放集新建、克隆、详情、编辑和删除；实际切换、存档编辑及自动依赖求解尚未开放。
 
 ## 当前功能
 
@@ -52,6 +52,12 @@
 
 右上角通知中心按模组、游戏、系统及结果筛选，保留最近 200 条本地消息。SCMOD 安装会显示处理中、成功或失败通知；无法核实清单声明的依赖时会说明登记/版本/文件状态，用户可明确选择仍然安装，依赖保持未验证。文件校验、路径和覆盖保护不会跳过。
 
+正式 release 版本的数据目录为 `<安装目录>\data`，配置、导入内容、图片缓存、通知和备份均跟随安装位置。直接运行 debug exe 时保留 `%LOCALAPPDATA%\FluffyDawn`；exe 旁有 `installed.flag` 或 `portable.flag` 时也使用旁边的 `data`。安装器约定与手动验收见[数据目录说明](docs/testing/data-directory.md)。
+
+## MSI 安装包
+
+在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.1.0-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
+
 ## 运行
 
 环境：Windows 10/11 x64、Rust stable、Visual Studio 2022（MSVC）与 Windows SDK。
@@ -62,7 +68,7 @@ cargo run -p dawn
 
 首次构建需要编译 GPUI 依赖，耗时取决于硬件与缓存。默认深色 + OpenSCP Blue；设置页可切换深/浅与强调色。
 
-扫描本身为只读；显式安装原生包或 SCMOD 会修改游戏目录并更新 `.scp`。游戏运行时禁止安装写入。多个实例选择相同存档目录时会共享存档；实例配置不会重定向游戏自身的存档写入位置。真实游戏启动由用户手动验收，自动测试只检查启动参数。SCMOD 安装不覆盖现有文件，提交索引失败时回滚本次新增文件。存档写入、播放集切换、自动依赖求解和完整资源冲突扫描尚未开放。启动成功仅表示已创建游戏进程，不保证城市加载成功。
+扫描本身为只读；显式安装原生包会修改游戏目录并更新 `.scp`；SCMOD 按 SDK 安装计划写入游戏或存档目标，游戏数据载荷登记到 `.scp`。游戏运行时禁止安装写入。多个实例选择相同存档目录时会共享存档；实例配置不会重定向游戏自身的存档写入位置。真实游戏启动由用户手动验收，自动测试只检查启动参数。SCMOD 的文件命名、安装器能力、存档族与回滚由 SDK 0.1.2 安装计划处理；Dawn 校验安装目标并登记游戏数据载荷。存档写入、播放集切换、自动依赖求解和完整资源冲突扫描尚未开放。启动成功仅表示已创建游戏进程，不保证城市加载成功。
 
 ## 设计文档
 

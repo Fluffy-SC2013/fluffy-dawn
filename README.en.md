@@ -6,9 +6,9 @@
 
 # fluffy-dawn
 
-A third-party launcher for SimCity (2013), built with **Rust + GPUI** and focused on **save management** and **mod management**. It consumes the `.scmod` distribution format from the [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) ecosystem and [`openscp-sdk 0.1.1`](https://docs.rs/openscp-sdk/0.1.1).
+A third-party launcher for SimCity (2013), built with **Rust + GPUI** and focused on **save management** and **mod management**. It consumes the `.scmod` distribution format from the [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) ecosystem and [`openscp-sdk 0.1.2`](https://docs.rs/openscp-sdk/0.1.2).
 
-> Status: early implementation (2026-12-03). OpenSCP SDK 0.1.1 is integrated for SCMOD import and basic installation, avatars/galleries, save metadata, and direct game launch. Collection creation, duplication, details, editing and deletion are available. Activation, save editing and automatic dependency resolution are not enabled.
+> Status: early implementation (2026-12-03). OpenSCP SDK 0.1.2 is integrated for SCMOD import and basic installation, avatars/galleries, save metadata, and direct game launch. Collection creation, duplication, details, editing and deletion are available. Activation, save editing and automatic dependency resolution are not enabled.
 
 ## Available now
 
@@ -52,6 +52,12 @@ Collections are stored per instance in `.scp`. Create an empty recipe, choose in
 
 The notification center filters by mods, game, system and result, keeping the latest 200 messages locally. SCMOD operations show progress and success/failure notifications. Unverified declared dependencies show their registration, version or file status. Users may explicitly continue installation with dependencies left unverified; file verification, path and overwrite protections remain enforced.
 
+Release builds store launcher data in `<installation folder>\data`, including settings, imported content, cached images, notifications and backups. Direct debug builds retain `%LOCALAPPDATA%\FluffyDawn`; an `installed.flag` or `portable.flag` beside the exe also selects the adjacent `data` folder. See [installer requirements and manual checks (中文)](docs/testing/data-directory.md).
+
+## MSI installer
+
+On a Windows build machine, run `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1` for the Chinese installer, or add `-Culture en-US` for English. Packages are written to `target/msi/`. The installation directory is selectable; upgrades and uninstall preserve user data. See [Windows packaging and manual checks](packaging/windows/README.md).
+
 ## Running
 
 Requirements: Windows 10/11 x64, stable Rust, Visual Studio 2022 (MSVC), and the Windows SDK.
@@ -62,7 +68,7 @@ cargo run -p dawn
 
 The first build compiles GPUI dependencies; its duration depends on hardware and build caches. It starts in dark mode with OpenSCP Blue; Settings switches between light/dark and accent colors.
 
-Scanning is read-only. Explicit native-package or SCMOD installation writes to the game folder and updates `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SCMOD deployment never replaces existing files and rolls back newly published files if inventory commit fails. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
+Scanning is read-only. Native-package installation writes to the game folder and updates `.scp`. SCMOD installation follows the SDK plan for game or save targets, and game-data payloads are recorded in `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SDK 0.1.2 plans SCMOD naming, installer capabilities, save-family targets and transactional rollback; Dawn validates targets and records game-data payloads. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
 
 ## Design documents
 
