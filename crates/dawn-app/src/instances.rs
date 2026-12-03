@@ -178,11 +178,13 @@ mod tests {
             sdk: Sdk,
             status: String::new(),
             playset: Default::default(),
+            playsets: vec![],
             scp: ScpUiStatus::Missing,
             native_mods: vec![],
             installed: vec![],
             library: vec![],
             toast: None,
+            notifications: Default::default(),
             store,
         };
         assert_eq!(state.scan.packages[0].name, "A.package");

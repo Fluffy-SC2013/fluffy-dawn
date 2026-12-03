@@ -1231,6 +1231,8 @@ dependencies = [
  "dawn-theme",
  "image",
  "rfd",
+ "serde",
+ "serde_json",
  "sha2",
 ]
 

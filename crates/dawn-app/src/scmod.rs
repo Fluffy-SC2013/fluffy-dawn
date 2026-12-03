@@ -1,5 +1,15 @@
 use super::*;
 
+/// These declarations request installer adapters, not separately installed mods.
+pub fn installer_capability(id: &str) -> Option<&'static str> {
+    match id {
+        "org.openscp.map-runtime" => Some("地图运行环境适配"),
+        "org.openscp.map-ui" => Some("共享地图 UI 合并"),
+        "org.openscp.panel-runtime" => Some("面板运行环境适配"),
+        _ => None,
+    }
+}
+
 impl DawnState {
     pub fn pick_scmod(&self) -> Option<PathBuf> {
         rfd::FileDialog::new()
@@ -36,6 +46,27 @@ impl DawnState {
         dawn_sdk::localized(values, &self.settings.locale)
     }
     pub fn launch(&mut self, box_id: Option<u64>) -> Result<u32, String> {
+        let result = self.launch_inner(box_id);
+        match &result {
+            Ok(_) => self.notify_event(
+                NotificationCategory::Game,
+                ToastLevel::Success,
+                "游戏进程已启动",
+                self.status.clone(),
+            ),
+            Err(error) => {
+                self.status = error.clone();
+                self.notify_event(
+                    NotificationCategory::Game,
+                    ToastLevel::Error,
+                    "启动游戏失败",
+                    error.clone(),
+                );
+            }
+        }
+        result
+    }
+    fn launch_inner(&mut self, box_id: Option<u64>) -> Result<u32, String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
@@ -56,6 +87,13 @@ impl DawnState {
         Ok(pid)
     }
     pub fn install_scmod(&mut self, hash: &str) -> Result<(), String> {
+        self.install_scmod_with_options(hash, false)
+    }
+    pub fn install_scmod_with_options(
+        &mut self,
+        hash: &str,
+        allow_unverified_dependencies: bool,
+    ) -> Result<(), String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
@@ -78,13 +116,7 @@ impl DawnState {
                     .into(),
             );
         }
-        if package
-            .files
-            .iter()
-            .any(|f| f.naming != "content-addressed")
-        {
-            return Err("install_order_unverified: this package requires a load-order policy that Dawn cannot yet verify.".into());
-        }
+        for file in &package.files { dawn_sdk::install_name(&file.digest, &file.naming)?; }
         let game = self.game().cloned().ok_or("Game folder not found")?;
         if !package.platforms.iter().any(|p| p == "windows-x86") {
             return Err("Package does not support Windows x86".into());
@@ -116,26 +148,64 @@ impl DawnState {
                     .into(),
             );
         }
+        let mut unverified = Vec::new();
         for dependency in &package.requires {
-            if !installed.iter().any(|m| {
-                m.id == dependency.id
-                    && dawn_sdk::matches_version(&dependency.version, &m.version)
-                    && !m.files.is_empty()
-                    && m.files.iter().all(|file| {
-                        root.join(&file.install_path)
-                            .canonicalize()
-                            .is_ok_and(|path| {
-                                path.starts_with(&root)
-                                    && dawn_sdk::hash_file(&path)
-                                        .is_ok_and(|hash| hash == file.sha256)
-                            })
-                    })
-            }) {
-                return Err(format!(
-                    "Missing dependency: {} {}",
-                    dependency.id, dependency.version
-                ));
+            if let Some(version) = dawn_sdk::installer_capability_version(&dependency.id) {
+                if !dawn_sdk::matches_version(&dependency.version,version) {
+                    return Err(format!("Unsupported installer capability version: {} {}",dependency.id,dependency.version));
+                }
+                continue;
             }
+            let record = installed.iter().find(|m| m.id == dependency.id);
+            let reason = match record {
+                None => {
+                    if self.settings.locale == "en-US" {
+                        "not registered with Dawn; existing unregistered files cannot be identified"
+                    } else {
+                        "Dawn 未登记此依赖，无法识别已有未登记文件"
+                    }
+                }
+                Some(module)
+                    if !dawn_sdk::matches_version(&dependency.version, &module.version) =>
+                {
+                    if self.settings.locale == "en-US" {
+                        "registered version does not match"
+                    } else {
+                        "已登记版本不符合声明范围"
+                    }
+                }
+                Some(module)
+                    if module.files.is_empty()
+                        || !module.files.iter().all(|file| {
+                            root.join(&file.install_path)
+                                .canonicalize()
+                                .is_ok_and(|path| {
+                                    path.starts_with(&root)
+                                        && dawn_sdk::hash_file(&path)
+                                            .is_ok_and(|hash| hash == file.sha256)
+                                })
+                        }) =>
+                {
+                    if self.settings.locale == "en-US" {
+                        "registered files are missing or differ from their recorded hashes"
+                    } else {
+                        "已登记文件缺失或哈希不一致"
+                    }
+                }
+                Some(_) => continue,
+            };
+            unverified.push(format!(
+                "{} {}: {}",
+                dependency.id, dependency.version, reason
+            ));
+        }
+        if !unverified.is_empty() && !allow_unverified_dependencies {
+            let heading = if self.settings.locale == "en-US" {
+                "dependency_unverified: Dawn paused installation because declared mod dependencies or installer capabilities could not be verified. This is not an SDK compatibility verdict. Details follow."
+            } else {
+                "dependency_unverified: Dawn 暂停安装：清单声明的 Mod 依赖或安装器能力尚未核实。这不是 SDK 对地图可用性的判定。具体原因如下。"
+            };
+            return Err(format!("{heading}\n{}", unverified.join("\n")));
         }
         for other in &installed {
             if package
@@ -171,6 +241,7 @@ impl DawnState {
         let requirements = |values: &[dawn_sdk::Requirement]| {
             values
                 .iter()
+                .filter(|d| dawn_sdk::installer_capability_version(&d.id).is_none())
                 .map(|d| dawn_scp::ScpDependency {
                     id: d.id.clone(),
                     version: d.version.clone(),
@@ -179,7 +250,7 @@ impl DawnState {
         };
         let mut files = Vec::new();
         for payload in &package.files {
-            let name = format!("OpenSCP_{}.package", payload.digest);
+            let name = dawn_sdk::install_name(&payload.digest, &payload.naming)?;
             let path = target.join(&name);
             if path.exists()
                 || files
@@ -221,7 +292,7 @@ impl DawnState {
             version: package.version.clone(),
             enabled: true,
             install_paths: files.iter().map(|f| f.install_path.clone()).collect(),
-            dependencies_ok: Some(true),
+            dependencies_ok: Some(unverified.is_empty()),
         });
         playsets[pos].updated_at_ms = now;
         refresh_package_hashes(&mut playsets, &installed);
@@ -247,11 +318,13 @@ impl DawnState {
             if platform::game_running() {
                 return Err("Game started during installation".into());
             }
-            publish_staged(&staging, &target, &files, || {
+            let sources = package.files.iter().map(|file| serde_json::json!({"source":staging.join(format!("{}.package",file.digest))})).collect::<Vec<_>>();
+            let capabilities = dawn_sdk::prepare_install(&sources,&package.extensions,&target,&staging)?;
+            dawn_sdk::install_transaction(&capabilities,&staging,||publish_staged(&staging, &target, &files, || {
                 dawn_scp::write(&root, &snapshot)
                     .map(|_| ())
                     .map_err(|e| e.to_string())
-            })
+            }))
         })();
         // Only the unique staging child created by this invocation is removed.
         let _ = fs::remove_dir_all(&staging);

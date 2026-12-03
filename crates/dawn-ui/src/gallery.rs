@@ -13,8 +13,10 @@ pub(super) struct Viewer {
 
 impl DawnAppView {
     pub(super) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.notifications_open = false;
         self.gallery = None;
         self.instance_form = None;
+        self.playset_form = None;
         if let Some(focus) = self.return_focus.take() {
             window.focus(&focus, cx);
         }

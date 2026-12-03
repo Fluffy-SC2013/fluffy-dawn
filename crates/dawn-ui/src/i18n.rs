@@ -8,6 +8,119 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "安装失败" => "Installation failed",
+        "安装中" => "Installing",
+        "已安装" => "Installed",
+        "重新安装" => "Retry installation",
+        "上次安装被中断，请重试" => {
+            "The previous installation was interrupted. Try again."
+        }
+
+        "地图运行环境适配" => "Map runtime adaptation",
+        "共享地图 UI 合并" => "Shared map UI merging",
+        "面板运行环境适配" => "Panel runtime adaptation",
+        "安装器能力" => "Installer capability",
+        "Dawn 尚未接入自动适配，不是未登记的 Mod" => {
+            "Automatic adaptation is not integrated in Dawn; this is not an unregistered mod"
+        }
+
+        "通知" => "Notifications",
+        "通知中心" => "Notification center",
+        "系统" => "System",
+        "系统消息" => "System message",
+        "全部状态" => "All results",
+        "失败" => "Failed",
+        "提示" => "Info",
+        "暂无此类通知" => "No notifications in this category",
+        "本地保留最近 200 条消息" => "The latest 200 messages are stored locally",
+        "清空历史" => "Clear history",
+        "正在安装 SCMOD" => "Installing SCMOD",
+        "正在校验归档、依赖与安装目标，请稍候。" => {
+            "Verifying the archive, dependencies and install target. Please wait."
+        }
+        "SCMOD 安装成功" => "SCMOD installed",
+        "SCMOD 安装失败" => "SCMOD installation failed",
+        "SCMOD 导入成功" => "SCMOD imported",
+        "SCMOD 导入失败" => "SCMOD import failed",
+        "SCMOD 已安装，仍有未验证项" => "SCMOD installed with unverified requirements",
+        "仍然安装（跳过未验证项）" => "Install anyway (skip unverified checks)",
+        "已按你的选择安装包内文件。未验证项仍保留，未执行运行环境适配或共享 UI 合并。" => {
+            "Bundled files installed at your request. Requirements remain unverified. No runtime adaptation or shared UI merging was performed."
+        }
+        "安装目标已改变" => "Install target changed",
+        "请重新选择当前实例中的模组再安装。" => {
+            "Select the mod in the current instance and try again."
+        }
+        "游戏进程已启动" => "Game process started",
+        "启动游戏失败" => "Game launch failed",
+        "声明依赖" => "Declared dependencies",
+        "Dawn 未登记" => "Not registered with Dawn",
+
+        "内容操作进行中，请完成后再编辑播放集" => {
+            "Wait for the content operation to finish before editing collections"
+        }
+        "请选择可用的游戏实例" => "Select an available game instance",
+        "播放集不存在，请重新扫描" => "Collection not found. Scan again.",
+        "副本" => "Copy",
+        "播放集配方已保存，尚未启用" => "Collection saved, but not activated",
+        "播放集保存在所选游戏实例中，请先创建或选择一个实例。" => {
+            "Create or select an instance to manage its collections."
+        }
+        "保存配方，准备下一次游玩" => "Prepare a collection for your next session",
+        "可新建、克隆和编辑未启用的播放集。保存只更新配方；实际切换与游戏文件部署尚未开放。" => {
+            "Create, duplicate and edit inactive collections. Saving updates the recipe only; activation and game file deployment are not available yet."
+        }
+        "当前启用" => "Active",
+        "未启用" => "Inactive",
+        "空播放集" => "Empty collection",
+        "编辑配方" => "Edit recipe",
+        "编辑播放集" => "Edit collection",
+        "克隆播放集" => "Duplicate collection",
+        "播放集名称" => "Collection name",
+        "给这套组合起个名字" => "Name this collection",
+        "选择由 Dawn 管理的已安装模组。未登记的 package 不会被移动；克隆会保留成员的启用标记。" => {
+            "Choose installed mods managed by Dawn. Unregistered packages stay in place. Duplicates retain each member's enabled flag."
+        }
+        "清空选择" => "Clear selection",
+        "尚无由 Dawn 管理的模组，可以先保存空播放集。" => {
+            "No mods are managed by Dawn yet. You can save an empty collection."
+        }
+        "只删除播放集配方，模组文件和存档都会保留。" => {
+            "Only the collection recipe will be deleted. Mod files and saves will be kept."
+        }
+        "确认删除配方" => "Confirm deletion",
+        "删除配方" => "Delete recipe",
+        "播放集配方已删除，文件已保留" => {
+            "Collection deleted. Mod files and saves kept."
+        }
+        "保存后不会自动启用" => "Saving does not activate this collection",
+        "保存配方" => "Save recipe",
+        "当前实例已改变，请重新打开播放集编辑器" => {
+            "The selected instance changed. Reopen the collection editor."
+        }
+        "请先关闭游戏，再保存播放集" => "Close the game before changing collections",
+        "当前启用的播放集不能编辑或删除，请先克隆" => {
+            "Duplicate the active collection before editing it. Active collections cannot be deleted."
+        }
+        "播放集名称需要 1–80 个字符，且不能包含换行" => {
+            "Use 1–80 characters without line breaks or control characters"
+        }
+        "播放集名称已存在，请换一个名称" => {
+            "A collection already has this name. Choose another."
+        }
+        "播放集数量已达上限（128 个）" => {
+            "The limit of 128 collections has been reached"
+        }
+        "播放集成员重复" => "The collection contains duplicate members",
+        "部分模组已移除，请重新打开编辑器" => {
+            "Some mods have been removed. Reopen the editor."
+        }
+        "模组版本已改变，请重新打开编辑器" => {
+            "A mod version changed. Reopen the editor."
+        }
+        "播放集元数据目录必须位于当前实例中" => {
+            "Collection metadata must stay within the selected instance folder"
+        }
         "实例图片缓存校验失败" => "The cached instance image failed verification",
         "图片尺寸过大，请选择不超过 1600 万像素的图片" => {
             "Choose an image with at most 16 million pixels"
@@ -390,6 +503,9 @@ pub fn glow() -> bool {
 mod messages;
 /// Only launcher-owned messages pass through this function; user content stays opaque.
 pub fn message(text: &str) -> String {
+    if let Some(detail) = text.strip_prefix("dependency_unverified: ") {
+        return message(detail);
+    }
     if !is_english() {
         return text.to_owned();
     }
@@ -417,6 +533,8 @@ mod coverage_tests {
             include_str!("lib.rs"),
             include_str!("gallery.rs"),
             include_str!("instances.rs"),
+            include_str!("playsets.rs"),
+            include_str!("notifications.rs"),
         ]
         .join("\n");
         for (offset, _) in source.match_indices("tr(") {

@@ -3,9 +3,17 @@
 pub mod catalog;
 mod instance_images;
 mod instances;
+mod notifications;
+mod playsets;
+pub use notifications::{
+    InstallAttempt, InstallPhase, NotificationCategory, NotificationCenter, SystemNotification,
+};
 mod scmod;
+pub use dawn_scp::Playset as ManagedPlayset;
 pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
 pub use dawn_store::GameInstance;
+pub use playsets::PlaysetDraft;
+pub use scmod::installer_capability;
 
 use dawn_domain::{
     DiagnosticItem, DiagnosticLevel, GameInstallation, PlaysetSummary, SaveRegion, ScanSnapshot,
@@ -132,7 +140,7 @@ pub struct NativeMod {
     pub enabled: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ToastLevel {
     Info,
     Success,
@@ -158,11 +166,13 @@ pub struct DawnState {
     pub sdk: Sdk,
     pub status: String,
     pub playset: PlaysetSummary,
+    pub playsets: Vec<ManagedPlayset>,
     pub scp: ScpUiStatus,
     pub native_mods: Vec<NativeMod>,
     pub installed: Vec<dawn_scp::InstalledMod>,
     pub library: Vec<ImportedMod>,
     pub toast: Option<ToastMessage>,
+    pub notifications: NotificationCenter,
     store: SettingsStore,
 }
 
@@ -177,6 +187,7 @@ impl DawnState {
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
         let scan = instances::scan_selected(&settings);
         let (scp, native_mods, installed) = read_scp(&scan);
+        let (playsets, playset) = playsets::load_selected(&scan);
         let library = dawn_sdk::load_library(&data_dir.join("scmod"));
 
         let status = if scan.game.is_some() {
@@ -194,11 +205,13 @@ impl DawnState {
             settings,
             theme,
             scan,
+            notifications: NotificationCenter::load(&data_dir),
             data_dir,
             settings_path,
             sdk: Sdk,
             status,
-            playset: PlaysetSummary::default(),
+            playset,
+            playsets,
             scp,
             native_mods,
             installed,
@@ -215,6 +228,7 @@ impl DawnState {
         self.scp = scp;
         self.native_mods = native_mods;
         self.installed = catalog_records;
+        self.reload_playsets();
         self.status = format!(
             "扫描完成 · {} 个区域存档 · {} 个未登记包",
             self.scan.saves.len(),
@@ -480,6 +494,7 @@ impl DawnState {
                 let (_, native_mods, catalog_records) = read_scp(&self.scan);
                 self.native_mods = native_mods;
                 self.installed = catalog_records;
+                self.reload_playsets();
                 self.status = format!("已写入 .scp 元数据 · generation {}", report.generation);
                 self.set_toast(
                     ToastLevel::Success,
@@ -708,6 +723,7 @@ impl DawnState {
                 let (_, native_mods, catalog_records) = read_scp(&self.scan);
                 self.native_mods = native_mods;
                 self.installed = catalog_records;
+                self.reload_playsets();
                 self.scp = ScpUiStatus::Synced {
                     generation: report.generation,
                     mods: installed.len(),
@@ -834,6 +850,7 @@ impl DawnState {
         let (_, native_mods, catalog_records) = read_scp(&self.scan);
         self.native_mods = native_mods;
         self.installed = catalog_records;
+        self.reload_playsets();
         self.status = format!("已移除原生 package · {}", module.id);
         self.set_toast(
             if file_existed {
@@ -867,11 +884,13 @@ impl DawnState {
         title: impl Into<String>,
         detail: impl Into<String>,
     ) {
-        self.toast = Some(ToastMessage {
-            level,
-            title: title.into(),
-            detail: detail.into(),
-        });
+        let title = title.into();
+        let category = if title.contains("package") || title.contains("SCMOD") {
+            NotificationCategory::Mods
+        } else {
+            NotificationCategory::System
+        };
+        self.notify_event(category, level, title, detail);
     }
 
     pub fn dismiss_toast(&mut self) {
