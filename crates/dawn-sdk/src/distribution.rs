@@ -1,0 +1,359 @@
+use openscp_sdk::distribution::{
+    self as scmod,
+    manifest::{FileKind, Target},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+type Result<T> = std::result::Result<T, String>;
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Media {
+    pub path: String,
+    pub caption: BTreeMap<String, String>,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Presentation {
+    pub description: BTreeMap<String, String>,
+    pub authors: Vec<String>,
+    pub license: Option<String>,
+    pub avatar: Option<Media>,
+    pub gallery: Vec<Media>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Requirement {
+    pub id: String,
+    pub version: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Payload {
+    pub path: String,
+    pub digest: String,
+    pub size: u64,
+    pub role: String,
+    pub naming: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ImportedMod {
+    pub id: String,
+    pub version: String,
+    pub name: BTreeMap<String, String>,
+    pub kinds: Vec<String>,
+    pub archive_hash: String,
+    pub files: Vec<Payload>,
+    pub presentation: Presentation,
+    pub requires: Vec<Requirement>,
+    pub optional: Vec<Requirement>,
+    pub conflicts: Vec<Requirement>,
+    pub platforms: Vec<String>,
+    pub build_ids: Vec<String>,
+    pub products: Vec<String>,
+    pub has_save_payloads: bool,
+}
+pub fn localized<'a>(values: &'a BTreeMap<String, String>, locale: &str) -> &'a str {
+    values
+        .get(locale)
+        .or_else(|| values.get("en-US"))
+        .or_else(|| values.values().next())
+        .map(String::as_str)
+        .unwrap_or("")
+}
+fn limits() -> scmod::Limits {
+    scmod::Limits {
+        max_archive_bytes: 2 << 30,
+        max_total_bytes: 4 << 30,
+        max_file_bytes: 1 << 30,
+        max_files: 4096,
+        ..scmod::Limits::default()
+    }
+}
+fn error(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+fn safe_hash(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+pub fn media_path(root: &Path, media: &Media) -> Option<PathBuf> {
+    let root = root.canonicalize().ok()?;
+    let path = root.join(&media.path).canonicalize().ok()?;
+    (path.starts_with(&root) && valid_image(&path)).then_some(path)
+}
+fn valid_image(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if meta.len() > 16 << 20 {
+        return false;
+    }
+    let Ok(reader) = image::ImageReader::open(path).and_then(|r| r.with_guessed_format()) else {
+        return false;
+    };
+    if !matches!(
+        reader.format(),
+        Some(image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::WebP)
+    ) {
+        return false;
+    }
+    reader.into_dimensions().is_ok_and(|(w, h)| {
+        w > 0 && h > 0 && w <= 8192 && h <= 8192 && u64::from(w) * u64::from(h) <= 32_000_000
+    })
+}
+pub fn load_library(root: &Path) -> Vec<ImportedMod> {
+    let Ok(entries) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    entries
+        .take(1024)
+        .filter_map(|entry| {
+            let path = entry.ok()?.path().join("record.json");
+            if fs::metadata(&path).ok()?.len() > 2 << 20 {
+                return None;
+            }
+            let package: ImportedMod = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+            if !safe_hash(&package.archive_hash)
+                || !root
+                    .join(&package.archive_hash)
+                    .join("content.scmod")
+                    .is_file()
+            {
+                return None;
+            }
+            Some(package)
+        })
+        .collect()
+}
+pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
+    fs::create_dir_all(root).map_err(error)?;
+    let staging = root.join(format!(
+        ".import-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(error)?
+            .as_nanos()
+    ));
+    fs::create_dir(&staging).map_err(error)?;
+    let result = (|| {
+        let archive_path = staging.join("content.scmod");
+        let input = fs::File::open(source).map_err(error)?;
+        let mut limited = input.take(limits().max_archive_bytes + 1);
+        let mut output = fs::File::create(&archive_path).map_err(error)?;
+        if std::io::copy(&mut limited, &mut output).map_err(error)? > limits().max_archive_bytes {
+            return Err("SCMOD archive exceeds Dawn's size budget".into());
+        }
+        output.flush().map_err(error)?;
+        drop(output);
+        let mut archive = scmod::verify(
+            fs::File::open(&archive_path).map_err(error)?,
+            &limits(),
+            &scmod::OperationContext::default(),
+        )
+        .map_err(error)?;
+        let m = archive.manifest().clone();
+        let hash = archive.report().archive_sha256.as_str().to_owned();
+        let kinds = m
+            .content_kinds
+            .iter()
+            .map(|k| {
+                serde_json::to_value(k)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        let mut package = ImportedMod {
+            id: m.id.clone(),
+            version: m.version.clone(),
+            name: m.name.clone(),
+            kinds,
+            archive_hash: hash.clone(),
+            files: Vec::new(),
+            presentation: Presentation {
+                description: m.description.clone(),
+                authors: m.authors.iter().map(|a| a.name.clone()).collect(),
+                license: m.license.clone(),
+                ..Presentation::default()
+            },
+            requires: m
+                .runtime
+                .requires
+                .iter()
+                .map(|d| Requirement {
+                    id: d.id.clone(),
+                    version: d.version.clone(),
+                })
+                .collect(),
+            optional: m
+                .runtime
+                .optional
+                .iter()
+                .map(|d| Requirement {
+                    id: d.id.clone(),
+                    version: d.version.clone(),
+                })
+                .collect(),
+            conflicts: m
+                .runtime
+                .conflicts
+                .iter()
+                .map(|d| Requirement {
+                    id: d.id.clone(),
+                    version: d.version.clone(),
+                })
+                .collect(),
+            platforms: m.runtime.game.platforms.clone(),
+            build_ids: m.runtime.game.build_ids.clone(),
+            products: m.runtime.game.required_products.clone(),
+            has_save_payloads: m.files.iter().any(|f| f.target == Target::SaveFamily),
+        };
+        for file in &m.files {
+            if file.target == Target::GameData {
+                if file.kind != FileKind::DbpfPackage {
+                    return Err("Unsupported game-data payload".into());
+                }
+                package.files.push(Payload {
+                    path: file.path.clone(),
+                    digest: file.sha256.as_str().into(),
+                    size: file.size,
+                    role: file.role.clone(),
+                    naming: file.naming_policy.clone().unwrap_or_default(),
+                });
+            }
+        }
+        fs::create_dir(staging.join("media")).map_err(error)?;
+        let mut extract_image =
+            |path: &str, caption: BTreeMap<String, String>| -> Result<Option<Media>> {
+                let file = m
+                    .files
+                    .iter()
+                    .find(|f| f.path == path)
+                    .ok_or("Missing presentation image")?;
+                if file.size > 16 << 20 {
+                    return Ok(None);
+                }
+                let extension = Path::new(path)
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .unwrap_or("png");
+                if !["png", "jpg", "jpeg", "webp"].contains(&extension.to_lowercase().as_str()) {
+                    return Ok(None);
+                }
+                let name = format!("{}.{}", file.sha256.as_str(), extension);
+                let dest = staging.join("media").join(&name);
+                let mut output = fs::File::create(&dest).map_err(error)?;
+                archive
+                    .copy_file(path, &mut output, &scmod::OperationContext::default())
+                    .map_err(error)?;
+                drop(output);
+                Ok(valid_image(&dest).then(|| Media {
+                    path: format!("{hash}/media/{name}"),
+                    caption,
+                }))
+            };
+        if let Some(path) = &m.avatar {
+            package.presentation.avatar = extract_image(path, BTreeMap::new())?;
+        }
+        for image in &m.gallery {
+            if let Some(image) = extract_image(&image.path, image.caption.clone())? {
+                package.presentation.gallery.push(image);
+            }
+        }
+        fs::write(
+            staging.join("record.json"),
+            serde_json::to_vec_pretty(&package).map_err(error)?,
+        )
+        .map_err(error)?;
+        // Windows cannot rename a cache directory while the ZIP reader holds
+        // its content.scmod file open.
+        drop(archive);
+        let destination = root.join(&hash);
+        if destination.exists() {
+            return Ok(package);
+        }
+        fs::rename(&staging, &destination).map_err(error)?;
+        Ok(package)
+    })();
+    // This directory was created above, is a direct child of the supplied library root,
+    // and is never used for a game installation or caller-selected source file.
+    if staging.is_dir() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
+}
+pub fn stage_payloads(package: &ImportedMod, root: &Path, destination: &Path) -> Result<()> {
+    if !safe_hash(&package.archive_hash) {
+        return Err("Invalid archive identity".into());
+    }
+    let mut archive = scmod::verify(
+        fs::File::open(root.join(&package.archive_hash).join("content.scmod")).map_err(error)?,
+        &limits(),
+        &scmod::OperationContext::default(),
+    )
+    .map_err(error)?;
+    if archive.report().archive_sha256.as_str() != package.archive_hash {
+        return Err("Cached archive changed".into());
+    }
+    let expected: Vec<_> = archive
+        .manifest()
+        .files
+        .iter()
+        .filter(|f| f.target == Target::GameData)
+        .collect();
+    if expected.len() != package.files.len()
+        || package.files.iter().zip(&expected).any(|(a, b)| {
+            a.path != b.path
+                || a.digest != b.sha256.as_str()
+                || a.size != b.size
+                || a.naming != b.naming_policy.as_deref().unwrap_or_default()
+        })
+    {
+        return Err("Cached payload plan changed".into());
+    }
+    fs::create_dir_all(destination).map_err(error)?;
+    for file in &package.files {
+        if !safe_hash(&file.digest) {
+            return Err("Invalid payload identity".into());
+        }
+        let mut output = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(destination.join(format!("{}.package", file.digest)))
+            .map_err(error)?;
+        archive
+            .copy_file(&file.path, &mut output, &scmod::OperationContext::default())
+            .map_err(error)?;
+        output.sync_all().map_err(error)?;
+        drop(output);
+        if hash_file(&destination.join(format!("{}.package", file.digest)))? != file.digest {
+            return Err("Payload readback failed".into());
+        }
+    }
+    Ok(())
+}
+pub fn matches_version(range: &str, version: &str) -> bool {
+    match (
+        scmod::VersionRange::parse(range),
+        semver::Version::parse(version),
+    ) {
+        (Ok(r), Ok(v)) => r.matches(&v),
+        _ => false,
+    }
+}
+pub fn hash_file(path: &Path) -> Result<String> {
+    let mut input = fs::File::open(path).map_err(error)?;
+    let mut hash = Sha256::new();
+    let mut buffer = [0u8; 65536];
+    loop {
+        let n = input.read(&mut buffer).map_err(error)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}

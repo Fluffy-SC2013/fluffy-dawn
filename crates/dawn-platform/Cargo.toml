@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 dawn-domain = { path = "../dawn-domain" }
+dawn-sdk = { path = "../dawn-sdk" }
 serde_json.workspace = true
 chrono.workspace = true
 dirs.workspace = true

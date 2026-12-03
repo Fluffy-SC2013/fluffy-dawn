@@ -1,0 +1,156 @@
+use super::*;
+use openscp_sdk::distribution::{self as codec, *};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{Cursor, Read},
+    path::PathBuf,
+};
+
+fn root(label: &str) -> PathBuf {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tmp/sdk-tests-20261203")
+        .join(format!(
+            "{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&path).unwrap();
+    path.canonicalize().unwrap()
+}
+struct Sources(BTreeMap<String, Vec<u8>>);
+impl ArtifactSource for Sources {
+    fn open(&mut self, path: &str) -> codec::Result<Box<dyn Read + '_>> {
+        Ok(Box::new(Cursor::new(self.0.get(path).unwrap().as_slice())))
+    }
+}
+fn fixture(root: &std::path::Path, media: bool) -> PathBuf {
+    let bytes = b"DBPF synthetic fixture payload".to_vec();
+    let hash = Sha256Digest::of(&bytes);
+    let path = format!("payload/packages/{}", hash.package_name());
+    let mut sources = Sources(BTreeMap::from([(path.clone(), bytes.clone())]));
+    let mut files = vec![
+        serde_json::json!({"path":path,"sha256":hash,"size":bytes.len(),"kind":"dbpf-package","role":"building-main","target":"game-data","install_policy":"resource-deploy","naming_policy":"content-addressed"}),
+    ];
+    let mut manifest = serde_json::json!({"format":"openscp.distribution","format_version":1,"id":"org.dawn.fixture","version":"1.2.3",
+        "name":{"zh-CN":"测试模组","en-US":"Fixture mod"},"description":{"zh-CN":"用于测试媒体展示。","en-US":"Presentation fixture."},
+        "authors":[{"name":"Dawn tests"}],"license":"MIT","content_kinds":["building"],
+        "runtime":{"game":{"id":"simcity-2013","platforms":["windows-x86"],"build_ids":["fixture-build"],"required_products":["base"]}}});
+    if media {
+        for (index, name) in [
+            "avatar", "day", "night", "scene3", "scene4", "scene5", "scene6", "scene7", "scene8",
+            "scene9", "scene10",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut png = Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(96, 64, |x, y| {
+                image::Rgba([x as u8, (y * 3) as u8, (100 + index * 50) as u8, 255])
+            }))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+            let bytes = png.into_inner();
+            let path = format!("assets/{name}.png");
+            files.push(serde_json::json!({"path":path,"sha256":Sha256Digest::of(&bytes),"size":bytes.len(),"kind":"image","role":"presentation","target":"none"}));
+            sources.0.insert(path, bytes);
+        }
+        manifest["avatar"] = serde_json::json!("assets/avatar.png");
+        manifest["gallery"] = serde_json::json!([{"path":"assets/day.png","caption":{"en-US":"Day","zh-CN":"白天"}},{"path":"assets/night.png","caption":{"en-US":"Night","zh-CN":"夜晚"}}]);
+        for index in 3..=10 {
+            manifest["gallery"].as_array_mut().unwrap().push(serde_json::json!({"path":format!("assets/scene{index}.png"),"caption":{"en-US":format!("Scene {index}"),"zh-CN":format!("场景 {index}")}}));
+        }
+    }
+    manifest["files"] = serde_json::json!(files);
+    let manifest: Manifest = serde_json::from_value(manifest).unwrap();
+    let (archive, _) = codec::write(
+        Cursor::new(Vec::new()),
+        &manifest,
+        &mut sources,
+        &Limits::default(),
+        &OperationContext::default(),
+    )
+    .unwrap();
+    let path = root.join("fixture.scmod");
+    fs::write(&path, archive.into_inner()).unwrap();
+    path
+}
+#[test]
+fn imports_media_in_order_and_stages_only_verified_game_payloads() {
+    let root = root("media");
+    let library = root.join("library");
+    let package = import_archive(&fixture(&root, true), &library).unwrap();
+    assert!(media_path(&library, package.presentation.avatar.as_ref().unwrap()).is_some());
+    assert_eq!(
+        localized(&package.presentation.gallery[0].caption, "en-US"),
+        "Day"
+    );
+    assert_eq!(
+        localized(&package.presentation.gallery[1].caption, "zh-CN"),
+        "夜晚"
+    );
+    assert_eq!(package.presentation.gallery.len(), 10);
+    assert_eq!(load_library(&library).len(), 1);
+    let stage = root.join("stage");
+    stage_payloads(&package, &library, &stage).unwrap();
+    assert_eq!(fs::read_dir(&stage).unwrap().count(), 1);
+    assert_eq!(
+        hash_file(&stage.join(format!("{}.package", package.files[0].digest))).unwrap(),
+        package.files[0].digest
+    );
+    assert!(stage_payloads(&package, &library, &stage).is_err());
+    let mut changed = package.clone();
+    changed.files[0].path = "assets/avatar.png".into();
+    assert!(stage_payloads(&changed, &library, &root.join("tampered")).is_err());
+    assert!(!root.join("tampered").exists());
+    let outside = Media {
+        path: "../fixture.scmod".into(),
+        caption: BTreeMap::new(),
+    };
+    assert!(media_path(&library, &outside).is_none());
+}
+#[test]
+fn old_scmod_without_optional_media_imports_and_corrupt_archive_is_rejected() {
+    let root = root("legacy");
+    let path = fixture(&root, false);
+    let library = root.join("library");
+    let package = import_archive(&path, &library).unwrap();
+    assert!(package.presentation.avatar.is_none());
+    assert!(package.presentation.gallery.is_empty());
+    fs::write(&path, b"not a zip archive").unwrap();
+    assert!(import_archive(&path, &library).is_err());
+    assert_eq!(fs::read_dir(&library).unwrap().count(), 1);
+}
+#[test]
+fn metadata_preserves_names_basic_information_and_distinct_launch_identity() {
+    let root = root("saves");
+    let path = root.join("MetaData");
+    let metadata = serde_json::json!({"id":"3","boxId":"39","name":"区域甲","template":{"name":"Template"},"boxes":[
+        {"type":"CITY","id":"415","uid":"1026","name":"City A","isClaimed":true,"ticks":123,"updated":1700000000000u64,"resources":{"total_Residential":{"amount":456},"simoleons":{"amount":789},"mayor_Rating":{"amount":82}}},
+        {"type":"GREAT_WORK","id":"416","uid":"0","name":"Not a city"}]});
+    fs::write(&path, serde_json::to_vec(&metadata).unwrap()).unwrap();
+    let info = read_save_metadata(&path).unwrap();
+    assert_eq!(info.name.as_deref(), Some("区域甲"));
+    assert_eq!(info.cities.len(), 1);
+    let city = &info.cities[0];
+    assert_eq!(city.name.as_deref(), Some("City A"));
+    assert_eq!(city.population, Some(456));
+    assert_eq!(city.simoleons, Some(789));
+    assert_ne!(city.box_id, city.slot_uid);
+    let executable = root.join("folder with spaces").join("SimCity.exe");
+    assert_eq!(
+        launch_arguments(&executable, Some(city.box_id)).unwrap(),
+        ["-loadBox", "415"]
+    );
+    assert!(launch_arguments(&executable, None).unwrap().is_empty());
+    assert!(launch_arguments(&executable, Some(0)).is_err());
+    assert!(launch_arguments(&root.join("other.exe"), None).is_err());
+    // Planning did not execute a process or touch the save document.
+    assert!(!executable.exists());
+    assert_eq!(read_save_metadata(&path).unwrap().cities[0].slot_uid, 1026);
+    fs::write(path, vec![b' '; (2 << 20) + 1]).unwrap();
+    assert!(read_save_metadata(&root.join("MetaData")).is_err());
+}

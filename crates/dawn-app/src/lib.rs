@@ -1,6 +1,8 @@
 //! Application state, local content management, and SDK-independent workflows.
 
 pub mod catalog;
+mod scmod;
+pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
 
 use dawn_domain::{
     DiagnosticItem, DiagnosticLevel, GameInstallation, PlaysetSummary, SaveRegion, ScanSnapshot,
@@ -16,6 +18,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+
+pub(crate) static CONTENT_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[derive(Clone, Debug)]
 pub enum ScpUiStatus {
@@ -95,7 +99,7 @@ impl Page {
     pub fn subtitle(self) -> &'static str {
         match self {
             Page::Home => "模组、存档与播放集概览",
-            Page::Mods => "扫描游戏目录中的 package；SCMOD 管理等待 SDK",
+            Page::Mods => "扫描本地 package，导入与管理 SCMOD",
             Page::Saves => "区域存档扫描、体检与目录定位",
             Page::Playsets => "内容库与启用配方；SDK 接入后开放切换",
             Page::Diagnostics => "只读环境检查与缺失能力说明",
@@ -140,6 +144,7 @@ pub struct ToastMessage {
     pub detail: String,
 }
 
+#[derive(Clone)]
 pub struct DawnState {
     pub page: Page,
     pub settings: Settings,
@@ -153,6 +158,7 @@ pub struct DawnState {
     pub scp: ScpUiStatus,
     pub native_mods: Vec<NativeMod>,
     pub installed: Vec<dawn_scp::InstalledMod>,
+    pub library: Vec<ImportedMod>,
     pub toast: Option<ToastMessage>,
     store: SettingsStore,
 }
@@ -168,6 +174,7 @@ impl DawnState {
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
         let scan = platform::scan(settings.game_root.as_deref(), settings.save_root.as_deref());
         let (scp, native_mods, installed) = read_scp(&scan);
+        let library = dawn_sdk::load_library(&data_dir.join("scmod"));
 
         let status = if scan.game.is_some() {
             format!(
@@ -186,18 +193,20 @@ impl DawnState {
             scan,
             data_dir,
             settings_path,
-            sdk: Sdk::default(),
+            sdk: Sdk,
             status,
             playset: PlaysetSummary::default(),
             scp,
             native_mods,
             installed,
+            library,
             toast: None,
             store,
         }
     }
 
     pub fn refresh(&mut self) {
+        self.library = dawn_sdk::load_library(&self.data_dir.join("scmod"));
         self.scan = platform::scan(
             self.settings.game_root.as_deref(),
             self.settings.save_root.as_deref(),
@@ -381,6 +390,9 @@ impl DawnState {
     /// refreshes hashes/generation. Future install transactions will call it
     /// after a successful deployment.
     pub fn sync_scp(&mut self) -> Result<(), String> {
+        let _guard = CONTENT_WRITE_LOCK
+            .try_lock()
+            .map_err(|_| "Another content operation is in progress".to_string())?;
         let Some(game) = self.scan.game.clone() else {
             return Err("尚未检测到游戏安装目录".to_string());
         };
@@ -492,6 +504,9 @@ impl DawnState {
     }
 
     pub fn install_native_package(&mut self) -> Result<(), String> {
+        let _guard = CONTENT_WRITE_LOCK
+            .try_lock()
+            .map_err(|_| "Another content operation is in progress".to_string())?;
         let Some(game) = self.scan.game.clone() else {
             let message = "尚未检测到游戏安装目录".to_string();
             self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
@@ -720,6 +735,9 @@ impl DawnState {
     }
 
     pub fn remove_native_mod(&mut self, id: &str) -> Result<(), String> {
+        let _guard = CONTENT_WRITE_LOCK
+            .try_lock()
+            .map_err(|_| "Another content operation is in progress".to_string())?;
         let Some(game) = self.scan.game.clone() else {
             return Err("尚未检测到游戏安装目录".to_string());
         };
@@ -944,9 +962,9 @@ impl DawnState {
         });
 
         items.push(DiagnosticItem {
-            level: DiagnosticLevel::Warn,
+            level: DiagnosticLevel::Ok,
             title: "OpenSCP SDK".to_string(),
-            detail: "尚未接入。SCMOD 安装、依赖求解、冲突扫描、存档写入暂时不可用；当前只读扫描不受影响。"
+            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.1.1 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.1.1：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
                 .to_string(),
         });
 

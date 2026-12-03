@@ -34,6 +34,8 @@ impl Category {
 }
 #[derive(Clone, Debug)]
 pub struct ContentItem {
+    pub presentation: dawn_sdk::Presentation,
+    pub archive_hash: Option<String>,
     pub id: String,
     pub name: String,
     pub paths: Vec<String>,
@@ -60,7 +62,7 @@ pub fn categories(kinds: &[String], native: bool) -> Vec<Category> {
             "map" | "maps" | "terrain" | "region" => Category::Maps,
             "asset" | "assets" | "building" | "prop" | "texture" | "road" | "lot" | "vehicle"
             | "tree" => Category::Assets,
-            "mod" | "code" | "script" | "gameplay" | "ui" | "tweak" => Category::Mods,
+            "runtime" | "mod" | "code" | "script" | "gameplay" | "ui" | "tweak" => Category::Mods,
             _ => continue,
         };
         if !result.contains(&category) {
@@ -100,6 +102,8 @@ pub fn build(scan: &ScanSnapshot, installed: &[InstalledMod], locale: &str) -> V
             .max();
         let native = module.origin == ModOrigin::NativePackage;
         items.push(ContentItem {
+            presentation: Default::default(),
+            archive_hash: None,
             id: module.id.clone(),
             name: module
                 .name
@@ -123,6 +127,8 @@ pub fn build(scan: &ScanSnapshot, installed: &[InstalledMod], locale: &str) -> V
             continue;
         }
         items.push(ContentItem {
+            presentation: Default::default(),
+            archive_hash: None,
             id: package.path.clone(),
             name: package.name.clone(),
             paths: vec![package.path.clone()],
@@ -134,6 +140,39 @@ pub fn build(scan: &ScanSnapshot, installed: &[InstalledMod], locale: &str) -> V
             native: true,
             version: None,
         });
+    }
+    items.sort_by_key(|i| i.name.to_lowercase());
+    items
+}
+pub fn with_library(
+    scan: &ScanSnapshot,
+    installed: &[InstalledMod],
+    library: &[dawn_sdk::ImportedMod],
+    locale: &str,
+) -> Vec<ContentItem> {
+    let mut items = build(scan, installed, locale);
+    for package in library {
+        if let Some(item) = items.iter_mut().find(|i| {
+            i.managed && i.id == package.id && i.version.as_deref() == Some(&package.version)
+        }) {
+            item.presentation = package.presentation.clone();
+            item.archive_hash = Some(package.archive_hash.clone());
+        } else {
+            items.push(ContentItem {
+                id: format!("scmod:{}", package.archive_hash),
+                name: dawn_sdk::localized(&package.name, locale).to_string(),
+                paths: vec![],
+                size: package.files.iter().map(|f| f.size).sum(),
+                modified_ms: None,
+                categories: categories(&package.kinds, false),
+                kinds: package.kinds.clone(),
+                managed: false,
+                native: false,
+                version: Some(package.version.clone()),
+                presentation: package.presentation.clone(),
+                archive_hash: Some(package.archive_hash.clone()),
+            });
+        }
     }
     items.sort_by_key(|i| i.name.to_lowercase());
     items
