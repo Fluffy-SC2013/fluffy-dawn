@@ -68,9 +68,47 @@ impl AccentPreset {
             AccentPreset::Violet => 0x7A5AF8,
             AccentPreset::Teal => 0x0E9F9A,
             AccentPreset::Green => 0x2F9E44,
-            AccentPreset::Amber => 0xD98E04,
+            AccentPreset::Amber => 0xE0782A,
             AccentPreset::Red => 0xD64545,
             AccentPreset::Pink => 0xD6409F,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Palette {
+    #[default]
+    Brand,
+    Horizon,
+    Sunrise,
+    Neon,
+    Ocean,
+}
+impl Palette {
+    pub const ALL: [Self; 5] = [
+        Self::Brand,
+        Self::Horizon,
+        Self::Sunrise,
+        Self::Neon,
+        Self::Ocean,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Brand => "Dawn Blue",
+            Self::Horizon => "Horizon",
+            Self::Sunrise => "Sunrise",
+            Self::Neon => "Hypr Neon",
+            Self::Ocean => "Deep Ocean",
+        }
+    }
+    pub fn colors(self) -> (u32, u32, u32) {
+        match self {
+            Self::Brand => (0x0B1525, 0x152A45, 0x0878FE),
+            Self::Horizon => (0x110D22, 0x231B38, 0x7048FF),
+            Self::Sunrise => (0x211510, 0x38241A, 0xE0782A),
+            Self::Neon => (0x050508, 0x15121E, 0x28D9F4),
+            Self::Ocean => (0x061E27, 0x10313C, 0x22BBD0),
         }
     }
 }
@@ -119,6 +157,42 @@ impl Theme {
             accent_base: base,
             tokens,
         }
+        .with_palette(Palette::Brand)
+    }
+
+    pub fn with_palette(mut self, palette: Palette) -> Self {
+        // Every visual surface follows the chosen accent; presets change depth only.
+        let base = self.accent_base;
+        let t = &mut self.tokens;
+        if self.look == Look::Dark {
+            let depth = if palette == Palette::Neon {
+                0.025
+            } else {
+                0.11
+            };
+            t.bg = mix(base, 0x0C0C0C, depth);
+            t.surface = mix(base, 0x171717, depth + 0.045);
+            t.surface_elevated = mix(base, 0x202020, depth + 0.06);
+            t.surface_hover = mix(base, t.surface, 0.18);
+            t.border = mix(base, 0x424242, 0.25);
+            t.border_strong = mix(base, 0x707070, 0.25);
+            t.text = mix(base, 0xFFFFFF, 0.025);
+            t.text_muted = mix(base, 0xCBCBCB, 0.14);
+            t.text_subtle = mix(base, 0xB4B4B4, 0.18);
+            t.accent_weak = mix(base, t.surface, 0.22);
+            t.accent_foreground = mix(base, 0xFFFFFF, 0.48);
+            t.info = t.accent_foreground;
+        } else {
+            t.bg = mix(base, 0xFFFFFF, 0.055);
+            t.surface = mix(base, 0xFFFFFF, 0.018);
+            t.surface_elevated = mix(base, 0xFFFFFF, 0.04);
+            t.surface_hover = mix(base, 0xFFFFFF, 0.11);
+            t.border = mix(base, 0xDDDDDD, 0.15);
+            t.text_muted = mix(base, 0x333333, 0.15);
+            t.text_subtle = mix(base, 0x444444, 0.15);
+            t.info = t.primary;
+        }
+        self
     }
 
     pub fn default_theme() -> Self {
@@ -134,9 +208,9 @@ fn light_tokens(base: u32) -> Tokens {
         surface_elevated: 0xFBFCFE,
         surface_hover: 0xE6EDF5,
         border: 0xCBD5DF,
-        border_strong: 0x9CAABC,
+        border_strong: 0xC6B3A3,
         text: 0x0E1728,
-        text_muted: 0x384D66,
+        text_muted: 0x806E60,
         text_subtle: 0x52667D,
         primary,
         primary_hover: mix(primary, 0x000000, 0.84),
@@ -154,19 +228,19 @@ fn light_tokens(base: u32) -> Tokens {
 fn dark_tokens(base: u32) -> Tokens {
     let primary = ensure_white_contrast(base, 4.5);
     Tokens {
-        bg: 0x0C152A,
-        surface: 0x131E36,
-        surface_elevated: 0x182542,
-        surface_hover: 0x1D2B40,
-        border: 0x223349,
-        border_strong: 0x384D66,
-        text: 0xEDF3F7,
-        text_muted: 0x9CAABC,
-        text_subtle: 0x78899F,
+        bg: 0x191512,
+        surface: 0x29211D,
+        surface_elevated: 0x342A24,
+        surface_hover: 0x43352B,
+        border: 0x49392E,
+        border_strong: 0x806E60,
+        text: 0xFFF4E8,
+        text_muted: 0xC6B3A3,
+        text_subtle: 0xB29A86,
         primary,
         primary_hover: mix(primary, 0xFFFFFF, 0.86),
         primary_foreground: 0xFFFFFF,
-        accent_weak: mix(base, 0x131E36, 0.18),
+        accent_weak: mix(base, 0x29211D, 0.18),
         accent_foreground: mix(primary, 0xFFFFFF, 0.55),
         success: 0x50DC64,
         warning: 0xFEBD05,
@@ -207,7 +281,7 @@ fn scale(color: u32, factor: f32) -> u32 {
     rgb_u32(f(r), f(g), f(b))
 }
 
-pub fn relative_luminance(color: u32) -> f32 {
+pub fn luminance(color: u32) -> f32 {
     let (r, g, b) = rgb_channels(color);
     let lin = |c: u8| {
         let s = c as f32 / 255.0;
@@ -221,8 +295,8 @@ pub fn relative_luminance(color: u32) -> f32 {
 }
 
 pub fn contrast_ratio(a: u32, b: u32) -> f32 {
-    let la = relative_luminance(a);
-    let lb = relative_luminance(b);
+    let la = luminance(a);
+    let lb = luminance(b);
     let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)
 }
@@ -285,7 +359,7 @@ pub mod ui {
         pub const NAV: f32 = 42.0;
     }
 
-    pub const FONT_SANS: &str = "Microsoft YaHei UI";
+    pub const FONT_SANS: &str = "Segoe UI";
     pub const FONT_MONO: &str = "Cascadia Mono";
 }
 
@@ -324,6 +398,30 @@ mod tests {
                     preset
                 );
             }
+        }
+    }
+
+    #[test]
+    fn palettes_keep_readable_text_and_lift_hover() {
+        for palette in Palette::ALL {
+            let t = Theme::resolve(Look::Dark, AccentPreset::Amber)
+                .with_palette(palette)
+                .tokens;
+            assert!(contrast_ratio(t.text, t.surface) >= 4.5);
+            assert!(contrast_ratio(t.text_muted, t.surface) >= 4.5);
+            assert!(luminance(t.surface_hover) > luminance(t.surface));
+        }
+    }
+
+    #[test]
+    fn ordinary_information_uses_the_selected_accent_family() {
+        for accent in AccentPreset::ALL {
+            let theme = Theme::resolve(Look::Dark, accent).with_palette(Palette::Brand);
+            assert_eq!(theme.tokens.info, theme.tokens.accent_foreground);
+            assert_eq!(
+                theme.tokens.surface_hover,
+                mix(accent.base_rgb(), theme.tokens.surface, 0.18)
+            );
         }
     }
 

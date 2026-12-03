@@ -1,7 +1,7 @@
 //! Local settings persistence. SQLite inventory will be added after the SDK
 //! integration; today the launcher only needs user preferences.
 
-use dawn_theme::{AccentPreset, Look};
+use dawn_theme::{AccentPreset, Look, Palette};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,12 +15,22 @@ pub struct Settings {
     pub game_root: Option<String>,
     pub save_root: Option<String>,
     pub locale: String,
+    pub palette: Palette,
+    pub palette_accents: std::collections::BTreeMap<String, AccentPreset>,
+    pub glow: bool,
+    pub motion: bool,
+    pub gradients: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            schema: 1,
+            schema: 2,
+            palette: Palette::Brand,
+            palette_accents: Default::default(),
+            glow: true,
+            motion: true,
+            gradients: true,
             look: Look::Dark,
             accent: AccentPreset::OpenScpBlue,
             game_root: None,
@@ -45,10 +55,18 @@ impl SettingsStore {
     }
 
     pub fn load(&self) -> Settings {
-        fs::read(&self.path)
+        let mut settings: Settings = fs::read(&self.path)
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Settings>(&bytes).ok())
-            .unwrap_or_default()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        if settings.schema < 2 {
+            settings.schema = 2;
+            if settings.palette == Palette::Sunrise && settings.accent == AccentPreset::Amber {
+                settings.palette = Palette::Brand;
+                settings.accent = AccentPreset::OpenScpBlue;
+            }
+        }
+        settings
     }
 
     pub fn save(&self, settings: &Settings) -> Result<(), String> {
@@ -65,5 +83,35 @@ impl SettingsStore {
             fs::remove_file(&self.path).map_err(|error| format!("替换设置失败：{error}"))?;
         }
         fs::rename(&temp, &self.path).map_err(|error| format!("提交设置失败：{error}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn old_settings_gain_visual_defaults_without_losing_preferences() {
+        let settings: Settings =
+            serde_json::from_str(r#"{"locale":"en-US","accent":"violet"}"#).unwrap();
+        assert_eq!(settings.locale, "en-US");
+        assert_eq!(settings.accent, AccentPreset::Violet);
+        assert!(settings.motion && settings.gradients && settings.glow);
+        assert_eq!(settings.palette, Palette::Brand);
+    }
+    #[test]
+    fn appearance_preferences_round_trip() {
+        let mut settings = Settings::default();
+        settings.palette = Palette::Ocean;
+        settings.motion = false;
+        settings.gradients = false;
+        settings.glow = false;
+        settings
+            .palette_accents
+            .insert("Deep Ocean".into(), AccentPreset::Pink);
+        let read: Settings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(read.palette, Palette::Ocean);
+        assert!(!read.motion && !read.gradients && !read.glow);
+        assert_eq!(read.palette_accents["Deep Ocean"], AccentPreset::Pink);
     }
 }
