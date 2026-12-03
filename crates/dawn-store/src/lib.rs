@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 #[serde(default)]
 pub struct Settings {
     pub schema: u32,
+    #[serde(default = "legacy_onboarding_complete")]
+    pub onboarding_complete: bool,
     pub look: Look,
     pub accent: AccentPreset,
     pub game_root: Option<String>,
@@ -22,10 +24,16 @@ pub struct Settings {
     pub gradients: bool,
 }
 
+// A successfully parsed older configuration belongs to an existing user.
+fn legacy_onboarding_complete() -> bool {
+    true
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             schema: 2,
+            onboarding_complete: false,
             palette: Palette::Brand,
             palette_accents: Default::default(),
             glow: true,
@@ -94,17 +102,66 @@ mod tests {
         let settings: Settings =
             serde_json::from_str(r#"{"locale":"en-US","accent":"violet"}"#).unwrap();
         assert_eq!(settings.locale, "en-US");
+        assert!(settings.onboarding_complete);
         assert_eq!(settings.accent, AccentPreset::Violet);
         assert!(settings.motion && settings.gradients && settings.glow);
         assert_eq!(settings.palette, Palette::Brand);
     }
     #[test]
+    fn new_and_incomplete_settings_require_onboarding() {
+        assert!(!Settings::default().onboarding_complete);
+        let pending: Settings =
+            serde_json::from_str(r#"{"onboarding_complete":false,"locale":"en-US"}"#).unwrap();
+        assert!(!pending.onboarding_complete);
+        assert!(
+            !serde_json::from_str::<Settings>(&serde_json::to_string(&pending).unwrap())
+                .unwrap()
+                .onboarding_complete
+        );
+    }
+
+    #[test]
+    fn onboarding_choices_survive_restart_and_remain_editable() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tmp")
+            .join(format!(
+                "dawn-onboarding-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+        let store = SettingsStore::new(root.join("settings.json"));
+        assert!(!store.load().onboarding_complete);
+        let mut settings = store.load();
+        settings.locale = "en-US".into();
+        settings.accent = AccentPreset::Violet;
+        settings.onboarding_complete = true;
+        store.save(&settings).unwrap();
+        let mut restarted = store.load();
+        assert!(restarted.onboarding_complete);
+        assert_eq!(restarted.locale, "en-US");
+        assert_eq!(restarted.accent, AccentPreset::Violet);
+        restarted.locale = "zh-CN".into();
+        restarted.accent = AccentPreset::Green;
+        store.save(&restarted).unwrap();
+        assert!(store.load().onboarding_complete);
+        assert_eq!(store.load().locale, "zh-CN");
+        assert_eq!(store.load().accent, AccentPreset::Green);
+        fs::remove_file(store.path()).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
     fn appearance_preferences_round_trip() {
-        let mut settings = Settings::default();
-        settings.palette = Palette::Ocean;
-        settings.motion = false;
-        settings.gradients = false;
-        settings.glow = false;
+        let mut settings = Settings {
+            palette: Palette::Ocean,
+            motion: false,
+            gradients: false,
+            glow: false,
+            ..Settings::default()
+        };
         settings
             .palette_accents
             .insert("Deep Ocean".into(), AccentPreset::Pink);

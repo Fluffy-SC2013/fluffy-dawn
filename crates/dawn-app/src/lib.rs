@@ -281,6 +281,30 @@ impl DawnState {
         self.persist_settings();
     }
 
+    /// Persist the initial choices before dismissing onboarding.
+    pub fn complete_onboarding(
+        &mut self,
+        locale: &str,
+        accent: AccentPreset,
+    ) -> Result<(), String> {
+        if !matches!(locale, "zh-CN" | "en-US") {
+            return Err("Unsupported language".into());
+        }
+        let mut settings = self.settings.clone();
+        settings.locale = locale.into();
+        settings.accent = accent;
+        settings.palette = Palette::Brand;
+        settings
+            .palette_accents
+            .insert(Palette::Brand.label().into(), accent);
+        settings.onboarding_complete = true;
+        self.store.save(&settings)?;
+        self.theme = Theme::resolve(settings.look, accent).with_palette(settings.palette);
+        self.settings = settings;
+        self.page = Page::Home;
+        Ok(())
+    }
+
     pub fn toggle_locale(&mut self) {
         self.settings.locale = if self.settings.locale == "en-US" {
             "zh-CN"

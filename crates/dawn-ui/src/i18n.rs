@@ -213,6 +213,21 @@ pub fn tr(text: &str) -> &str {
         "版本" => "Version",
         "已打开位置" => "Folder opened",
         "选择内容查看详情" => "Select content to view details",
+        "外观预览" => "Appearance preview",
+        "你的选择将用于启动器的初始外观。" => {
+            "Your choice sets the initial look of the launcher."
+        }
+        "欢迎使用 Dawn" => "Welcome to Dawn",
+        "先选一种语言和喜欢的颜色，让 Dawn 更适合你。" => {
+            "Choose your language and a color to make Dawn feel like yours."
+        }
+        "界面语言" => "Language",
+        "主题色" => "Accent color",
+        "之后仍可在右上角切换语言，在设置中调整主题色。" => {
+            "You can change the language in the upper right and the accent color in Settings later."
+        }
+        "设置未能保存，请重试" => "Could not save your choices. Please try again.",
+        "进入 Dawn" => "Open Dawn",
         _ => text,
     }
 }

@@ -19,6 +19,9 @@ use gpui::{
 pub struct DawnAppView {
     state: DawnState,
     page_generation: usize,
+    onboarding_locale: String,
+    onboarding_accent: AccentPreset,
+    onboarding_error: Option<String>,
     content_category: Category,
     content_list_height: f32,
     content_page: usize,
@@ -31,8 +34,14 @@ pub struct DawnAppView {
 
 impl DawnAppView {
     pub fn new() -> Self {
+        let state = DawnState::bootstrap();
+        let onboarding_locale = state.settings.locale.clone();
+        let onboarding_accent = state.settings.accent;
         Self {
-            state: DawnState::bootstrap(),
+            state,
+            onboarding_locale,
+            onboarding_accent,
+            onboarding_error: None,
             page_generation: 0,
             content_category: Category::All,
             content_list_height: 360.,
@@ -49,6 +58,170 @@ impl DawnAppView {
                 include_bytes!("../assets/simcity-city.png").to_vec(),
             )),
         }
+    }
+
+    fn onboarding(&self, cx: &mut Context<Self>) -> Div {
+        let theme = &self.state.theme;
+        let t = theme.tokens;
+        let mut languages = div().flex().gap(px(10.));
+        for (index, locale, label) in [(0, "zh-CN", "简体中文"), (1, "en-US", "English")] {
+            languages = languages.child(
+                segment_button(theme, label, self.onboarding_locale == locale)
+                    .id(("welcome-language", index as usize))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.onboarding_locale = locale.into();
+                        this.onboarding_error = None;
+                        cx.notify();
+                    })),
+            );
+        }
+        let mut colors = div().flex().flex_wrap().gap(px(10.));
+        for (index, accent) in AccentPreset::ALL.into_iter().enumerate() {
+            colors = colors.child(
+                swatch_tile(theme, accent, self.onboarding_accent == accent)
+                    .id(("welcome-accent", index))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.onboarding_accent = accent;
+                        this.state.theme = Theme::resolve(this.state.settings.look, accent)
+                            .with_palette(Palette::Brand);
+                        this.onboarding_error = None;
+                        cx.notify();
+                    })),
+            );
+        }
+        let preview = card(theme)
+            .w(px(300.))
+            .flex_none()
+            .gap(px(18.))
+            .child(eyebrow(theme, tr("外观预览")))
+            .child(
+                gpui::img(self.logo.clone())
+                    .size(px(80.))
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .rounded_xl(),
+            )
+            .child(
+                div()
+                    .text_size(px(26.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("SimCity"),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(t.text_muted))
+                    .child(tr("明日之城 · 2013")),
+            )
+            .child(
+                div()
+                    .h(px(6.))
+                    .rounded_full()
+                    .bg(accent_gradient(theme, 110.)),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(t.accent_foreground))
+                    .child(self.onboarding_accent.label()),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(relative(1.6))
+                    .text_color(rgb(t.text_muted))
+                    .child(tr("你的选择将用于启动器的初始外观。")),
+            );
+        let mut setup = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(26.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(eyebrow(theme, "WELCOME TO DAWN"))
+                    .child(
+                        div()
+                            .text_size(px(34.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr("欢迎使用 Dawn")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .text_color(rgb(t.text_muted))
+                            .child(tr("先选一种语言和喜欢的颜色，让 Dawn 更适合你。")),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(section_title(theme, tr("界面语言")))
+                    .child(languages),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(section_title(theme, tr("主题色")))
+                    .child(colors),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(relative(1.6))
+                    .text_color(rgb(t.text_muted))
+                    .child(tr("之后仍可在右上角切换语言，在设置中调整主题色。")),
+            );
+        if let Some(error) = &self.onboarding_error {
+            setup = setup.child(banner(theme, tr("设置未能保存，请重试"), error, t.danger));
+        }
+        setup = setup.child(
+            div().flex().child(
+                primary_button(theme, tr("进入 Dawn"))
+                    .id("welcome-finish")
+                    .active(|s| s.opacity(0.84))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        match this
+                            .state
+                            .complete_onboarding(&this.onboarding_locale, this.onboarding_accent)
+                        {
+                            Ok(()) => {
+                                this.page_generation += 1;
+                                this.onboarding_error = None;
+                            }
+                            Err(error) => this.onboarding_error = Some(error),
+                        }
+                        cx.notify();
+                    })),
+            ),
+        );
+        div().flex_1().min_h_0().flex().flex_col().child(
+            div()
+                .id("welcome-scroll")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p(px(36.))
+                .child(
+                    div().w_full().flex().justify_center().child(
+                        div()
+                            .w_full()
+                            .max_w(px(1000.))
+                            .flex()
+                            .items_start()
+                            .gap(px(36.))
+                            .child(setup)
+                            .child(preview),
+                    ),
+                ),
+        )
     }
 
     fn titlebar(&self) -> Div {
@@ -1766,6 +1939,25 @@ impl Default for DawnAppView {
 
 impl Render for DawnAppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.state.settings.onboarding_complete {
+            i18n::set_locale(&self.onboarding_locale);
+            i18n::set_gradients(self.state.settings.gradients);
+            cx.set_reduce_motion(!self.state.settings.motion);
+            let t = self.state.theme.tokens;
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .font_family(tk::FONT_SANS)
+                .bg(rgb(t.bg))
+                .text_color(rgb(t.text))
+                .child(self.titlebar())
+                .child(self.onboarding(cx).with_animation(
+                    "welcome-enter",
+                    Animation::new(millis(320)).with_easing(ease_out_quint()),
+                    |el, delta| el.opacity(delta),
+                ));
+        }
         self.content_list_height = (f32::from(window.viewport_size().height) - 500.).max(160.);
         i18n::set_glow(self.state.settings.glow);
         i18n::set_gradients(self.state.settings.gradients);
