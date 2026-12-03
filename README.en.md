@@ -1,10 +1,25 @@
+<p align="center">
+  <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
+</p>
+
 [中文](README.md) | **English**
 
 # fluffy-dawn
 
 A third-party launcher for SimCity (2013), built with **Rust + GPUI** and focused on **save management** and **mod management**. It consumes the `.scmod` distribution format from the [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) ecosystem and the future `openscp-sdk`.
 
-> Status: early implementation (2026-12-03). A Windows SDK-less preview is runnable; it supports read-only game/package/save scanning and theme/accent switching. SCMOD installation, dependency/conflict checks, playset switching, and save writes wait for `openscp-sdk`.
+> Status: early implementation (2026-12-03). The Windows preview runs without the SDK and supports local content management, region save scanning, native `.package` installation/removal, and Chinese/English switching. Game launching, SCMOD installation, dependency/conflict checks, playset switching, and save writes are not available yet.
+
+## Available now
+
+- **Player interface**: an integrated title bar, the complete DAWN logo, a Windows application icon, layouts that fill the window, and a glass-style home card using a game screenshot.
+- **Content management**: a combined catalog of scanned files and `.scp` records, with All / Maps / Assets / Mods / Original / Other tabs, a details panel, sorting by name / size / update time, and 10 / 20 / 50 items per page.
+- **Classification**: types come from `.scp` `content_kinds`, never filename guesses. Native `.package` files without a recorded specific type appear under Original. Recorded paths are deduplicated against scanned files; a mod with multiple files appears as one item.
+- **Native packages**: install a chosen `.package` into a selected game folder and maintain its `.scp` record; removing a Dawn-registered native package keeps a backup. Unregistered files are never silently deleted or overwritten.
+- **Saves and environment**: scan regions and cities, inspect their status, open folders, and check the local environment.
+- **Language and appearance**: switch between Simplified Chinese and English in the upper right and retain the choice. Dawn Blue `#0878FE` is the default, with light/dark appearance, theme previews, per-theme accent memory, reduced motion, and gradient/glow controls. Ordinary surfaces and notices derive from the selected accent. Some underlying error messages retain their original language.
+
+Playset deployment, automatic save backups, and compatibility reports described below are design goals, not completed features.
 
 ## Ecosystem
 
@@ -20,7 +35,7 @@ Both share the future `openscp-sdk`: `.scmod` I/O, save I/O, dependency and conf
 - **Management first**: mods, saves, diagnostics, and playsets work without launching the game; launching is an optional `LaunchProvider`.
 - **Content Library / Playset / Deployment**: content is shared globally and may keep multiple versions; a playset is an enablement recipe; a deployment is a transactional package set with rollback.
 - **Save safety**: back up affected saves before switching playsets; save-to-package-set associations are classified as known/probable/unknown; warn about save risks before removing content.
-- **Theme**: defaults to OpenSCP Blue `#0878FE` with a dark look; supports light/system looks and accent switching (presets + custom HEX).
+- **Theme**: defaults to OpenSCP Blue `#0878FE` with a dark look; supports light appearance and preset accents. System appearance and custom HEX input are not implemented yet.
 - **Unified design tokens**: spacing, type, radii, control sizes, and motion come from `dawn-theme`; page switches and hover states use restrained transitions.
 - **Game-side index**: keeps a `.scp/` JSON index in the game root for mod names, types, file paths, dependencies, and playsets; it can be rebuilt by the launcher.
 - **Native package compatibility**: legacy `.package` files can be installed into a user-chosen folder, with a toast warning that compatibility is unknown; they are tracked as `local.<sha256>` in Dawn and `.scp`, and removal keeps a backup.
@@ -35,9 +50,9 @@ Requirements: Windows 10/11 x64, stable Rust, Visual Studio 2022 (MSVC), and the
 cargo run -p dawn
 ```
 
-The first GPUI build takes about 3–5 minutes. It starts in dark mode with OpenSCP Blue; Settings switches between light/dark and accent colors.
+The first build compiles GPUI dependencies; its duration depends on hardware and build caches. It starts in dark mode with OpenSCP Blue; Settings switches between light/dark and accent colors.
 
-Current scope: read-only scanning of `SimCityData` and `Documents\SimCity\Games`, region/city display, open-folder actions, and diagnostics. It never writes to the game directory or launches the game. SCMOD install, dependency/conflict checks, and playset switching wait for the SDK.
+Scanning is read-only. Native package installation/removal writes to the selected game folder and updates `.scp`; these operations are blocked while the game is running. Game launching, SCMOD installation, dependency/conflict checks, playset switching, and save editing are not available yet.
 
 ## Design documents
 
@@ -71,7 +86,14 @@ The design documents are currently written in Chinese:
 
 ## Development status
 
-Preliminary design only. No Rust workspace, build scripts, or executable exist yet, so there are no build commands to run.
+The Rust workspace, GPUI interface, and Windows icon build script are implemented. Design documents still include future features; the Available now section above describes the current scope.
+
+```bash
+cargo check --workspace
+cargo test -p dawn-app -p dawn-store -p dawn-theme -p dawn-scp -p dawn-platform
+```
+
+Tests cover metadata classification, path deduplication, pagination boundaries, appearance settings compatibility, and color contrast, among other logic.
 
 ## License
 
