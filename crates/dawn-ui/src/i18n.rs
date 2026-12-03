@@ -1,0 +1,251 @@
+use std::cell::Cell;
+thread_local! { static ENGLISH: Cell<bool> = const { Cell::new(false) }; }
+pub fn set_locale(locale: &str) {
+    ENGLISH.set(locale == "en-US");
+}
+pub fn tr(text: &str) -> &str {
+    if !ENGLISH.get() {
+        return text;
+    }
+    match text {
+        "首页" => "Home",
+        "模组" => "Mods",
+        "存档" => "Cities",
+        "播放集" => "Collections",
+        "诊断" => "Help",
+        "设置" => "Settings",
+        "你的下一座城市，从这里开始" => "YOUR NEXT CITY STARTS HERE",
+        "明日之城 · 2013" => "Cities of Tomorrow · 2013",
+        "▷  开始游戏" => "▷  Play",
+        "游戏文件" => "Game files",
+        "启动功能尚未接入，你可以先浏览城市与管理内容。" => {
+            "Game launch is coming soon. Explore your cities and content below."
+        }
+        "回到你的城市" => "Your cities",
+        "查看全部 →" => "View all →",
+        "还没有城市" => "No cities yet",
+        "保存一个离线城市后，就能在这里找到它。" => {
+            "Save an offline city to see it here."
+        }
+        "我的游戏组合" => "MY COLLECTION",
+        "把喜欢的模组搭配在一起。" => "Bring your favorite mods together.",
+        "浏览模组 →" => "Browse mods →",
+        "已找到游戏 · 本地内容已更新" => "Game found · Local content refreshed",
+        "未找到游戏，请前往设置检查安装目录" => {
+            "Game not found. Check the installation folder in Settings."
+        }
+        "重新扫描" => "Scan again",
+        "已打开游戏目录" => "Game folder opened",
+        "openscp-sdk 未接入" => "Preview · SDK unavailable",
+        "关闭" => "Close",
+        "游戏目录中的包" => "Local game packages",
+        "只读扫描；未登记包不会被删除或覆盖。" => {
+            "Read-only scan. Unmanaged packages are kept intact."
+        }
+        "导入 .scmod" => "Import .scmod",
+        "全部未托管" => "All unmanaged",
+        "未托管" => "Unmanaged",
+        "SCMOD 管理等待 SDK" => "SCMOD support is coming soon",
+        "包" => "Package",
+        "SimCityData 中没有额外 .package" => "No additional packages in SimCityData",
+        "先检测游戏安装" => "Find your game first",
+        "检测到游戏后，这里会列出 SimCityData 顶层的 package。" => {
+            "Packages from SimCityData will appear once your game is found."
+        }
+        "Dawn 管理的原生 Mod" => "Mods managed by Dawn",
+        "安装原生 .package" => "Install .package",
+        "还没有通过 Dawn 安装原生 package" => "No packages installed through Dawn yet",
+        "原生" => "Native",
+        "依赖未知" => "Dependencies unknown",
+        "定位" => "Show folder",
+        "移除" => "Remove",
+        "区" => "Region",
+        "城" => "City",
+        "未识别区域" => "Unknown region",
+        "未发现" => "Not found",
+        "状态未知" => "Unknown status",
+        "备份与恢复" => "Backup and restore",
+        "备份选中区域（下一阶段）" => "Back up region (coming soon)",
+        "活动" => "Active",
+        "新建播放集" => "New collection",
+        "克隆" => "Duplicate",
+        "切换（需 SDK）" => "Switch (requires SDK)",
+        "播放集管理等待 SDK" => "Collection management is coming soon",
+        "内容库" => "Library",
+        "物化" => "Apply collection",
+        "只读检查" => "Environment check",
+        "路径" => "Folders",
+        "数据目录" => "Data folder",
+        "配置文件" => "Settings file",
+        "存档根" => "Save folder",
+        "外观" => "Appearance",
+        "选择明暗外观与喜欢的强调色。" => "Choose your appearance and accent color.",
+        "深色" => "Dark",
+        "浅色" => "Light",
+        "强调色" => "Accent color",
+        "主按钮预览" => "Button preview",
+        "成功" => "Success",
+        "警告" => "Warning",
+        "错误" => "Error",
+        "恢复默认" => "Reset appearance",
+        "游戏目录" => "Game folder",
+        "存档目录" => "Save folder",
+        "重新检测" => "Find game again",
+        "游戏侧元数据" => "Game metadata",
+        "目录" => "Folder",
+        "写入 / 刷新 .scp" => "Write / refresh .scp",
+        "打开 .scp 目录" => "Open .scp folder",
+        "已打开 .scp 目录" => "Opened .scp folder",
+        "SCMOD 安装" => "SCMOD installation",
+        "依赖 / 冲突" => "Dependencies / conflicts",
+        "存档写入" => "Save changes",
+        "播放集切换" => "Switch collections",
+        "关于" => "About",
+        "正常" => "Healthy",
+        "不完整" => "Incomplete",
+        "不可读" => "Unreadable",
+        "打开存档目录" => "Open saves folder",
+        "已打开区域存档" => "Region folder opened",
+        "已打开原生 package 所在目录" => "Package folder opened",
+        "v0.1.0 · 只读预览版" => "v0.1.0 · Preview",
+        "刷新" => "Refresh",
+        "已同步" => "Synced",
+        "未创建" => "Not created",
+        "版本不支持" => "Unsupported version",
+        "校验失败" => "Validation failed",
+        "读取失败" => "Read failed",
+        "全部未管理" => "All unmanaged",
+        "未管理" => "Unmanaged",
+        "SimCityData 中没有顶层 .package" => "No packages in SimCityData",
+        "兼容性未知" => "Compatibility unknown",
+        "打开位置" => "Show folder",
+        "已打开存档目录" => "Saves folder opened",
+        "尚未发现区域存档" => "No cities found",
+        "启动游戏并保存一个离线城市后，这里会出现区域卡片。" => {
+            "Save an offline city in the game to see it here."
+        }
+        "已认领" => "Claimed",
+        "未认领" => "Unclaimed",
+        "部署" => "Deploy",
+        "只读诊断" => "Environment check",
+        "设置文件" => "Settings file",
+        "未检测" => "Not found",
+        "打开数据目录" => "Open data folder",
+        "已打开数据目录" => "Data folder opened",
+        "fluffy-dawn v0.1.0 · 无 SDK 预览版 · Windows x64" => {
+            "fluffy-dawn v0.1.0 · Preview · Windows x64"
+        }
+        "安装、依赖求解、资源重叠与卸载将在 openscp-sdk 接入后启用。当前列表只展示游戏目录里已有的 .package。" => {
+            "SCMOD management requires the SDK. Existing local packages are shown below."
+        }
+        "兼容历史存量：原生 .package 没有清单、依赖或冲突信息；安装时由你指定目标文件夹。" => {
+            "Legacy packages have no manifest or dependency information. Choose their destination when installing."
+        }
+        "选择 .package 文件和游戏目录内的目标文件夹；Dawn 会记录路径与哈希，并在 .scp 中维护。" => {
+            "Choose a .package and its destination inside the game folder. Dawn tracks the file in .scp."
+        }
+        "区域级备份、恢复与导入导出将在下一阶段接入；当前先保证扫描与目录定位可用。" => {
+            "Backup and restore are coming soon. You can browse and open your save folders today."
+        }
+        "内容库、成员启停、兼容报告与事务切换将在 openscp-sdk 接入后启用。当前只展示默认播放集的骨架。" => {
+            "Collection editing and switching require the SDK. Your default collection is shown here."
+        }
+        "全局、去重，同一 Mod 可保留多个版本。" => {
+            "Keep multiple versions of your mods in one library."
+        }
+        "成员 + 每个播放集的启用状态 + 版本选择。" => {
+            "Choose mods and versions for each collection."
+        }
+        "活动播放集物化为事务式包集合，失败可回滚。" => {
+            "Apply a collection safely, with rollback on failure."
+        }
+        "环境检查仅读取文件系统与注册表，不会更改游戏文件。" => {
+            "Environment checks read local files and registry entries."
+        }
+        "记录安装 Mod、类型、文件路径、依赖与播放集；类似 .minecraft 的索引，不保存游戏内容。" => {
+            "An index of installed mods and collections. Game content stays in its original folders."
+        }
+        "状态：未接入。等待 openscp-sdk 发布后启用 SCMOD 安装、依赖求解、冲突扫描与存档写入。" => {
+            "SDK unavailable. SCMOD installation, dependency checks and save editing are coming soon."
+        }
+        "本地游戏 · 预览版" => "Local game · Preview",
+        "浏览本地模组，为城市添加更多可能。" => {
+            "Explore local mods and give your cities more possibilities."
+        }
+        "你的区域和城市，都在这里。" => "All your regions and cities, in one place.",
+        "为不同玩法，准备不同的模组组合。" => {
+            "Create a mod collection for every way you play."
+        }
+        "查看游戏环境，找到需要处理的问题。" => {
+            "Check your game environment and find issues to resolve."
+        }
+        "让启动器更适合你。" => "Make this launcher your own.",
+        "打开游戏目录" => "Open game folder",
+        "主题" => "Theme",
+        "动效" => "Motion",
+        "完整动画" => "Full motion",
+        "减少动画" => "Reduced motion",
+        "渐变" => "Gradients",
+        "柔光" => "Glow",
+        "全部" => "All",
+        "地图" => "Maps",
+        "资产" => "Assets",
+        "原版" => "Original",
+        "其他" => "Other",
+        "我的内容" => "My content",
+        "安装 .package" => "Install .package",
+        "此分类暂无内容" => "No content in this category",
+        "重新扫描，或选择其他分类。未记录具体类型的原生包会归入原版。" => {
+            "Scan again or select another category. Native packages without a recorded type appear under Original."
+        }
+        "排序：文件大小" => "Sort: Size",
+        "排序：最近更新" => "Sort: Updated",
+        "排序：名称" => "Sort: Name",
+        "已登记" => "Registered",
+        "每页" => "Per page",
+        "上一页" => "Previous",
+        "下一页" => "Next",
+        "内容详情" => "Content details",
+        "类型来源：.scp 元数据" => "Type source: .scp metadata",
+        "未记录具体类型，归入原版。" => {
+            "No specific type recorded. Classified as Original."
+        }
+        "版本" => "Version",
+        "已打开位置" => "Folder opened",
+        "选择内容查看详情" => "Select content to view details",
+        _ => text,
+    }
+}
+
+pub fn is_english() -> bool {
+    ENGLISH.get()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn switches_and_preserves_user_content() {
+        set_locale("en-US");
+        assert_eq!(tr("设置"), "Settings");
+        assert_eq!(tr("My city"), "My city");
+        set_locale("zh-CN");
+        assert_eq!(tr("设置"), "设置");
+    }
+}
+
+thread_local! { static GRADIENTS: Cell<bool> = const { Cell::new(true) }; }
+pub fn set_gradients(value: bool) {
+    GRADIENTS.set(value);
+}
+pub fn gradients() -> bool {
+    GRADIENTS.get()
+}
+
+thread_local! { static GLOW: Cell<bool> = const { Cell::new(true) }; }
+pub fn set_glow(value: bool) {
+    GLOW.set(value);
+}
+pub fn glow() -> bool {
+    GLOW.get()
+}
