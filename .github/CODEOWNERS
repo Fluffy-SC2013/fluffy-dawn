@@ -1,0 +1,9 @@
+# Default owners for the repository.
+# Keep at least one active maintainer for every path.
+
+* @FluffyChi-Xing
+
+/apps/ @FluffyChi-Xing
+/crates/ @FluffyChi-Xing
+/docs/ @FluffyChi-Xing
+/.github/ @FluffyChi-Xing

@@ -1,0 +1,97 @@
+name: Bug report
+description: Report a reproducible bug in the DAWN launcher.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先阅读 [README](../../README.md)、[支持说明](../../SUPPORT.md) 与已有 Issue。
+        安全问题请使用 [SECURITY](../../SECURITY.md)，不要在这里公开披露。
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题摘要
+      description: 用一两句话说明发生了什么。
+      placeholder: 例如：切换语言后设置页部分按钮仍显示中文。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序列出最小复现步骤。
+      placeholder: |
+        1. 打开 DAWN
+        2. 进入 设置 → 外观
+        3. 切换语言为 English
+        4. 看到 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 如果有报错，请粘贴脱敏后的错误信息。
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: DAWN 版本 / 提交
+      description: 例如 v0.1.0 或 commit hash。
+      placeholder: v0.1.0 / 8ad7925
+    validations:
+      required: true
+
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows 版本
+      options:
+        - Windows 11
+        - Windows 10
+        - Windows 10/11 ARM
+        - 其他（请在补充信息中说明）
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: context
+    attributes:
+      label: 相关环境
+      description: 勾选所有适用的项。
+      options:
+        - label: 已检测到 SimCity (2013) 安装目录
+        - label: 游戏目录存在 `.scp`
+        - label: 使用过原生 `.package` 安装/移除
+        - label: 使用过 SCMOD / openscp-sdk（如果已接入）
+        - label: 涉及存档或播放集
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图
+      description: 可粘贴 `%LOCALAPPDATA%\FluffyDawn\logs\` 的相关片段，或拖动截图到此处。请先移除个人路径与账号信息。
+      render: text
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已移除 EA 令牌、账号凭据、完整用户路径与专有游戏文件。
+          required: true
+        - label: 我确认这是 DAWN 的问题，而不是游戏、EA App、第三方 Mod 或 OpenSCP 上游的问题。
+          required: true

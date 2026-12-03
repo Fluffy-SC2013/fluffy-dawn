@@ -1,0 +1,31 @@
+name: Question
+description: Ask a usage or development question about DAWN.
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提问前请先阅读 [README](../../README.md)、[支持说明](../../SUPPORT.md) 与
+        [设计文档](../../docs/design/)。安全漏洞请走 [SECURITY](../../SECURITY.md)。
+
+  - type: textarea
+    id: question
+    attributes:
+      label: 你的问题
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已经尝试过什么
+      description: 查过哪些文档/Issue？运行过什么命令？
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 环境 / 补充信息
+      description: DAWN 版本、Windows 版本、是否检测到游戏、`.scp` 状态等。请移除敏感信息。

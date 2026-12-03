@@ -95,6 +95,13 @@ cargo test -p dawn-app -p dawn-store -p dawn-theme -p dawn-scp -p dawn-platform
 
 Tests cover metadata classification, path deduplication, pagination boundaries, appearance settings compatibility, and color contrast, among other logic.
 
+## Contributing
+
+- [Contributing guide](CONTRIBUTING.md): environment, commit convention, PR convention, and test baseline
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md)
+- [Support](SUPPORT.md)
+
 ## License
 
-Planned MIT; a `LICENSE` file will be added before the first release.
+This project is licensed under the [MIT License](LICENSE).

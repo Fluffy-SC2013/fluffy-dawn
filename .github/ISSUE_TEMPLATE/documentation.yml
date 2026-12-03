@@ -1,0 +1,35 @@
+name: Documentation issue
+description: Report missing, outdated, or incorrect documentation.
+title: "[Docs] "
+labels: ["documentation"]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: 文档位置
+      description: 文件路径或章节标题。
+      placeholder: docs/design/scp.md §4.2
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题
+      description: 哪里不准确、缺失或与当前实现不一致？
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 建议修改
+      description: 可以给出具体措辞、示例或需要补充的章节。
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 范围确认
+      options:
+        - label: 我已确认这不是“设计目标未实现”的问题，而是文档本身需要修改。
+          required: true

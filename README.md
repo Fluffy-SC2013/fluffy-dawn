@@ -95,6 +95,13 @@ cargo test -p dawn-app -p dawn-store -p dawn-theme -p dawn-scp -p dawn-platform
 
 测试覆盖元数据分类、路径去重、分页边界、外观配置兼容与配色对比度等逻辑。
 
+## 参与贡献
+
+- [贡献指南](CONTRIBUTING.md)：开发环境、Commit 规范、PR 规范与测试基线
+- [行为准则](CODE_OF_CONDUCT.md)
+- [安全策略](SECURITY.md)
+- [支持与提问](SUPPORT.md)
+
 ## 许可
 
-计划采用 MIT；正式发布前补充 `LICENSE` 文件。
+本项目采用 [MIT](LICENSE) 许可。
