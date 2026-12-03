@@ -805,7 +805,7 @@ mod tests {
 
     #[test]
     fn roundtrip_and_hash_check() {
-        let root = test_root();
+        let root = test_root().join("roundtrip");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let snapshot = sample_snapshot();
