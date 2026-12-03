@@ -14,8 +14,10 @@ pub use paths::{app_data_dir, default_save_root, is_portable, open_path};
 pub fn game_running() -> bool {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         use std::process::Command;
         let Ok(output) = Command::new("tasklist")
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW for process discovery.
             .args(["/FO", "CSV", "/NH"])
             .output()
         else {
