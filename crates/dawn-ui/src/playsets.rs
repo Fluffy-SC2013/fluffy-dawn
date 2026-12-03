@@ -155,23 +155,34 @@ impl DawnAppView {
             body = body
                 .child(
                     div()
-                        .text_size(px(24.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(i18n::collection_name(
-                            &playset.name,
-                            playset.id == "default" && playset.name == "原版体验",
-                        )),
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .max_w_full()
+                                .text_size(px(24.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(breakable_content_text(&i18n::collection_name(
+                                    &playset.name,
+                                    playset.id == "default" && playset.name == "原版体验",
+                                ))),
+                        )
+                        .child(
+                            chip(
+                                &self.state.theme,
+                                if playset.active {
+                                    tr("当前启用")
+                                } else {
+                                    tr("未启用")
+                                },
+                                t.accent_foreground,
+                                t.accent_weak,
+                            )
+                            .flex_none(),
+                        ),
                 )
-                .child(chip(
-                    &self.state.theme,
-                    if playset.active {
-                        tr("当前启用")
-                    } else {
-                        tr("未启用")
-                    },
-                    t.accent_foreground,
-                    t.accent_weak,
-                ))
                 .child(
                     div()
                         .text_size(px(12.))
