@@ -12,6 +12,8 @@ A third-party launcher for SimCity (2013), built with **Rust + GPUI** and focuse
 
 ## Available now
 
+On first launch, choose a language and accent color before entering the home page. These initial preferences remain editable from the language control and Settings. Existing users with a valid configuration skip onboarding.
+
 - **Player interface**: an integrated title bar, the complete DAWN logo, a Windows application icon, layouts that fill the window, and a glass-style home card using a game screenshot.
 - **Content management**: a combined catalog of scanned files and `.scp` records, with All / Maps / Assets / Mods / Original / Other tabs, a details panel, sorting by name / size / update time, and 10 / 20 / 50 items per page.
 - **Classification**: types come from `.scp` `content_kinds`, never filename guesses. Native `.package` files without a recorded specific type appear under Original. Recorded paths are deduplicated against scanned files; a mod with multiple files appears as one item.
