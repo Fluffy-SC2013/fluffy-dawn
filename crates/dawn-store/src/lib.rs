@@ -6,6 +6,20 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GameInstance {
+    pub id: String,
+    pub name: String,
+    pub game_root: String,
+    pub save_root: String,
+    #[serde(default)]
+    pub version_label: String,
+    #[serde(default)]
+    pub icon: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_icon: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -16,6 +30,8 @@ pub struct Settings {
     pub accent: AccentPreset,
     pub game_root: Option<String>,
     pub save_root: Option<String>,
+    pub instances: Vec<GameInstance>,
+    pub active_instance: Option<String>,
     pub locale: String,
     pub palette: Palette,
     pub palette_accents: std::collections::BTreeMap<String, AccentPreset>,
@@ -32,7 +48,7 @@ fn legacy_onboarding_complete() -> bool {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            schema: 2,
+            schema: 3,
             onboarding_complete: false,
             palette: Palette::Brand,
             palette_accents: Default::default(),
@@ -43,6 +59,8 @@ impl Default for Settings {
             accent: AccentPreset::OpenScpBlue,
             game_root: None,
             save_root: None,
+            instances: Vec::new(),
+            active_instance: None,
             locale: "zh-CN".to_string(),
         }
     }
@@ -63,9 +81,12 @@ impl SettingsStore {
     }
 
     pub fn load(&self) -> Settings {
-        let mut settings: Settings = fs::read(&self.path)
+        let value: Option<serde_json::Value> = fs::read(&self.path)
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let legacy_paths = value.as_ref().is_some_and(|v| v.get("instances").is_none());
+        let mut settings: Settings = value
+            .and_then(|v| serde_json::from_value(v).ok())
             .unwrap_or_default();
         if settings.schema < 2 {
             settings.schema = 2;
@@ -74,6 +95,24 @@ impl SettingsStore {
                 settings.accent = AccentPreset::OpenScpBlue;
             }
         }
+        if settings.schema < 3 || legacy_paths {
+            if settings.instances.is_empty()
+                && let Some(root) = settings.game_root.clone().filter(|p| !p.trim().is_empty())
+            {
+                settings.instances.push(GameInstance {
+                    id: "migrated-default".into(),
+                    name: "SimCity".into(),
+                    game_root: root,
+                    save_root: settings.save_root.clone().unwrap_or_default(),
+                    version_label: String::new(),
+                    icon: 0,
+                    custom_icon: None,
+                });
+                settings.active_instance = Some("migrated-default".into());
+            }
+            settings.schema = 3;
+        }
+        settings.sync_instance_paths();
         settings
     }
 
@@ -94,9 +133,74 @@ impl SettingsStore {
     }
 }
 
+impl Settings {
+    pub fn current_instance(&self) -> Option<&GameInstance> {
+        self.active_instance
+            .as_ref()
+            .and_then(|id| self.instances.iter().find(|i| &i.id == id))
+    }
+    /// Legacy path fields are mirrors only; the selected instance is authoritative.
+    pub fn sync_instance_paths(&mut self) {
+        let instance = self.current_instance().cloned();
+        self.game_root = instance.as_ref().map(|i| i.game_root.clone());
+        self.save_root = instance
+            .as_ref()
+            .map(|i| i.save_root.clone())
+            .filter(|p| !p.is_empty());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn migrates_legacy_paths_and_retains_instance_selection_after_restart() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tmp/instance-migration-20261203")
+            .join(format!(
+                "{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+        fs::create_dir_all(&root).unwrap();
+        let store = SettingsStore::new(root.join("settings.json"));
+        fs::write(store.path(),r#"{"schema":2,"game_root":"D:/Games/Offline","save_root":"D:/Saves/A","locale":"en-US"}"#).unwrap();
+        let mut settings = store.load();
+        assert_eq!(settings.instances.len(), 1);
+        assert_eq!(settings.schema, 3);
+        assert_eq!(
+            settings.current_instance().unwrap().game_root,
+            "D:/Games/Offline"
+        );
+        settings.instances.push(GameInstance {
+            id: "second".into(),
+            name: "Test version".into(),
+            game_root: "D:/Games/Test".into(),
+            save_root: "D:/Saves/B".into(),
+            version_label: "Testing".into(),
+            icon: 3,
+            custom_icon: Some(format!("{}.png", "a".repeat(64))),
+        });
+        settings.active_instance = Some("second".into());
+        settings.sync_instance_paths();
+        store.save(&settings).unwrap();
+        let read = store.load();
+        assert_eq!(read.instances.len(), 2);
+        assert_eq!(read.current_instance().unwrap().name, "Test version");
+        assert_eq!(read.current_instance().unwrap().icon, 3);
+        assert_eq!(
+            read.current_instance().unwrap().custom_icon,
+            settings.current_instance().unwrap().custom_icon
+        );
+        assert_eq!(read.game_root.as_deref(), Some("D:/Games/Test"));
+        assert_eq!(read.save_root.as_deref(), Some("D:/Saves/B"));
+        settings.active_instance = Some("missing".into());
+        settings.sync_instance_paths();
+        assert!(settings.game_root.is_none());
+    }
     #[test]
     fn old_settings_gain_visual_defaults_without_losing_preferences() {
         let settings: Settings =

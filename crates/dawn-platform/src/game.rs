@@ -9,7 +9,9 @@ use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64K
 pub fn detect(override_root: Option<&str>) -> Option<GameInstallation> {
     let mut candidates: Vec<(PathBuf, String)> = Vec::new();
     if let Some(root) = override_root.filter(|value| !value.trim().is_empty()) {
-        candidates.push((PathBuf::from(root), "设置中的手动路径".to_string()));
+        // An explicitly selected instance must never fall through to another installation.
+        return normalize(Path::new(root))
+            .map(|(root, data)| build_installation(root, data, "设置中的手动路径".into()));
     }
     push_registry_candidates(&mut candidates);
     for path in default_paths() {
@@ -213,5 +215,18 @@ fn push_registry_candidates(out: &mut Vec<(PathBuf, String)>) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unavailable_explicit_instance_never_falls_back_to_a_discovered_game() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tmp/absent-instance-20261203")
+            .join(format!("missing-{}", std::process::id()));
+        assert!(!path.exists());
+        assert!(detect(Some(path.to_str().unwrap())).is_none());
     }
 }

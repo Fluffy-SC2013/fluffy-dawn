@@ -1229,6 +1229,7 @@ dependencies = [
  "dawn-sdk",
  "dawn-store",
  "dawn-theme",
+ "image",
  "rfd",
  "sha2",
 ]

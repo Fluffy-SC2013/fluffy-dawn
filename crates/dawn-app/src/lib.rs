@@ -1,8 +1,11 @@
 //! Application state, local content management, and SDK-independent workflows.
 
 pub mod catalog;
+mod instance_images;
+mod instances;
 mod scmod;
 pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
+pub use dawn_store::GameInstance;
 
 use dawn_domain::{
     DiagnosticItem, DiagnosticLevel, GameInstallation, PlaysetSummary, SaveRegion, ScanSnapshot,
@@ -172,7 +175,7 @@ impl DawnState {
         let store = SettingsStore::new(settings_path.clone());
         let settings = store.load();
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
-        let scan = platform::scan(settings.game_root.as_deref(), settings.save_root.as_deref());
+        let scan = instances::scan_selected(&settings);
         let (scp, native_mods, installed) = read_scp(&scan);
         let library = dawn_sdk::load_library(&data_dir.join("scmod"));
 
@@ -207,10 +210,7 @@ impl DawnState {
 
     pub fn refresh(&mut self) {
         self.library = dawn_sdk::load_library(&self.data_dir.join("scmod"));
-        self.scan = platform::scan(
-            self.settings.game_root.as_deref(),
-            self.settings.save_root.as_deref(),
-        );
+        self.scan = instances::scan_selected(&self.settings);
         let (scp, native_mods, catalog_records) = read_scp(&self.scan);
         self.scp = scp;
         self.native_mods = native_mods;
