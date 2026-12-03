@@ -8,7 +8,7 @@
 
 A third-party launcher for SimCity (2013), built with **Rust + GPUI** and focused on **save management** and **mod management**. It consumes the `.scmod` distribution format from the [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) ecosystem and [`openscp-sdk 0.1.1`](https://docs.rs/openscp-sdk/0.1.1).
 
-> Status: early implementation (2026-12-03). OpenSCP SDK 0.1.1 is integrated for SCMOD import and basic installation, avatars/galleries, save metadata, and direct game launch. Collection creation, cloning and switching, save editing, and automatic dependency resolution are not enabled.
+> Status: early implementation (2026-12-03). OpenSCP SDK 0.1.1 is integrated for SCMOD import and basic installation, avatars/galleries, save metadata, and direct game launch. Collection creation and duplication, plus editing and deletion of inactive recipes, are available. Activation, save editing and automatic dependency resolution are not enabled.
 
 ## Available now
 
@@ -47,6 +47,10 @@ Both share `openscp-sdk`: `.scmod` I/O, save I/O, dependency and conflict diagno
 - **Native package compatibility**: legacy `.package` files can be installed into a user-chosen folder, with a toast warning that compatibility is unknown; they are tracked as `local.<sha256>` in Dawn and `.scp`, and removal keeps a backup.
 - **SDK boundary**: formats, dependencies, and compatibility diagnostics come from `openscp-sdk`; the UI never parses DBPF/EGB/SCMOD binaries.
 - **Desktop stack**: Rust (edition 2024) + GPUI; Windows 10/11 x64; offline first.
+
+Collections are stored per instance in `.scp`. Create an empty recipe, choose installed mods registered with Dawn, or duplicate and edit an inactive recipe. Saving does not activate it or move mod files or saves. The active collection can only be duplicated. [Manual acceptance cases (中文)](docs/testing/playsets.md).
+
+The notification center filters by mods, game, system and result, keeping the latest 200 messages locally. SCMOD operations show progress and success/failure notifications. Unverified declared dependencies show their registration, version or file status. Users may explicitly continue installation with dependencies left unverified; file verification, path and overwrite protections remain enforced.
 
 ## Running
 
