@@ -6,10 +6,20 @@ use openscp_sdk::save::{
 };
 use std::{fs, io::Read, path::Path};
 
+#[derive(Clone, Debug)]
+pub struct ResourceStatistics {
+    pub map_id: u32,
+    pub side: usize,
+    pub minimum: i32,
+    pub maximum: i32,
+    pub signed_total: i64,
+    pub positive_cells: usize,
+    pub negative_cells: usize,
+}
 pub struct ResourcePreview {
     pub kind: String,
     pub png: Vec<u8>,
-    pub summary: String,
+    pub statistics: ResourceStatistics,
 }
 pub struct CityPreview {
     pub metadata: super::CityMetadata,
@@ -113,8 +123,17 @@ pub fn read_city_preview(region: &Path, slot_uid: u64) -> Result<CityPreview, St
             .map_err(|e| e.to_string())?
         {
             preview.resources.push(ResourcePreview {
-                kind: grid.kind.to_owned(), png: output.png.ok_or("PNG output missing")?,
-                summary: format!("ID {:08X} · {} × {} · min {} · max {} · total {} · positive cells {} · negative cells {}", grid.map_id, grid.side, grid.side, grid.minimum, grid.maximum, grid.signed_total, grid.positive_cells, grid.negative_cells),
+                kind: grid.kind.to_owned(),
+                png: output.png.ok_or("PNG output missing")?,
+                statistics: ResourceStatistics {
+                    map_id: grid.map_id,
+                    side: grid.side,
+                    minimum: grid.minimum,
+                    maximum: grid.maximum,
+                    signed_total: grid.signed_total,
+                    positive_cells: grid.positive_cells,
+                    negative_cells: grid.negative_cells,
+                },
             });
         }
     }

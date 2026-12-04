@@ -3,7 +3,23 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct GalleryImage {
     pub path: gpui::ImageSource,
-    pub caption: String,
+    pub caption: GalleryCaption,
+}
+#[derive(Clone)]
+pub(super) enum GalleryCaption {
+    Content(String),
+    Resource {
+        kind: String,
+        statistics: dawn_sdk::ResourceStatistics,
+    },
+}
+impl GalleryCaption {
+    fn localized(&self) -> String {
+        match self {
+            Self::Content(text) => text.clone(),
+            Self::Resource { kind, statistics } => i18n::resource_caption(kind, statistics),
+        }
+    }
 }
 pub(super) struct Viewer {
     pub images: Vec<GalleryImage>,
@@ -142,7 +158,7 @@ impl DawnAppView {
                     .min_w_0()
                     .text_center()
                     .text_size(px(13.))
-                    .child(image.caption.clone()),
+                    .child(image.caption.localized()),
             )
             .child(
                 secondary_button(&self.state.theme, tr("下一张"))
@@ -252,11 +268,11 @@ impl DawnAppView {
                         ),
                 )
                 .child(div().flex_none().flex().items_center().justify_center().gap(px(10.))
-                    .child(secondary_button(&self.state.theme, "−").id("gallery-zoom-out").role(gpui::Role::Button).aria_label(if i18n::is_english() { "Zoom out" } else { "缩小" }).focusable().tab_stop(true)
+                    .child(secondary_button(&self.state.theme, "−").id("gallery-zoom-out").role(gpui::Role::Button).aria_label(tr("缩小")).focusable().tab_stop(true)
                         .on_click(cx.listener(|this, _, _, cx| { if let Some(v) = &mut this.gallery { v.zoom = (v.zoom / 1.25).max(1.); } cx.notify(); })))
-                    .child(secondary_button(&self.state.theme, &format!("{:.0}%", viewer.zoom * 100.)).id("gallery-zoom-reset").role(gpui::Role::Button).aria_label(if i18n::is_english() { "Reset zoom" } else { "重置缩放" }).focusable().tab_stop(true)
+                    .child(secondary_button(&self.state.theme, &format!("{:.0}%", viewer.zoom * 100.)).id("gallery-zoom-reset").role(gpui::Role::Button).aria_label(tr("重置缩放")).focusable().tab_stop(true)
                         .on_click(cx.listener(|this, _, _, cx| { if let Some(v) = &mut this.gallery { v.zoom = 1.; } cx.notify(); })))
-                    .child(secondary_button(&self.state.theme, "+").id("gallery-zoom-in").role(gpui::Role::Button).aria_label(if i18n::is_english() { "Zoom in" } else { "放大" }).focusable().tab_stop(true)
+                    .child(secondary_button(&self.state.theme, "+").id("gallery-zoom-in").role(gpui::Role::Button).aria_label(tr("放大")).focusable().tab_stop(true)
                         .on_click(cx.listener(|this, _, _, cx| { if let Some(v) = &mut this.gallery { v.zoom = (v.zoom * 1.25).min(4.); } cx.notify(); }))))
                 .child(controls.flex_none())
                 .child(
@@ -265,7 +281,7 @@ impl DawnAppView {
                         .text_center()
                         .text_size(px(11.))
                         .text_color(rgb(t.text_muted))
-                        .child(if i18n::is_english() { "← / → or swipe to browse · + / − zoom · 0 reset · scroll to pan · Esc close" } else { "← / → 或左右滑动翻页 · + / − 缩放 · 0 重置 · 滚动查看放大区域 · Esc 关闭" }),
+                        .child(tr("← / → 或左右滑动翻页 · + / − 缩放 · 0 重置 · 滚动查看放大区域 · Esc 关闭")),
                 ),
         )
     }
@@ -280,4 +296,46 @@ pub(super) fn modal_backdrop() -> Div {
         .justify_center()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+}
+
+#[cfg(test)]
+mod localization_tests {
+    use super::*;
+    #[test]
+    fn cached_resource_caption_tracks_locale_in_both_directions() {
+        i18n::set_locale("zh-CN");
+        let caption = GalleryCaption::Resource {
+            kind: "groundPollution".into(),
+            statistics: dawn_sdk::ResourceStatistics {
+                map_id: 0xF69DF1C6,
+                side: 128,
+                minimum: 0,
+                maximum: 65535,
+                signed_total: 218712251,
+                positive_cells: 5503,
+                negative_cells: 0,
+            },
+        };
+        let chinese = caption.localized();
+        assert!(chinese.contains("土壤污染"));
+        assert!(chinese.contains("正值格数 5503"));
+        for word in ["min ", "max ", "total ", "positive cells", "negative cells"] {
+            assert!(!chinese.contains(word));
+        }
+        i18n::set_locale("en-US");
+        let english = caption.localized();
+        assert!(english.contains("Ground pollution"));
+        assert!(english.contains("Positive cells 5503"));
+        assert!(
+            !english
+                .chars()
+                .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+        );
+        assert_eq!(
+            GalleryCaption::Content("玩家自定义说明".into()).localized(),
+            "玩家自定义说明"
+        );
+        i18n::set_locale("zh-CN");
+        assert_eq!(caption.localized(), chinese);
+    }
 }

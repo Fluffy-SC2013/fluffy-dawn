@@ -1,9 +1,6 @@
 use super::*;
 use dawn_sdk::ProcessState;
 use std::{collections::BTreeMap, path::PathBuf};
-fn text(zh: &'static str, en: &'static str) -> &'static str {
-    if i18n::is_english() { en } else { zh }
-}
 pub(super) fn duration_text(ms: u64) -> String {
     let seconds = ms / 1000;
     if i18n::is_english() {
@@ -91,12 +88,15 @@ impl DawnAppView {
             .settings
             .active_instance
             .clone()
-            .ok_or_else(|| tr("请选择可用的游戏实例").to_string())?;
+            .ok_or_else(|| "请选择可用的游戏实例".to_string())?;
         if self.playtime.owned(&id) || self.playtime.states.get(&id) == Some(&ProcessState::Running)
         {
-            return Err(text("该实例的游戏已在运行", "This instance is already running").into());
+            return Err("该实例的游戏已在运行".into());
         }
-        let game = self.state.game().ok_or("Game instance missing")?;
+        let game = self
+            .state
+            .game()
+            .ok_or_else(|| "请选择可用的游戏实例".to_owned())?;
         let executable = dawn_sdk::effective_executable(
             std::path::Path::new(&game.data_dir),
             game.exe.as_deref().map(std::path::Path::new),
@@ -114,7 +114,7 @@ impl DawnAppView {
         let id = self.state.settings.active_instance.as_deref().unwrap_or("");
         let state = self.playtime.states.get(id);
         if state == Some(&ProcessState::Running) {
-            return secondary_button(&self.state.theme, text("游戏中", "In game"))
+            return secondary_button(&self.state.theme, tr("游戏中"))
                 .id("game-running")
                 .role(gpui::Role::Status)
                 .flex_row_reverse()
@@ -123,11 +123,8 @@ impl DawnAppView {
                 .into_any_element();
         }
         if self.playtime.owned(id) {
-            return disabled_secondary_button(
-                &self.state.theme,
-                text("检测暂不可用", "Status unavailable"),
-            )
-            .into_any_element();
+            return disabled_secondary_button(&self.state.theme, tr("检测暂不可用"))
+                .into_any_element();
         }
         if self.state.game().and_then(|g| g.exe.as_ref()).is_none() {
             return play_button(&self.state.theme, false).into_any_element();
@@ -158,24 +155,21 @@ impl DawnAppView {
         let id = self.state.settings.active_instance.as_deref().unwrap_or("");
         let mut value = format!(
             "{} · {}",
-            text("启动器累计游玩", "Launcher play time"),
+            tr("启动器累计游玩"),
             duration_text(self.playtime.total_ms(id))
         );
         if self.playtime.owned(id) {
             value.push_str(&format!(
                 " · {} {}",
-                text("本次已确认", "This session confirmed"),
+                tr("本次已确认"),
                 duration_text(self.playtime.session_ms(id))
             ));
         }
         if self.playtime.states.get(id) == Some(&ProcessState::Unknown) {
-            value.push_str(text(
-                " · 检测暂不可用，计时暂缓",
-                " · Status unavailable; timing suspended",
-            ));
+            value.push_str(tr(" · 检测暂不可用，计时暂缓"));
         }
         if self.playtime.error.is_some() {
-            value.push_str(text(" · 时长记录保存失败", " · Could not save play time"));
+            value.push_str(tr(" · 时长记录保存失败"));
         }
         value
     }
@@ -196,4 +190,16 @@ fn pause_icon(color: u32) -> impl IntoElement {
     )
     .size(px(18.))
     .flex_none()
+}
+
+#[cfg(test)]
+mod localization_tests {
+    use super::*;
+    #[test]
+    fn durations_follow_current_locale() {
+        i18n::set_locale("en-US");
+        assert_eq!(duration_text(3_661_000), "1h 1m 1s");
+        i18n::set_locale("zh-CN");
+        assert_eq!(duration_text(3_661_000), "1 小时 1 分 1 秒");
+    }
 }

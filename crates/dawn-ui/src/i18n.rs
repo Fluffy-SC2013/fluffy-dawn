@@ -8,6 +8,102 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "OpenSCP 蓝" => "OpenSCP Blue",
+        "紫罗兰" => "Violet",
+        "青绿" => "Teal",
+        "绿色" => "Green",
+        "琥珀" => "Amber",
+        "红色" => "Red",
+        "粉色" => "Pink",
+        "黎明蓝" => "Dawn Blue",
+        "地平线" => "Horizon",
+        "日出" => "Sunrise",
+        "霓虹" => "Hypr Neon",
+        "深海" => "Deep Ocean",
+
+        "其他资源" => "Other resource",
+        "城市标识" => "City Box ID",
+        "资源标识" => "Resource ID",
+        "最小值" => "Minimum",
+        "最大值" => "Maximum",
+        "总量" => "Total",
+        "正值格数" => "Positive cells",
+        "负值格数" => "Negative cells",
+        "缩小" => "Zoom out",
+        "放大" => "Zoom in",
+        "重置缩放" => "Reset zoom",
+        "未知" => "Unknown",
+        "← / → 或左右滑动翻页 · + / − 缩放 · 0 重置 · 滚动查看放大区域 · Esc 关闭" => {
+            "← / → or swipe to browse · + / − zoom · 0 reset · scroll to pan · Esc close"
+        }
+        "存档文件过大，无法预览。" => "The save file is too large to preview.",
+        "未找到该城市槽位。" => "This city slot was not found.",
+        "未认领的城市槽位不支持预览。" => "Unclaimed city slots cannot be previewed.",
+        "存档文件数量过多，无法预览。" => {
+            "There are too many snapshot files to preview."
+        }
+        "存档路径无效或超出区域目录。" => {
+            "The snapshot path is invalid or outside the region directory."
+        }
+        "存档格式无效、损坏或版本不受支持。" => {
+            "The save format is invalid, damaged or unsupported."
+        }
+        "无法读取或解析存档，请检查文件访问权限及格式。" => {
+            "Could not read or parse the save. Check file permissions and format."
+        }
+        "商业代理数" => "Commercial agents",
+        "工业代理数" => "Industrial agents",
+        "界面资金" => "Displayed treasury",
+
+        "煤炭" => "Coal",
+        "矿石" => "Ore",
+        "石油" => "Oil",
+        "地下水" => "Groundwater",
+        "土壤污染" => "Ground pollution",
+        "辐射" => "Radiation",
+        "正在解析其他城市，请稍后重试" => {
+            "Other cities are loading; please retry shortly"
+        }
+        "原始网格数值；色阶 0–65535，负值为洋红色。" => {
+            "Raw grid units; scale 0–65535; negatives are magenta."
+        }
+        "城市槽位" => "City slot",
+        "收起" => "Collapse",
+        "正在解析城市存档…" => "Reading city snapshot…",
+        "存档详情读取失败，收起后展开可重试" => {
+            "Could not read save details; collapse and expand to retry"
+        }
+        "模板" => "Template",
+        "居民代理数" => "Residential agents",
+        "模拟 tick" => "Simulation tick",
+        "创建" => "Created",
+        "更新" => "Updated",
+        "快照保存" => "Snapshot saved",
+        "快照 tick" => "Snapshot tick",
+        "资源层数" => "Map layers",
+        "环境" => "Environment",
+        "脚本版本" => "Script version",
+        "位置" => "Position",
+        "元数据与快照 tick 不一致；以下资源图来自所选最新快照。" => {
+            "Metadata and snapshot ticks differ; resource images use the latest selected snapshot."
+        }
+        "尚无城市快照，仅显示元数据。" => {
+            "No city snapshot yet; showing metadata only."
+        }
+        "此快照没有可预览的资源图层。" => {
+            "This snapshot contains no supported resource layers."
+        }
+        "资源图显示原始网格分布，不代表地形截图或现实单位。" => {
+            "Resource images show raw simulation grids, not terrain screenshots or physical units."
+        }
+        "该实例的游戏已在运行" => "This instance is already running",
+        "游戏中" => "In game",
+        "检测暂不可用" => "Status unavailable",
+        "启动器累计游玩" => "Launcher play time",
+        "本次已确认" => "This session confirmed",
+        " · 检测暂不可用，计时暂缓" => " · Status unavailable; timing suspended",
+        " · 时长记录保存失败" => " · Could not save play time",
+
         "选择中…" => "Choosing…",
         "选择图片失败" => "Could not select image",
 
@@ -266,11 +362,11 @@ pub fn tr(text: &str) -> &str {
         "人口" => "Population",
         "市长支持率" => "Mayor rating",
         "继续城市" => "Continue city",
-        "已接入 openscp-sdk 0.1.2：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
-            "OpenSCP SDK 0.1.2 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
+        "已接入 openscp-sdk 0.2.1：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
+            "OpenSCP SDK 0.2.1 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
         }
-        "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.2 · Windows x64" => {
-            "fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.2 · Windows x64"
+        "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64" => {
+            "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64"
         }
 
         "首页" => "Home",
@@ -569,14 +665,22 @@ mod coverage_tests {
     #[test]
     fn every_literal_ui_translation_has_english() {
         set_locale("en-US");
-        let source = [
-            include_str!("lib.rs"),
-            include_str!("gallery.rs"),
-            include_str!("instances.rs"),
-            include_str!("playsets.rs"),
-            include_str!("notifications.rs"),
-        ]
-        .join("\n");
+        fn collect_sources(directory: &std::path::Path, source: &mut String) {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    collect_sources(&path, source);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    source.push_str(&std::fs::read_to_string(path).unwrap());
+                    source.push('\n');
+                }
+            }
+        }
+        let mut source = String::new();
+        collect_sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut source,
+        );
         for (offset, _) in source.match_indices("tr(") {
             let rest = source[offset + 3..].trim_start();
             let Some(rest) = rest.strip_prefix('"') else {
@@ -613,5 +717,139 @@ mod coverage_tests {
             message("已安装原生 package · 我的城市.package"),
             "已安装原生 package · 我的城市.package"
         );
+    }
+}
+
+/// Resource names/statistics are localized when rendered, never in an async cache.
+pub fn resource_name(kind: &str) -> &'static str {
+    tr(match kind {
+        "coal" => "煤炭",
+        "rawOre" => "矿石",
+        "crudeOil" => "石油",
+        "water" => "地下水",
+        "groundPollution" => "土壤污染",
+        "radiation" => "辐射",
+        _ => "其他资源",
+    })
+}
+pub fn resource_caption(kind: &str, s: &dawn_sdk::ResourceStatistics) -> String {
+    format!(
+        "{} · {} {:08X} · {} × {} · {} {} · {} {} · {} {} · {} {} · {} {}\n{}",
+        resource_name(kind),
+        tr("资源标识"),
+        s.map_id,
+        s.side,
+        s.side,
+        tr("最小值"),
+        s.minimum,
+        tr("最大值"),
+        s.maximum,
+        tr("总量"),
+        s.signed_total,
+        tr("正值格数"),
+        s.positive_cells,
+        tr("负值格数"),
+        s.negative_cells,
+        tr("原始网格数值；色阶 0–65535，负值为洋红色。")
+    )
+}
+pub fn metadata_resource_name(field: &str) -> &str {
+    match field {
+        "total_Residential" => tr("居民代理数"),
+        "total_Commercial" => tr("商业代理数"),
+        "total_Industrial" => tr("工业代理数"),
+        "simoleons" => tr("资金"),
+        "simoleonsForFrontEnd" => tr("界面资金"),
+        "mayor_Rating" => tr("市长支持率"),
+        "coal" | "rawOre" | "crudeOil" | "water" | "groundPollution" | "radiation" => {
+            resource_name(field)
+        }
+        // Unknown/custom identifiers belong to the save; do not invent meanings.
+        _ => field,
+    }
+}
+pub fn save_preview_error(error: &str) -> &'static str {
+    tr(match error {
+        "正在解析其他城市，请稍后重试" => "正在解析其他城市，请稍后重试",
+        "Save input limit exceeded" => "存档文件过大，无法预览。",
+        "City slot not found" => "未找到该城市槽位。",
+        "Unclaimed city slots cannot be expanded" => "未认领的城市槽位不支持预览。",
+        "Too many city snapshot files" => "存档文件数量过多，无法预览。",
+        "City snapshot is outside the region directory"
+        | "Snapshot resolves outside the city directory" => "存档路径无效或超出区域目录。",
+        _ if error.starts_with("save.")
+            || error.contains("snapshot filename/header tick mismatch") =>
+        {
+            "存档格式无效、损坏或版本不受支持。"
+        }
+        _ => "无法读取或解析存档，请检查文件访问权限及格式。",
+    })
+}
+
+#[cfg(test)]
+mod save_localization_tests {
+    use super::*;
+    #[test]
+    fn all_builtin_resources_metadata_fields_and_failures_have_both_languages() {
+        for locale in ["zh-CN", "en-US"] {
+            set_locale(locale);
+            for kind in [
+                "coal",
+                "rawOre",
+                "crudeOil",
+                "water",
+                "groundPollution",
+                "radiation",
+            ] {
+                let name = resource_name(kind);
+                assert_ne!(name, kind);
+                assert_eq!(
+                    name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    locale == "zh-CN"
+                );
+            }
+            for field in [
+                "total_Residential",
+                "simoleonsForFrontEnd",
+                "simoleons",
+                "mayor_Rating",
+            ] {
+                assert_ne!(metadata_resource_name(field), field);
+            }
+            for error in [
+                "Save input limit exceeded",
+                "Unclaimed city slots cannot be expanded",
+                "save.invalid: invalid save",
+                "OS error 5",
+                "正在解析其他城市，请稍后重试",
+            ] {
+                let message = save_preview_error(error);
+                assert_eq!(
+                    message
+                        .chars()
+                        .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    locale == "zh-CN"
+                );
+            }
+        }
+        set_locale("zh-CN");
+    }
+}
+
+pub fn theme_name(name: &str) -> &str {
+    match name {
+        "OpenSCP Blue" => tr("OpenSCP 蓝"),
+        "Violet" => tr("紫罗兰"),
+        "Teal" => tr("青绿"),
+        "Green" => tr("绿色"),
+        "Amber" => tr("琥珀"),
+        "Red" => tr("红色"),
+        "Pink" => tr("粉色"),
+        "Dawn Blue" => tr("黎明蓝"),
+        "Horizon" => tr("地平线"),
+        "Sunrise" => tr("日出"),
+        "Hypr Neon" => tr("霓虹"),
+        "Deep Ocean" => tr("深海"),
+        _ => name,
     }
 }

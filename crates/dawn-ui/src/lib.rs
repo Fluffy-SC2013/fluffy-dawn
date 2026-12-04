@@ -183,7 +183,7 @@ impl DawnAppView {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(t.accent_foreground))
-                    .child(self.onboarding_accent.label()),
+                    .child(i18n::theme_name(self.onboarding_accent.label())),
             )
             .child(
                 div()
@@ -1312,7 +1312,9 @@ impl DawnAppView {
                         .content_media(media)
                         .map(|path| gallery::GalleryImage {
                             path: path.into(),
-                            caption: self.state.content_text(&media.caption).to_string(),
+                            caption: gallery::GalleryCaption::Content(
+                                self.state.content_text(&media.caption).to_string(),
+                            ),
                         })
                 })
                 .collect::<Vec<_>>();
@@ -1750,7 +1752,7 @@ impl DawnAppView {
                         div()
                             .text_color(rgb(0xFFF4E8))
                             .text_size(px(18.))
-                            .child(palette.label()),
+                            .child(i18n::theme_name(palette.label())),
                     )
                     .child(div().mt(px(18.)).h(px(14.)).rounded_md().bg(rgb(surface)))
                     .child(
@@ -1917,7 +1919,7 @@ impl DawnAppView {
                                 .child(localized_format!(
                                     "默认 Dawn Blue · 当前 {}",
                                     "Default Dawn Blue · Current {}",
-                                    self.state.theme.accent.label()
+                                    i18n::theme_name(self.state.theme.accent.label())
                                 )),
                         ),
                 )
@@ -2169,7 +2171,7 @@ impl DawnAppView {
                         .text_size(px(tk::text::SMALL))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("已接入 openscp-sdk 0.1.2：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
+                        .child(tr("已接入 openscp-sdk 0.2.1：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
                 )
                 .child(
                     div()
@@ -2214,7 +2216,7 @@ impl DawnAppView {
                         div()
                             .text_size(px(tk::text::SMALL))
                             .text_color(rgb(t.text_muted))
-                            .child(tr("fluffy-dawn v0.1.0 · OpenSCP SDK 0.1.2 · Windows x64")),
+                            .child(tr("fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64")),
                     )
                     .child(
                         div()
@@ -2820,7 +2822,7 @@ fn swatch_tile(theme: &Theme, accent: AccentPreset, selected: bool) -> Div {
                 } else {
                     t.text_muted
                 }))
-                .child(accent.label()),
+                .child(i18n::theme_name(accent.label())),
         )
 }
 

@@ -11,20 +11,6 @@ pub(super) enum PreviewState {
     },
     Failed(String),
 }
-fn label(zh: &'static str, en: &'static str) -> &'static str {
-    if i18n::is_english() { en } else { zh }
-}
-fn resource_label(kind: &str) -> &'static str {
-    match kind {
-        "coal" => label("煤炭", "Coal"),
-        "rawOre" => label("矿石", "Ore"),
-        "crudeOil" => label("石油", "Oil"),
-        "water" => label("地下水", "Groundwater"),
-        "groundPollution" => label("土壤污染", "Ground pollution"),
-        "radiation" => label("辐射", "Radiation"),
-        _ => "?",
-    }
-}
 impl DawnAppView {
     fn toggle_city(&mut self, key: String, region: PathBuf, slot: u64, cx: &mut Context<Self>) {
         if self.expanded_cities.remove(&key) {
@@ -54,13 +40,7 @@ impl DawnAppView {
         {
             self.save_previews.insert(
                 key,
-                PreviewState::Failed(
-                    label(
-                        "正在解析其他城市，请稍后重试",
-                        "Other cities are loading; please retry shortly",
-                    )
-                    .into(),
-                ),
+                PreviewState::Failed("正在解析其他城市，请稍后重试".into()),
             );
             cx.notify();
             return;
@@ -88,15 +68,10 @@ impl DawnAppView {
                                     std::mem::take(&mut resource.png),
                                 ))
                                 .into(),
-                                caption: format!(
-                                    "{} · {}\n{}",
-                                    resource_label(&resource.kind),
-                                    resource.summary,
-                                    label(
-                                        "原始网格数值；色阶 0–65535，负值为洋红色。",
-                                        "Raw grid units; scale 0–65535; negatives are magenta."
-                                    )
-                                ),
+                                caption: gallery::GalleryCaption::Resource {
+                                    kind: resource.kind.clone(),
+                                    statistics: resource.statistics.clone(),
+                                },
                             })
                             .collect();
                         PreviewState::Ready { preview, images }
@@ -125,7 +100,7 @@ impl DawnAppView {
             .name
             .clone()
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("{} {}", label("城市槽位", "City slot"), city.slot));
+            .unwrap_or_else(|| format!("{} {}", tr("城市槽位"), city.slot));
         let mut header = div()
             .w_full()
             .flex()
@@ -201,11 +176,7 @@ impl DawnAppView {
             header = header.child(
                 secondary_button(
                     &self.state.theme,
-                    if expanded {
-                        label("收起", "Collapse")
-                    } else {
-                        label("详情", "Details")
-                    },
+                    if expanded { tr("收起") } else { tr("详情") },
                 )
                 .flex_row_reverse()
                 .gap(px(6.))
@@ -214,11 +185,7 @@ impl DawnAppView {
                 .role(gpui::Role::Button)
                 .aria_label(format!(
                     "{} · {}",
-                    if expanded {
-                        label("收起", "Collapse")
-                    } else {
-                        label("详情", "Details")
-                    },
+                    if expanded { tr("收起") } else { tr("详情") },
                     name
                 ))
                 .aria_expanded(expanded)
@@ -264,71 +231,72 @@ impl DawnAppView {
             return panel;
         }
         let detail = match self.save_previews.get(&key) {
-            None | Some(PreviewState::Loading) => div()
-                .text_size(px(12.))
-                .child(label("正在解析城市存档…", "Reading city snapshot…")),
+            None | Some(PreviewState::Loading) => {
+                div().text_size(px(12.)).child(tr("正在解析城市存档…"))
+            }
             Some(PreviewState::Failed(error)) => div()
                 .text_size(px(12.))
                 .text_color(rgb(t.warning))
                 .child(format!(
-                    "{}: {error}",
-                    label(
-                        "存档详情读取失败，收起后展开可重试",
-                        "Could not read save details; collapse and expand to retry"
-                    )
+                    "{}: {}",
+                    tr("存档详情读取失败，收起后展开可重试"),
+                    i18n::save_preview_error(error)
                 )),
             Some(PreviewState::Ready { preview, images }) => {
                 let m = &preview.metadata;
                 let mut details = div().flex().flex_col().gap(px(12.));
                 let mut facts = div().flex().flex_wrap().gap(px(8.));
                 for (title, value) in [
-                    (label("Box ID", "Box ID"), m.box_id.to_string()),
+                    (tr("城市标识"), m.box_id.to_string()),
                     (
-                        label("模板", "Template"),
+                        tr("模板"),
                         m.template_name.clone().unwrap_or_else(|| "—".into()),
                     ),
                     (
-                        label("居民代理数", "Residential agents"),
+                        tr("居民代理数"),
                         m.residential_agents.map_or("—".into(), |v| v.to_string()),
                     ),
                     (
-                        label("模拟 tick", "Simulation tick"),
+                        tr("模拟 tick"),
                         m.ticks.map_or("—".into(), |v| v.to_string()),
                     ),
                     (
-                        label("创建", "Created"),
-                        format_ms(m.created_unix_ms.and_then(|v| i64::try_from(v).ok())),
+                        tr("创建"),
+                        i18n::message(&format_ms(
+                            m.created_unix_ms.and_then(|v| i64::try_from(v).ok()),
+                        )),
                     ),
                     (
-                        label("更新", "Updated"),
-                        format_ms(m.updated_unix_ms.and_then(|v| i64::try_from(v).ok())),
+                        tr("更新"),
+                        i18n::message(&format_ms(
+                            m.updated_unix_ms.and_then(|v| i64::try_from(v).ok()),
+                        )),
                     ),
                     (
-                        label("快照保存", "Snapshot saved"),
-                        format_ms(preview.saved_ms.and_then(|v| i64::try_from(v).ok())),
+                        tr("快照保存"),
+                        i18n::message(&format_ms(
+                            preview.saved_ms.and_then(|v| i64::try_from(v).ok()),
+                        )),
                     ),
                     (
-                        label("快照 tick", "Snapshot tick"),
+                        tr("快照 tick"),
                         preview.snapshot_ticks.map_or("—".into(), |v| v.to_string()),
                     ),
+                    (tr("资源层数"), preview.map_count.to_string()),
                     (
-                        label("资源层数", "Map layers"),
-                        preview.map_count.to_string(),
-                    ),
-                    (
-                        label("环境", "Environment"),
+                        tr("环境"),
                         preview
                             .environment
                             .map_or("—".into(), |v| format!("{v:08X}")),
                     ),
                     (
-                        label("脚本版本", "Script version"),
+                        tr("脚本版本"),
                         preview
                             .scripts_version
                             .map_or("—".into(), |v| v.to_string()),
                     ),
                     (
-                        label("位置", "Position"),
+                        tr("位置"),
                         m.position
                             .map_or("—".into(), |v| format!("{}, {}, {}", v[0], v[1], v[2])),
                     ),
@@ -346,7 +314,7 @@ impl DawnAppView {
                     if let Some(amount) = value.get("amount") {
                         metadata_resources = metadata_resources.child(chip(
                             &self.state.theme,
-                            format!("{name} · {amount}"),
+                            format!("{} · {amount}", i18n::metadata_resource_name(name)),
                             t.text_muted,
                             t.surface,
                         ));
@@ -354,7 +322,12 @@ impl DawnAppView {
                 }
                 details = details.child(metadata_resources);
                 if preview.matches_metadata == Some(false) {
-                    details = details.child(div().text_size(px(12.)).text_color(rgb(t.warning)).child(label("元数据与快照 tick 不一致；以下资源图来自所选最新快照。", "Metadata and snapshot ticks differ; resource images use the latest selected snapshot.")));
+                    details = details.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(t.warning))
+                            .child(tr("元数据与快照 tick 不一致；以下资源图来自所选最新快照。")),
+                    );
                 }
                 if let Some(note) = &preview.note {
                     details = details.child(
@@ -362,13 +335,9 @@ impl DawnAppView {
                             .text_size(px(12.))
                             .text_color(rgb(t.text_muted))
                             .child(if note == "No city snapshot is available" {
-                                label(
-                                    "尚无城市快照，仅显示元数据。",
-                                    "No city snapshot yet; showing metadata only.",
-                                )
-                                .to_string()
+                                tr("尚无城市快照，仅显示元数据。").to_string()
                             } else {
-                                note.clone()
+                                i18n::save_preview_error(note).to_string()
                             }),
                     );
                 }
@@ -376,69 +345,74 @@ impl DawnAppView {
                 for (image_index, image) in images.iter().enumerate() {
                     let all = images.clone();
                     let keyboard_images = all.clone();
-                    resources = resources.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .id(("save-resource", index * 8 + image_index))
-                                    .role(gpui::Role::Button)
-                                    .aria_label(resource_label(
-                                        &preview.resources[image_index].kind,
-                                    ))
-                                    .focusable()
-                                    .tab_stop(true)
-                                    .size(px(104.))
-                                    .rounded_lg()
-                                    .overflow_hidden()
-                                    .cursor_pointer()
-                                    .border_1()
-                                    .border_color(rgb(t.border))
-                                    .hover(move |s| s.border_color(rgb(t.primary)))
-                                    .focus(move |s| s.border_color(rgb(t.primary)))
-                                    .child(rounded_image(image.path.clone()).size_full())
-                                    .on_key_down(cx.listener(
-                                        move |this, event: &gpui::KeyDownEvent, window, cx| {
-                                            if matches!(
-                                                event.keystroke.key.as_str(),
-                                                "enter" | "space"
-                                            ) {
-                                                this.open_resource_gallery(
-                                                    keyboard_images.clone(),
-                                                    image_index,
-                                                    window,
-                                                    cx,
-                                                );
-                                                cx.stop_propagation();
-                                            }
-                                        },
-                                    ))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.open_resource_gallery(
-                                            all.clone(),
-                                            image_index,
-                                            window,
-                                            cx,
-                                        )
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .child(resource_label(&preview.resources[image_index].kind)),
-                            ),
-                    );
+                    resources =
+                        resources.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .id(("save-resource", index * 8 + image_index))
+                                        .role(gpui::Role::Button)
+                                        .aria_label(i18n::resource_name(
+                                            &preview.resources[image_index].kind,
+                                        ))
+                                        .focusable()
+                                        .tab_stop(true)
+                                        .size(px(104.))
+                                        .rounded_lg()
+                                        .overflow_hidden()
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .border_color(rgb(t.border))
+                                        .hover(move |s| s.border_color(rgb(t.primary)))
+                                        .focus(move |s| s.border_color(rgb(t.primary)))
+                                        .child(rounded_image(image.path.clone()).size_full())
+                                        .on_key_down(cx.listener(
+                                            move |this, event: &gpui::KeyDownEvent, window, cx| {
+                                                if matches!(
+                                                    event.keystroke.key.as_str(),
+                                                    "enter" | "space"
+                                                ) {
+                                                    this.open_resource_gallery(
+                                                        keyboard_images.clone(),
+                                                        image_index,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                    cx.stop_propagation();
+                                                }
+                                            },
+                                        ))
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.open_resource_gallery(
+                                                all.clone(),
+                                                image_index,
+                                                window,
+                                                cx,
+                                            )
+                                        })),
+                                )
+                                .child(div().text_size(px(12.)).child(i18n::resource_name(
+                                    &preview.resources[image_index].kind,
+                                ))),
+                        );
                 }
                 details = details.child(resources);
                 if images.is_empty() && preview.note.is_none() {
-                    details = details.child(div().text_size(px(12.)).child(label(
-                        "此快照没有可预览的资源图层。",
-                        "This snapshot contains no supported resource layers.",
-                    )));
+                    details = details.child(
+                        div()
+                            .text_size(px(12.))
+                            .child(tr("此快照没有可预览的资源图层。")),
+                    );
                 }
-                details.child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).child(label("资源图显示原始网格分布，不代表地形截图或现实单位。", "Resource images show raw simulation grids, not terrain screenshots or physical units.")))
+                details.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(t.text_muted))
+                        .child(tr("资源图显示原始网格分布，不代表地形截图或现实单位。")),
+                )
             }
         };
         panel = panel.child(detail);

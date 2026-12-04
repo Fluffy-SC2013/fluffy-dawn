@@ -58,3 +58,10 @@
 - Resource PNGs stay in memory. Missing layers remain absent; present all-zero layers remain visible. The gallery supports previous/next, horizontal dragging at fit zoom, 100–400% zoom, scroll panning and Escape to close.
 - Disclosure chevrons are painted paths instead of Unicode glyphs to avoid missing-font squares in installed builds.
 - The user verified the save preview in the installed MSI. Automated verification covers read-only binding, latest selection, PNG dimensions, unclaimed slots and filename/header mismatch. Process monitoring and playtime tracking were subsequently integrated with SDK 0.2.1; see [playtime checks](playtime.md).
+
+
+## Localization regression
+
+- Resource previews retain typed statistics and image data. Resource captions are translated at render time, including after a cached preview is reopened in a different language. SDK adapters do not format player-facing statistics.
+- Save detail labels, resource fields, missing-date text, gallery hints and zoom labels, and playtime labels use the shared translation catalogue. Theme names and SDK version copy were also audited.
+- `cargo test -p dawn-ui -p dawn-sdk --lib` checks all UI modules for literal translation coverage, cached resource captions switching Chinese → English → Chinese, all six built-in resource names, preview errors and localized duration formatting.
