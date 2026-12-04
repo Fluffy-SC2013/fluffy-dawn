@@ -180,6 +180,7 @@ mod tests {
             native_mods: vec![],
             installed: vec![],
             library: vec![],
+            presentations: vec![],
             toast: None,
             notifications: Default::default(),
             store,

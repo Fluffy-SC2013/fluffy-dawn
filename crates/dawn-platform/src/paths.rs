@@ -48,3 +48,7 @@ pub fn open_path(path: &Path) -> Result<(), String> {
         Err("当前版本仅支持 Windows".to_string())
     }
 }
+
+pub fn legacy_app_data_dir() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|root| root.join("FluffyDawn"))
+}

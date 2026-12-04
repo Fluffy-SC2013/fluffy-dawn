@@ -45,6 +45,23 @@ fn bounded_read(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 pub fn read_city_preview(region: &Path, slot_uid: u64) -> Result<CityPreview, String> {
+    read_city(region, slot_uid, true)
+}
+pub fn read_city_environment(region: &Path, slot_uid: u64) -> Result<Option<u32>, String> {
+    Ok(read_city(region, slot_uid, false)?.environment)
+}
+pub fn read_city_launch_environment(
+    region: &Path,
+    slot_uid: u64,
+    expected_box: u64,
+) -> Result<Option<u32>, String> {
+    let city = read_city(region, slot_uid, false)?;
+    if city.metadata.box_id != expected_box {
+        return Err("城市存档已变化，请刷新存档列表。".into());
+    }
+    Ok(city.environment)
+}
+fn read_city(region: &Path, slot_uid: u64, images: bool) -> Result<CityPreview, String> {
     let root = region.canonicalize().map_err(|e| e.to_string())?;
     let summary = RegionSummary::parse(
         &bounded_read(&root.join("misc/MetaData"), 2 << 20)?,
@@ -57,7 +74,7 @@ pub fn read_city_preview(region: &Path, slot_uid: u64) -> Result<CityPreview, St
         .iter()
         .find(|c| c.slot_uid == slot_uid)
         .ok_or("City slot not found")?;
-    if city.claimed != Some(true) {
+    if city.claimed != Some(true) && images {
         return Err("Unclaimed city slots cannot be expanded".into());
     }
     let metadata = serde_json::from_value(serde_json::to_value(city).map_err(|e| e.to_string())?)
@@ -73,6 +90,9 @@ pub fn read_city_preview(region: &Path, slot_uid: u64) -> Result<CityPreview, St
         note: None,
         resources: vec![],
     };
+    if city.claimed != Some(true) {
+        return Ok(preview);
+    }
     let dir = root.join(slot_uid.to_string());
     if !dir.is_dir() {
         preview.note = Some("No city snapshot is available".into());
@@ -117,6 +137,9 @@ pub fn read_city_preview(region: &Path, slot_uid: u64) -> Result<CityPreview, St
     preview.scripts_version = Some(snapshot.header.scripts_version);
     preview.matches_metadata = binding.metadata_matches_snapshot;
     preview.map_count = snapshot.maps.len();
+    if !images {
+        return Ok(preview);
+    }
     for grid in snapshot.resource_grids() {
         if let Some(output) = snapshot
             .resource_output(grid.map_id, OutputMode::Png, ImageScale::default())
@@ -171,6 +194,15 @@ mod tests {
         fs::write(&path, &bytes).unwrap();
         let preview = read_city_preview(&root, 1026).unwrap();
         assert_eq!(preview.metadata.box_id, 415);
+        assert_eq!(
+            read_city_launch_environment(&root, 1026, 415).unwrap(),
+            Some(0xc04182e4)
+        );
+        assert!(read_city_launch_environment(&root, 1026, 416).is_err());
+        assert_eq!(
+            read_city_launch_environment(&root, 1027, 416).unwrap(),
+            None
+        );
         assert_eq!(preview.snapshot_ticks, Some(56));
         assert_eq!(preview.saved_ms, Some(200));
         assert_eq!(preview.matches_metadata, Some(false));

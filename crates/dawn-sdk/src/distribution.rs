@@ -147,6 +147,7 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
         if std::io::copy(&mut limited, &mut output).map_err(error)? > limits().max_archive_bytes {
             return Err("SCMOD archive exceeds Dawn's size budget".into());
         }
+        drop(limited);
         output.flush().map_err(error)?;
         drop(output);
         let mut archive = scmod::verify(
@@ -276,6 +277,25 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
         drop(archive);
         let destination = root.join(&hash);
         if destination.exists() {
+            let library_root = root.canonicalize().map_err(error)?;
+            let actual = destination.canonicalize().map_err(error)?;
+            if !actual.starts_with(&library_root) || !actual.is_dir() {
+                return Err("Invalid cache directory".into());
+            }
+            let media = actual.join("media");
+            fs::create_dir_all(&media).map_err(error)?;
+            if !media.canonicalize().map_err(error)?.starts_with(&actual) {
+                return Err("Invalid cache media directory".into());
+            }
+            // The freshly verified record and images repair old/incomplete imports.
+            // Publish the record last so readers never see references to missing media.
+            for entry in fs::read_dir(staging.join("media")).map_err(error)? {
+                let entry = entry.map_err(error)?;
+                fs::rename(entry.path(), media.join(entry.file_name())).map_err(error)?;
+            }
+            fs::rename(staging.join("content.scmod"), actual.join("content.scmod"))
+                .map_err(error)?;
+            fs::rename(staging.join("record.json"), actual.join("record.json")).map_err(error)?;
             return Ok(package);
         }
         fs::rename(&staging, &destination).map_err(error)?;

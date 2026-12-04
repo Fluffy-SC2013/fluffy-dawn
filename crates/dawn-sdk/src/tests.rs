@@ -155,3 +155,90 @@ fn metadata_preserves_names_basic_information_and_distinct_launch_identity() {
     fs::write(path, vec![b' '; (2 << 20) + 1]).unwrap();
     assert!(read_save_metadata(&root.join("MetaData")).is_err());
 }
+
+#[test]
+fn reimport_repairs_metadata_and_images_and_installed_presentation_survives_cache_loss() {
+    let root = root("portable-presentation");
+    let source = fixture(&root, true);
+    let library = root.join("library");
+    let game = root.join("game");
+    fs::create_dir(&game).unwrap();
+    let package = import_archive(&source, &library).unwrap();
+    let avatar = package.presentation.avatar.as_ref().unwrap();
+    let avatar_path = library.join(&avatar.path);
+    fs::rename(&avatar_path, avatar_path.with_extension("missing")).unwrap();
+    let mut bad = package.clone();
+    bad.presentation = Default::default();
+    fs::write(
+        library.join(&package.archive_hash).join("record.json"),
+        serde_json::to_vec(&bad).unwrap(),
+    )
+    .unwrap();
+    import_archive(&source, &library).unwrap();
+    let restored = load_library(&library).pop().unwrap();
+    assert_eq!(restored.presentation.authors, ["Dawn tests"]);
+    assert!(media_path(&library, avatar).is_some());
+    persist_presentation(&restored, &library, &game).unwrap();
+    let archive = library.join(&package.archive_hash).join("content.scmod");
+    fs::rename(&archive, archive.with_extension("unavailable")).unwrap();
+    fs::rename(&avatar_path, avatar_path.with_extension("gone")).unwrap();
+    let stored = load_presentations(&game).pop().unwrap();
+    assert_eq!(stored.package.presentation.authors, ["Dawn tests"]);
+    assert_eq!(
+        stored.package.presentation.gallery.len(),
+        package.presentation.gallery.len()
+    );
+    assert!(
+        media_path(
+            &stored.media_root,
+            stored.package.presentation.avatar.as_ref().unwrap()
+        )
+        .is_some()
+    );
+}
+#[test]
+fn home_and_stock_saves_ignore_map_receipts_but_matching_map_saves_verify_frontage() {
+    let root = root("launch-routing");
+    let data = root.join("SimCityData");
+    fs::create_dir(&data).unwrap();
+    let bin = root.join("SimCity");
+    fs::create_dir(&bin).unwrap();
+    let stock = bin.join("SimCity.exe");
+    fs::write(&stock, b"stock").unwrap();
+    let runtime = bin.join("SimCity-HalfCoast-8192-Frontage.exe");
+    let receipt = root.join(".openscp-map-runtime.json");
+    let document = |hash: String| serde_json::json!({"format":"openscp.map-runtime/1","executable":runtime,"sha256":hash,"environments":[123]});
+    fs::write(
+        &receipt,
+        serde_json::to_vec(&document("0".repeat(64))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        select_launch_executable(&data, &stock, None, &[123]).unwrap(),
+        stock.canonicalize().unwrap()
+    );
+    assert_eq!(
+        select_launch_executable(&data, &stock, Some(999), &[123]).unwrap(),
+        stock.canonicalize().unwrap()
+    );
+    assert!(select_launch_executable(&data, &stock, Some(123), &[123]).is_err());
+    fs::write(&runtime, b"verified map runtime").unwrap();
+    fs::write(
+        &receipt,
+        serde_json::to_vec(&document(hash_file(&runtime).unwrap())).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        select_launch_executable(&data, &stock, Some(123), &[123]).unwrap(),
+        runtime.canonicalize().unwrap()
+    );
+    fs::write(&runtime, b"changed").unwrap();
+    assert!(select_launch_executable(&data, &stock, Some(123), &[123]).is_err());
+    fs::write(&receipt, b"broken receipt").unwrap();
+    assert_eq!(
+        select_launch_executable(&data, &stock, Some(999), &[]).unwrap(),
+        stock.canonicalize().unwrap()
+    );
+    assert!(select_launch_executable(&data, &stock, Some(123), &[123]).is_err());
+    assert_eq!(fs::read(&stock).unwrap(), b"stock");
+}

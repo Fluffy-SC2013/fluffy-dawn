@@ -24,20 +24,13 @@ impl DawnAppView {
         cx.spawn(async move |this, cx| {
             loop {
                 let Ok((generation, targets)) = this.update(cx, |this, _| {
-                    let mut targets: BTreeMap<String, (PathBuf, Option<PathBuf>)> = this
-                        .playtime
-                        .targets()
-                        .into_iter()
-                        .map(|(id, exe)| (id, (exe, None)))
-                        .collect();
+                    let mut targets: BTreeMap<String, PathBuf> =
+                        this.playtime.targets().into_iter().collect();
                     if let (Some(id), Some(game)) =
                         (&this.state.settings.active_instance, this.state.game())
                     {
                         if let Some(exe) = &game.exe {
-                            targets.entry(id.clone()).or_insert((
-                                PathBuf::from(exe),
-                                Some(PathBuf::from(&game.data_dir)),
-                            ));
+                            targets.entry(id.clone()).or_insert(PathBuf::from(exe));
                         }
                     }
                     (this.playtime.generation, targets)
@@ -46,17 +39,9 @@ impl DawnAppView {
                 };
                 let tasks: Vec<_> = targets
                     .into_iter()
-                    .map(|(id, (exe, data))| {
+                    .map(|(id, exe)| {
                         cx.background_executor().spawn(async move {
-                            let result = (|| {
-                                let exe = match data {
-                                    Some(data) => {
-                                        dawn_sdk::effective_executable(&data, Some(&exe))?
-                                    }
-                                    None => exe,
-                                };
-                                dawn_sdk::scan_game_process(&exe)
-                            })();
+                            let result = dawn_sdk::scan_game_process(&exe);
                             (id, result, std::time::Instant::now())
                         })
                     })
@@ -82,36 +67,60 @@ impl DawnAppView {
         })
         .detach();
     }
-    pub(super) fn launch_tracked_game(&mut self, box_id: Option<u64>) -> Result<u32, String> {
-        let id = self
-            .state
-            .settings
-            .active_instance
-            .clone()
-            .ok_or_else(|| "请选择可用的游戏实例".to_string())?;
-        if self.playtime.owned(&id) || self.playtime.states.get(&id) == Some(&ProcessState::Running)
+    pub(super) fn launch_tracked_game(&mut self, box_id: Option<u64>, cx: &mut Context<Self>) {
+        let Some(id) = self.state.settings.active_instance.clone() else {
+            return;
+        };
+        if self.launching.contains(&id)
+            || self.playtime.owned(&id)
+            || self.playtime.states.get(&id) == Some(&ProcessState::Running)
         {
-            return Err("该实例的游戏已在运行".into());
+            self.state.set_toast(
+                ToastLevel::Info,
+                "该实例的游戏已在运行",
+                "该实例正在启动或运行，请稍候。",
+            );
+            cx.notify();
+            return;
         }
-        let game = self
-            .state
-            .game()
-            .ok_or_else(|| "请选择可用的游戏实例".to_owned())?;
-        let executable = dawn_sdk::effective_executable(
-            std::path::Path::new(&game.data_dir),
-            game.exe.as_deref().map(std::path::Path::new),
-        )?;
+        self.launching.insert(id.clone());
+        let snapshot = self.state.clone();
+        let instance_name = self.state.active_instance().map(|i| i.name.clone());
         let launched_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis()
             .min(u64::MAX as u128) as u64;
-        let pid = self.state.launch(box_id)?;
-        self.playtime.launched(id, executable, pid, launched_ms);
-        Ok(pid)
+        let task = cx
+            .background_executor()
+            .spawn(async move { snapshot.execute_launch(box_id) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.launching.remove(&id);
+                if let Ok(started) = &result {
+                    this.playtime.launched(
+                        id,
+                        started.executable.clone(),
+                        started.pid,
+                        launched_ms,
+                    );
+                }
+                let _ = this
+                    .state
+                    .record_launch_result_for_instance(result, instance_name);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
     pub(super) fn game_launch_button(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let id = self.state.settings.active_instance.as_deref().unwrap_or("");
+        if self.launching.contains(id) {
+            return disabled_secondary_button(&self.state.theme, tr("正在启动…"))
+                .into_any_element();
+        }
         let state = self.playtime.states.get(id);
         if state == Some(&ProcessState::Running) {
             return secondary_button(&self.state.theme, tr("游戏中"))
@@ -137,17 +146,13 @@ impl DawnAppView {
             .tab_stop(true)
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                    if let Err(error) = this.launch_tracked_game(None) {
-                        this.state.status = error;
-                    }
+                    this.launch_tracked_game(None, cx);
                     cx.stop_propagation();
                     cx.notify();
                 }
             }))
             .on_click(cx.listener(|this, _, _, cx| {
-                if let Err(error) = this.launch_tracked_game(None) {
-                    this.state.status = error;
-                }
+                this.launch_tracked_game(None, cx);
                 cx.notify();
             }))
             .into_any_element()

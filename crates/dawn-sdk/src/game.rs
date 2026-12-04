@@ -116,3 +116,47 @@ mod launch_tests {
         );
     }
 }
+
+/// Home never consults the map-runtime receipt. City routing uses that city's
+/// snapshot environment, not the mere presence of an installed map package.
+pub fn select_launch_executable(
+    data: &Path,
+    stock: &Path,
+    city_environment: Option<u32>,
+    map_environments: &[u32],
+) -> Result<std::path::PathBuf, String> {
+    let stock = stock
+        .canonicalize()
+        .map_err(|_| "未找到游戏主程序，请检查游戏根目录。".to_string())?;
+    if !stock.is_file()
+        || !stock
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("SimCity.exe"))
+    {
+        return Err("未找到游戏主程序，请检查游戏根目录。".into());
+    }
+    let Some(environment) = city_environment else {
+        return Ok(stock);
+    };
+    let receipt = data
+        .parent()
+        .ok_or("Missing game root")?
+        .join(".openscp-map-runtime.json");
+    let mut required = map_environments.contains(&environment);
+    if receipt.is_file() && std::fs::metadata(&receipt).is_ok_and(|m| m.len() <= 65536) {
+        if let Ok(bytes) = std::fs::read(&receipt) {
+            if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                if value["format"] == "openscp.map-runtime/1" {
+                    required |= value["environments"].as_array().is_some_and(|envs| {
+                        envs.iter().any(|v| v.as_u64() == Some(environment as u64))
+                    });
+                }
+            }
+        }
+    }
+    if !required {
+        return Ok(stock);
+    }
+    openscp_sdk::distribution::install::effective_executable(data, None)
+        .map_err(|_| "地图运行程序不可用，请重新安装对应地图 SCMOD。".to_owned())
+}

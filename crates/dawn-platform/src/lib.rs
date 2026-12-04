@@ -9,7 +9,7 @@ mod saves;
 use dawn_domain::ScanSnapshot;
 use std::path::PathBuf;
 
-pub use paths::{app_data_dir, default_save_root, is_portable, open_path};
+pub use paths::{app_data_dir, default_save_root, is_portable, legacy_app_data_dir, open_path};
 
 pub fn game_running() -> bool {
     #[cfg(windows)]

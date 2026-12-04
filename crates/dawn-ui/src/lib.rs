@@ -30,6 +30,7 @@ pub struct DawnAppView {
     scrollers: motion::Scrollers,
     scroller_generation: usize,
     modal_closing: bool,
+    launching: std::collections::BTreeSet<String>,
     playtime: dawn_app::playtime::Playtime,
     onboarding_locale: String,
     onboarding_accent: AccentPreset,
@@ -104,6 +105,7 @@ impl DawnAppView {
             scrollers: Default::default(),
             scroller_generation: 0,
             modal_closing: false,
+            launching: Default::default(),
             content_category: Category::All,
             content_list_height: 360.,
             content_page: 0,
@@ -676,10 +678,11 @@ impl DawnAppView {
     fn page_mods(&self, cx: &mut Context<Self>) -> Div {
         let theme = &self.state.theme;
         let t = theme.tokens;
-        let all = catalog::with_library(
+        let all = catalog::with_presentations(
             &self.state.scan,
             &self.state.installed,
             &self.state.library,
+            &self.state.presentations,
             &self.state.settings.locale,
         );
         let mut items: Vec<_> = all
@@ -797,10 +800,11 @@ impl DawnAppView {
                                             this.content_category = Category::All;
                                             this.content_page = 0;
                                             this.content_sort = 0;
-                                            let catalog = catalog::with_library(
+                                            let catalog = catalog::with_presentations(
                                                 &this.state.scan,
                                                 &this.state.installed,
                                                 &this.state.library,
+                                                &this.state.presentations,
                                                 &this.state.settings.locale,
                                             );
                                             let selected = catalog.iter().find(|i| {
@@ -975,14 +979,14 @@ impl DawnAppView {
                                 item.presentation
                                     .avatar
                                     .as_ref()
-                                    .and_then(|m| self.state.content_media(m)),
+                                    .and_then(|m| self.state.content_item_media(item, m)),
                                 |d, path| d.child(rounded_image(path).size_full()),
                             )
                             .when(
                                 item.presentation
                                     .avatar
                                     .as_ref()
-                                    .and_then(|m| self.state.content_media(m))
+                                    .and_then(|m| self.state.content_item_media(item, m))
                                     .is_none(),
                                 |d| d.child(tr(item.categories[0].label())),
                             ),
@@ -1017,7 +1021,7 @@ impl DawnAppView {
                     .child(badge(
                         theme,
                         if item.managed {
-                            if item.archive_hash.is_some() {
+                            if !item.native {
                                 tr("已安装")
                             } else {
                                 tr("已登记")
@@ -1158,7 +1162,7 @@ impl DawnAppView {
                 .presentation
                 .avatar
                 .as_ref()
-                .and_then(|m| self.state.content_media(m))
+                .and_then(|m| self.state.content_item_media(item, m))
             {
                 detail = detail.child(
                     div()
@@ -1203,6 +1207,18 @@ impl DawnAppView {
                             tr("未记录具体类型，归入原版。")
                         }),
                 );
+            if item.managed
+                && !item.native
+                && item.archive_hash.is_none()
+                && item.media_root.is_none()
+            {
+                detail = detail.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(t.text_muted))
+                        .child(tr("仅有安装记录；重新导入原始 SCMOD 可补全展示资料。")),
+                );
+            }
             if !item.presentation.authors.is_empty() {
                 detail = detail.child(
                     div()
@@ -1360,7 +1376,7 @@ impl DawnAppView {
                 .iter()
                 .filter_map(|media| {
                     self.state
-                        .content_media(media)
+                        .content_item_media(item, media)
                         .map(|path| gallery::GalleryImage {
                             path: path.into(),
                             caption: gallery::GalleryCaption::Content(

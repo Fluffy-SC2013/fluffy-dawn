@@ -8,6 +8,25 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "仅有安装记录；重新导入原始 SCMOD 可补全展示资料。" => {
+            "Only the installation record is available. Reimport the original SCMOD to restore presentation details."
+        }
+        "城市存档已变化，请刷新存档列表。" => {
+            "The city save has changed. Refresh the save list."
+        }
+        "正在启动…" => "Starting…",
+        "该实例正在启动或运行，请稍候。" => {
+            "This instance is starting or running. Please wait."
+        }
+        "未找到游戏主程序，请检查游戏根目录。" => {
+            "Game executable not found. Check the game root directory."
+        }
+        "无法唯一定位城市存档，请刷新存档列表。" => {
+            "Could not uniquely locate the city save. Refresh the save list."
+        }
+        "地图运行程序不可用，请重新安装对应地图 SCMOD。" => {
+            "Map runtime is unavailable. Reinstall the corresponding map SCMOD."
+        }
         "滚轮缩放 · 按住拖动平移 · ← / → 翻页 · + / − 缩放 · 0 重置 · Esc 关闭" => {
             "Wheel to zoom · Drag to pan · ← / → browse · + / − zoom · 0 reset · Esc close"
         }

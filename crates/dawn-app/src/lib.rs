@@ -6,6 +6,7 @@ mod instances;
 mod notifications;
 mod playsets;
 pub mod playtime;
+mod presentation;
 pub use notifications::{
     InstallAttempt, InstallPhase, NotificationCategory, NotificationCenter, SystemNotification,
 };
@@ -14,7 +15,7 @@ pub use dawn_scp::Playset as ManagedPlayset;
 pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
 pub use dawn_store::GameInstance;
 pub use playsets::PlaysetDraft;
-pub use scmod::{installer_capability, installer_capability_supported};
+pub use scmod::{StartedGame, installer_capability, installer_capability_supported};
 
 use dawn_domain::{
     DiagnosticItem, DiagnosticLevel, GameInstallation, PlaysetSummary, SaveRegion, ScanSnapshot,
@@ -172,6 +173,7 @@ pub struct DawnState {
     pub native_mods: Vec<NativeMod>,
     pub installed: Vec<dawn_scp::InstalledMod>,
     pub library: Vec<ImportedMod>,
+    pub presentations: Vec<dawn_sdk::InstalledPresentation>,
     pub toast: Option<ToastMessage>,
     pub notifications: NotificationCenter,
     store: SettingsStore,
@@ -189,7 +191,7 @@ impl DawnState {
         let scan = instances::scan_selected(&settings);
         let (scp, native_mods, installed) = read_scp(&scan);
         let (playsets, playset) = playsets::load_selected(&scan);
-        let library = dawn_sdk::load_library(&data_dir.join("scmod"));
+        let (library, presentations) = presentation::load(&data_dir, &scan, &installed);
 
         let status = if scan.game.is_some() {
             format!(
@@ -217,18 +219,20 @@ impl DawnState {
             native_mods,
             installed,
             library,
+            presentations,
             toast: None,
             store,
         }
     }
 
     pub fn refresh(&mut self) {
-        self.library = dawn_sdk::load_library(&self.data_dir.join("scmod"));
         self.scan = instances::scan_selected(&self.settings);
         let (scp, native_mods, catalog_records) = read_scp(&self.scan);
         self.scp = scp;
         self.native_mods = native_mods;
         self.installed = catalog_records;
+        (self.library, self.presentations) =
+            presentation::load(&self.data_dir, &self.scan, &self.installed);
         self.reload_playsets();
         self.status = format!(
             "扫描完成 · {} 个区域存档 · {} 个未登记包",
@@ -981,7 +985,7 @@ impl DawnState {
         items.push(DiagnosticItem {
             level: DiagnosticLevel::Ok,
             title: "OpenSCP SDK".to_string(),
-            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.1.2 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.1.2：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
+            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.2.1 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.2.1：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
                 .to_string(),
         });
 

@@ -14,6 +14,11 @@ pub fn installer_capability_supported(id: &str, version: &str) -> bool {
         .is_some_and(|supported| dawn_sdk::matches_version(version, supported))
 }
 
+#[derive(Debug)]
+pub struct StartedGame {
+    pub pid: u32,
+    pub executable: PathBuf,
+}
 impl DawnState {
     pub fn scmod_dialog(&self) -> rfd::AsyncFileDialog {
         rfd::AsyncFileDialog::new()
@@ -33,6 +38,18 @@ impl DawnState {
     pub fn content_media(&self, media: &dawn_sdk::Media) -> Option<PathBuf> {
         dawn_sdk::media_path(&self.data_dir.join("scmod"), media)
     }
+    pub fn content_item_media(
+        &self,
+        item: &catalog::ContentItem,
+        media: &dawn_sdk::Media,
+    ) -> Option<PathBuf> {
+        dawn_sdk::media_path(
+            item.media_root
+                .as_deref()
+                .unwrap_or(&self.data_dir.join("scmod")),
+            media,
+        )
+    }
     pub fn open_media(&self, path: &Path) -> Result<(), String> {
         let root = self
             .data_dir
@@ -49,48 +66,115 @@ impl DawnState {
         dawn_sdk::localized(values, &self.settings.locale)
     }
     pub fn launch(&mut self, box_id: Option<u64>) -> Result<u32, String> {
-        let result = self.launch_inner(box_id);
-        match &result {
-            Ok(_) => self.notify_event(
-                NotificationCategory::Game,
-                ToastLevel::Success,
-                "游戏进程已启动",
-                self.status.clone(),
-            ),
+        let result = self.execute_launch(box_id);
+        self.record_launch_result(result)
+    }
+    pub fn record_launch_result(
+        &mut self,
+        result: Result<StartedGame, String>,
+    ) -> Result<u32, String> {
+        let instance = self.active_instance().map(|i| i.name.clone());
+        self.record_launch_result_for_instance(result, instance)
+    }
+    pub fn record_launch_result_for_instance(
+        &mut self,
+        result: Result<StartedGame, String>,
+        instance: Option<String>,
+    ) -> Result<u32, String> {
+        match result {
+            Ok(started) => {
+                self.status = if self.settings.locale == "en-US" {
+                    format!("Game process started · PID {}", started.pid)
+                } else {
+                    format!("已创建游戏进程 · PID {}", started.pid)
+                };
+                self.notify_event_for_instance(
+                    NotificationCategory::Game,
+                    ToastLevel::Success,
+                    "游戏进程已启动",
+                    self.status.clone(),
+                    instance,
+                );
+                Ok(started.pid)
+            }
             Err(error) => {
                 self.status = error.clone();
-                self.notify_event(
+                self.notify_event_for_instance(
                     NotificationCategory::Game,
                     ToastLevel::Error,
                     "启动游戏失败",
                     error.clone(),
+                    instance,
                 );
+                Err(error)
             }
         }
-        result
     }
-    fn launch_inner(&mut self, box_id: Option<u64>) -> Result<u32, String> {
+    pub fn execute_launch(&self, box_id: Option<u64>) -> Result<StartedGame, String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
-        let executable = self.game().and_then(|g| g.exe.as_deref()).ok_or_else(|| {
-            if self.settings.locale == "en-US" {
-                "SimCity.exe not found. Check the game folder in Settings."
-            } else {
-                "未找到 SimCity.exe，请在设置中检查游戏目录。"
+        let game = self.game().ok_or("未找到游戏主程序，请检查游戏根目录。")?;
+        let stock = game
+            .exe
+            .as_deref()
+            .ok_or("未找到游戏主程序，请检查游戏根目录。")?;
+        let environment = if let Some(box_id) = box_id {
+            let matches: Vec<_> = self
+                .scan
+                .saves
+                .iter()
+                .flat_map(|r| {
+                    r.cities
+                        .iter()
+                        .filter(move |c| c.box_id == Some(box_id))
+                        .map(move |c| (r, c))
+                })
+                .collect();
+            if matches.len() != 1 {
+                return Err("无法唯一定位城市存档，请刷新存档列表。".into());
             }
-            .to_string()
-        })?;
-        let game = self.game().ok_or("Game folder not found")?;
-        let executable =
-            dawn_sdk::effective_executable(Path::new(&game.data_dir), Some(Path::new(executable)))?;
-        let pid = dawn_sdk::launch_game(&executable, box_id)?;
-        self.status = if self.settings.locale == "en-US" {
-            format!("Game process started · PID {pid}")
+            let (region, city) = matches[0];
+            dawn_sdk::read_city_launch_environment(
+                Path::new(&region.path),
+                city.uid.ok_or("City UID missing")? as u64,
+                box_id,
+            )?
         } else {
-            format!("已创建游戏进程 · PID {pid}")
+            None
         };
-        Ok(pid)
+        let map_environments: Vec<u32> = self
+            .library
+            .iter()
+            .chain(self.presentations.iter().map(|p| &p.package))
+            .filter(|p| {
+                self.installed
+                    .iter()
+                    .any(|m| super::catalog::package_matches(m, p))
+            })
+            .filter_map(|p| p.extensions.get("org.openscp.map-runtime"))
+            .flat_map(|value| {
+                // Existing archives used one object; newer SDK manifests can declare a list.
+                value
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_else(|| std::slice::from_ref(value))
+            })
+            .filter_map(|value| {
+                value
+                    .get("environment")?
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
+            })
+            .collect();
+        let executable = dawn_sdk::select_launch_executable(
+            Path::new(&game.data_dir),
+            Path::new(stock),
+            environment,
+            &map_environments,
+        )?;
+        let pid = dawn_sdk::launch_game(&executable, box_id)?;
+        Ok(StartedGame { pid, executable })
     }
     pub fn install_scmod(&mut self, hash: &str) -> Result<(), String> {
         self.install_scmod_with_options(hash, false)
@@ -477,6 +561,7 @@ mod tests {
             native_mods,
             installed,
             library: vec![],
+            presentations: vec![],
             toast: None,
             store: SettingsStore::new(settings_path),
         };

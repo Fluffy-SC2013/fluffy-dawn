@@ -214,9 +214,7 @@ impl DawnAppView {
                     .id(("launch-city", index))
                     .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Err(error) = this.launch_tracked_game(box_id) {
-                            this.state.status = error;
-                        }
+                        this.launch_tracked_game(box_id, cx);
                         cx.notify();
                     })),
             );

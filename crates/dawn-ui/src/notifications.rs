@@ -138,6 +138,7 @@ impl DawnAppView {
                     this.state.installed = snapshot.installed;
                     this.state.native_mods = snapshot.native_mods;
                     this.state.library = snapshot.library;
+                    this.state.presentations = snapshot.presentations;
                     this.state.playsets = snapshot.playsets;
                     this.state.playset = snapshot.playset;
                 }
