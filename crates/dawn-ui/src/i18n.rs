@@ -8,6 +8,10 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "滚轮缩放 · 按住拖动平移 · ← / → 翻页 · + / − 缩放 · 0 重置 · Esc 关闭" => {
+            "Wheel to zoom · Drag to pan · ← / → browse · + / − zoom · 0 reset · Esc close"
+        }
+        "存档资金" => "Saved treasury",
         "OpenSCP 蓝" => "OpenSCP Blue",
         "紫罗兰" => "Violet",
         "青绿" => "Teal",

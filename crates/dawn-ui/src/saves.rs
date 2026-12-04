@@ -301,6 +301,18 @@ impl DawnAppView {
                             .map_or("—".into(), |v| format!("{}, {}, {}", v[0], v[1], v[2])),
                     ),
                 ] {
+                    if title == tr("快照 tick") && preview.snapshot_ticks.map(u64::from) == m.ticks
+                    {
+                        continue;
+                    }
+                    if title == tr("快照保存")
+                        && value
+                            == i18n::message(&format_ms(
+                                m.updated_unix_ms.and_then(|v| i64::try_from(v).ok()),
+                            ))
+                    {
+                        continue;
+                    }
                     facts = facts.child(chip(
                         &self.state.theme,
                         format!("{title} · {value}"),
@@ -312,9 +324,14 @@ impl DawnAppView {
                 let mut metadata_resources = div().flex().flex_wrap().gap(px(8.));
                 for (name, value) in m.resources.iter().take(100) {
                     if let Some(amount) = value.get("amount") {
+                        let Some(name) =
+                            extra_resource_label(name, amount.as_i64(), city.simoleons)
+                        else {
+                            continue;
+                        };
                         metadata_resources = metadata_resources.child(chip(
                             &self.state.theme,
-                            format!("{} · {amount}", i18n::metadata_resource_name(name)),
+                            format!("{name} · {amount}"),
                             t.text_muted,
                             t.surface,
                         ));
@@ -426,12 +443,7 @@ impl DawnAppView {
         cx: &mut Context<Self>,
     ) {
         self.return_focus = window.focused(cx);
-        self.gallery = Some(Viewer {
-            images,
-            index,
-            zoom: 1.,
-            drag_start: None,
-        });
+        self.gallery = Some(Viewer::new(images, index));
         window.focus(&self.modal_focus, cx);
         cx.notify();
     }
@@ -454,4 +466,45 @@ fn disclosure_chevron(expanded: bool, color: u32) -> impl IntoElement {
     )
     .size(px(14.))
     .flex_none()
+}
+
+// Summary values have one presentation slot. Preserve the raw balance only
+// when it differs from the front-end balance already shown in the city header.
+fn extra_resource_label(
+    key: &str,
+    amount: Option<i64>,
+    displayed_balance: Option<i64>,
+) -> Option<&str> {
+    match key {
+        "total_Residential" | "mayor_Rating" | "simoleonsForFrontEnd" => None,
+        "simoleons" if amount == displayed_balance => None,
+        "simoleons" => Some(tr("存档资金")),
+        _ => Some(i18n::metadata_resource_name(key)),
+    }
+}
+#[cfg(test)]
+mod detail_tests {
+    use super::*;
+    #[test]
+    fn summary_fields_are_not_repeated_and_distinct_balances_are_preserved() {
+        i18n::set_locale("zh-CN");
+        for field in ["total_Residential", "mayor_Rating", "simoleonsForFrontEnd"] {
+            assert!(extra_resource_label(field, Some(10), Some(10)).is_none());
+        }
+        assert!(extra_resource_label("simoleons", Some(847014), Some(847014)).is_none());
+        assert_eq!(
+            extra_resource_label("simoleons", Some(842856), Some(847014)),
+            Some("存档资金")
+        );
+        assert_eq!(
+            extra_resource_label("custom_resource", Some(1), Some(1)),
+            Some("custom_resource")
+        );
+        i18n::set_locale("en-US");
+        assert_eq!(
+            extra_resource_label("simoleons", Some(842856), Some(847014)),
+            Some("Saved treasury")
+        );
+        i18n::set_locale("zh-CN");
+    }
 }
