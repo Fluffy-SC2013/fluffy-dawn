@@ -245,7 +245,7 @@ impl DawnAppView {
                 secondary_button(&self.state.theme, tr("继续城市"))
                     .id(("launch-city", index))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Err(error) = this.state.launch(box_id) {
+                        if let Err(error) = this.launch_tracked_game(box_id) {
                             this.state.status = error;
                         }
                         cx.notify();

@@ -4,6 +4,7 @@ mod i18n;
 mod instances;
 mod notifications;
 mod playsets;
+mod playtime;
 mod saves;
 use i18n::tr;
 macro_rules! localized_format {
@@ -24,6 +25,7 @@ use gpui::{
 pub struct DawnAppView {
     state: DawnState,
     page_generation: usize,
+    playtime: dawn_app::playtime::Playtime,
     onboarding_locale: String,
     onboarding_accent: AccentPreset,
     onboarding_error: Option<String>,
@@ -55,6 +57,8 @@ impl DawnAppView {
         use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
         cx.bind_keys(default_bindings().as_keybindings(Some(DEFAULT_INPUT_CONTEXT)));
         let state = DawnState::bootstrap();
+        let playtime = dawn_app::playtime::Playtime::load(&state.data_dir);
+        Self::start_process_polling(cx);
         let onboarding_locale = state.settings.locale.clone();
         let onboarding_accent = state.settings.accent;
         cx.spawn(async move |this, cx| {
@@ -81,6 +85,7 @@ impl DawnAppView {
         })
         .detach();
         Self {
+            playtime,
             state,
             onboarding_locale,
             onboarding_accent,
@@ -515,26 +520,7 @@ impl DawnAppView {
                             .flex_none()
                             .gap(px(12.))
                             .items_center()
-                            .child(
-                                if self.state.game().and_then(|g| g.exe.as_ref()).is_some() {
-                                    play_button(&self.state.theme, true)
-                                        .flex_none()
-                                        .whitespace_nowrap()
-                                        .id("launch-game")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            if let Err(error) = this.state.launch(None) {
-                                                this.state.status = error;
-                                            }
-                                            cx.notify();
-                                        }))
-                                        .into_any_element()
-                                } else {
-                                    play_button(&self.state.theme, false)
-                                        .flex_none()
-                                        .whitespace_nowrap()
-                                        .into_any_element()
-                                },
-                            )
+                            .child(self.game_launch_button(cx))
                             .child(
                                 secondary_button(&self.state.theme, tr("实例设置"))
                                     .flex_none()
@@ -564,7 +550,7 @@ impl DawnAppView {
                         div()
                             .text_size(px(12.))
                             .text_color(rgb(t.text_muted))
-                            .child(tr("开始游戏，或前往城市页面继续指定城市。")),
+                            .child(self.playtime_description()),
                     ),
             );
         let mut recent = card(&self.state.theme).flex_1().min_w(px(340.)).child(

@@ -5,6 +5,7 @@ mod instance_images;
 mod instances;
 mod notifications;
 mod playsets;
+pub mod playtime;
 pub use notifications::{
     InstallAttempt, InstallPhase, NotificationCategory, NotificationCenter, SystemNotification,
 };

@@ -334,6 +334,27 @@ impl DawnAppView {
                                     } else {
                                         instance.version_label.clone()
                                     }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(t.text_muted))
+                                    .truncate()
+                                    .child(format!(
+                                        "{}{}",
+                                        if self.playtime.states.get(&id)
+                                            == Some(&dawn_sdk::ProcessState::Running)
+                                        {
+                                            if i18n::is_english() {
+                                                "In game · "
+                                            } else {
+                                                "游戏中 · "
+                                            }
+                                        } else {
+                                            ""
+                                        },
+                                        playtime::duration_text(self.playtime.total_ms(&id))
+                                    )),
                             ),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {

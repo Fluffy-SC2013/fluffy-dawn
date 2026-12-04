@@ -57,4 +57,4 @@
 - Latest snapshots are selected inside the explicit slot UID directory; Box IDs remain launch targets. Tick mismatches are shown and invalid newest snapshots do not silently fall back to older data.
 - Resource PNGs stay in memory. Missing layers remain absent; present all-zero layers remain visible. The gallery supports previous/next, horizontal dragging at fit zoom, 100–400% zoom, scroll panning and Escape to close.
 - Disclosure chevrons are painted paths instead of Unicode glyphs to avoid missing-font squares in installed builds.
-- The user verified the save preview in the installed MSI. Automated verification covers read-only binding, latest selection, PNG dimensions, unclaimed slots and filename/header mismatch. Process monitoring and playtime tracking remain deferred pending SDK fixes.
+- The user verified the save preview in the installed MSI. Automated verification covers read-only binding, latest selection, PNG dimensions, unclaimed slots and filename/header mismatch. Process monitoring and playtime tracking were subsequently integrated with SDK 0.2.1; see [playtime checks](playtime.md).
