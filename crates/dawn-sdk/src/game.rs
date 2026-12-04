@@ -22,6 +22,14 @@ pub struct CityMetadata {
     pub mayor_rating: Option<i64>,
     pub ticks: Option<u64>,
     pub last_played_unix_ms: Option<u64>,
+    pub displayed_simoleons: Option<i64>,
+    pub residential_agents: Option<i64>,
+    pub created_unix_ms: Option<u64>,
+    pub updated_unix_ms: Option<u64>,
+    pub creator_id: Option<u64>,
+    pub position: Option<[f64; 3]>,
+    #[serde(default)]
+    pub resources: std::collections::BTreeMap<String, serde_json::Value>,
 }
 /// Parse the companion document through the SDK, without inspecting or editing saves.
 pub fn read_save_metadata(path: &Path) -> Result<SaveMetadata, String> {
@@ -52,7 +60,7 @@ fn plan(executable: &Path, box_id: Option<u64>) -> Result<openscp_sdk::launch::L
     LaunchPlan::direct(executable, target, Options::default()).map_err(|e| e.to_string())
 }
 pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<u32, String> {
-    let mut command = plan(executable, box_id)?.command();
+    let mut command = launch_command(executable, box_id)?;
     if !executable.is_file() {
         return Err("SimCity.exe is missing".into());
     }
@@ -67,4 +75,44 @@ pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<u32, String
         let _ = child.wait();
     });
     Ok(pid)
+}
+
+// The installer verifies map-runtime executables before passing them here.
+// Use the SDK for target validation and arguments, while retaining the actual
+// runtime path and working directory (map runtimes have a different filename).
+fn launch_command(executable: &Path, box_id: Option<u64>) -> Result<std::process::Command, String> {
+    if !executable.is_absolute() {
+        return Err("Expected an absolute game executable path".into());
+    }
+    let directory = executable.parent().ok_or("Missing executable directory")?;
+    let arguments = launch_arguments(&directory.join("SimCity.exe"), box_id)?;
+    let mut command = std::process::Command::new(executable);
+    command.current_dir(directory).args(arguments);
+    Ok(command)
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+    #[test]
+    fn map_runtime_keeps_its_path_directory_and_box_arguments() {
+        let root = std::env::current_dir().unwrap().join("game with spaces");
+        let exe = root.join("SimCity-HalfCoast-8192-Frontage.exe");
+        let command = launch_command(&exe, Some(42)).unwrap();
+        assert_eq!(command.get_program(), exe.as_os_str());
+        assert_eq!(command.get_current_dir(), Some(root.as_path()));
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            vec!["-loadBox", "42"]
+        );
+        assert!(launch_command(&exe, Some(0)).is_err());
+        assert!(launch_command(Path::new("SimCity.exe"), None).is_err());
+        assert_eq!(
+            launch_command(&root.join("SimCity.exe"), None)
+                .unwrap()
+                .get_args()
+                .count(),
+            0
+        );
+    }
 }

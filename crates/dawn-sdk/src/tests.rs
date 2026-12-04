@@ -137,7 +137,8 @@ fn metadata_preserves_names_basic_information_and_distinct_launch_identity() {
     assert_eq!(info.cities.len(), 1);
     let city = &info.cities[0];
     assert_eq!(city.name.as_deref(), Some("City A"));
-    assert_eq!(city.population, Some(456));
+    assert_eq!(city.residential_agents, Some(456));
+    assert!(city.population.is_some_and(|p| p > 0));
     assert_eq!(city.simoleons, Some(789));
     assert_ne!(city.box_id, city.slot_uid);
     let executable = root.join("folder with spaces").join("SimCity.exe");

@@ -210,7 +210,7 @@ impl DawnAppView {
             return image.child(
                 rounded_image(path)
                     .size_full()
-                    .object_fit(gpui::ObjectFit::Contain),
+                    .object_fit(gpui::ObjectFit::Cover),
             );
         }
         image = match icon {
@@ -227,7 +227,7 @@ impl DawnAppView {
             _ => image.child(
                 rounded_image(self.logo.clone())
                     .size_full()
-                    .object_fit(gpui::ObjectFit::Contain),
+                    .object_fit(gpui::ObjectFit::Cover),
             ),
         };
         image

@@ -4,6 +4,7 @@ mod i18n;
 mod instances;
 mod notifications;
 mod playsets;
+mod saves;
 use i18n::tr;
 macro_rules! localized_format {
     ($zh:literal, $en:literal $(, $arg:expr)* $(,)?) => {
@@ -38,6 +39,8 @@ pub struct DawnAppView {
     notification_category: usize,
     notification_result: usize,
     gallery: Option<gallery::Viewer>,
+    save_previews: std::collections::BTreeMap<String, saves::PreviewState>,
+    expanded_cities: std::collections::BTreeSet<String>,
     instance_form: Option<instances::InstanceForm>,
     playset_form: Option<playsets::PlaysetForm>,
     playset_menu: Option<playsets::PlaysetMenu>,
@@ -54,6 +57,29 @@ impl DawnAppView {
         let state = DawnState::bootstrap();
         let onboarding_locale = state.settings.locale.clone();
         let onboarding_accent = state.settings.accent;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(millis(33)).await;
+                if this
+                    .update(cx, |this, cx| {
+                        if !this.state.notifications.popups.is_empty() {
+                            this.state
+                                .notifications
+                                .popups
+                                .retain(|(_, start, _)| start.elapsed().as_secs_f32() < 3.);
+                            if this.state.notifications.popups.is_empty() {
+                                this.state.dismiss_toast();
+                            }
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
         Self {
             state,
             onboarding_locale,
@@ -72,6 +98,8 @@ impl DawnAppView {
             notification_category: 0,
             notification_result: 0,
             gallery: None,
+            save_previews: Default::default(),
+            expanded_cities: Default::default(),
             instance_form: None,
             playset_form: None,
             playset_menu: None,
@@ -368,12 +396,12 @@ impl DawnAppView {
             )
     }
 
-    fn page(&self, cx: &mut Context<Self>) -> Div {
+    fn page(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         match self.state.page {
             Page::Home => self.page_home(cx),
             Page::Mods => self.page_mods(cx),
             Page::Saves => self.page_saves(cx),
-            Page::Playsets => self.page_playsets(cx),
+            Page::Playsets => self.page_playsets(window, cx),
             Page::Diagnostics => self.page_diagnostics(),
             Page::Settings => self.page_settings(cx),
         }
@@ -924,13 +952,7 @@ impl DawnAppView {
                                     .avatar
                                     .as_ref()
                                     .and_then(|m| self.state.content_media(m)),
-                                |d, path| {
-                                    d.child(
-                                        rounded_image(path)
-                                            .size_full()
-                                            .object_fit(gpui::ObjectFit::Contain),
-                                    )
-                                },
+                                |d, path| d.child(rounded_image(path).size_full()),
                             )
                             .when(
                                 item.presentation
@@ -1109,12 +1131,7 @@ impl DawnAppView {
                         .rounded_xl()
                         .overflow_hidden()
                         .bg(rgb(t.surface_elevated))
-                        .child(
-                            rounded_image(path)
-                                .rounded_xl()
-                                .size_full()
-                                .object_fit(gpui::ObjectFit::Contain),
-                        ),
+                        .child(rounded_image(path).rounded_xl().size_full()),
                 );
             }
             detail = detail
@@ -1308,7 +1325,7 @@ impl DawnAppView {
                     self.state
                         .content_media(media)
                         .map(|path| gallery::GalleryImage {
-                            path,
+                            path: path.into(),
                             caption: self.state.content_text(&media.caption).to_string(),
                         })
                 })
@@ -1599,107 +1616,12 @@ impl DawnAppView {
                     .rounded_md()
                     .bg(rgb(t.surface_elevated));
                 for (city_index, city) in region.cities.iter().enumerate() {
-                    cities = cities.child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(12.))
-                            .items_center()
-                            .justify_between()
-                            .px(px(tk::space::SM))
-                            .py(px(tk::space::SM))
-                            .child(
-                                div().text_size(px(tk::text::SMALL)).child(
-                                    city.name
-                                        .clone()
-                                        .filter(|n| !n.trim().is_empty())
-                                        .unwrap_or_else(|| {
-                                            localized_format!(
-                                                "城市槽位 {}",
-                                                "City slot {}",
-                                                city.slot
-                                            )
-                                        }),
-                                ),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(tk::text::MICRO))
-                                    .text_color(rgb(t.text_subtle))
-                                    .child(format!(
-                                        "uid {} · {}",
-                                        city.uid
-                                            .map(|uid| uid.to_string())
-                                            .unwrap_or_else(|| "?".to_string()),
-                                        match city.claimed {
-                                            Some(true) => tr("已认领"),
-                                            Some(false) => tr("未认领"),
-                                            None => tr("状态未知"),
-                                        }
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .justify_end()
-                                    .gap(px(6.))
-                                    .child(chip(
-                                        &self.state.theme,
-                                        format!(
-                                            "{} · {}",
-                                            tr("人口"),
-                                            city.population
-                                                .map(|v| v.to_string())
-                                                .unwrap_or_else(|| "—".into())
-                                        ),
-                                        t.accent_foreground,
-                                        t.accent_weak,
-                                    ))
-                                    .child(chip(
-                                        &self.state.theme,
-                                        format!(
-                                            "{} · § {}",
-                                            tr("资金"),
-                                            city.simoleons
-                                                .map(|v| v.to_string())
-                                                .unwrap_or_else(|| "—".into())
-                                        ),
-                                        t.accent_foreground,
-                                        t.accent_weak,
-                                    ))
-                                    .child(chip(
-                                        &self.state.theme,
-                                        format!(
-                                            "{} · {}",
-                                            tr("市长支持率"),
-                                            city.mayor_rating
-                                                .map(|v| v.to_string())
-                                                .unwrap_or_else(|| "—".into())
-                                        ),
-                                        t.accent_foreground,
-                                        t.accent_weak,
-                                    )),
-                            )
-                            .when(
-                                city.box_id
-                                    .is_some_and(|id| id > 0 && id <= u32::MAX as u64)
-                                    && self.state.game().and_then(|g| g.exe.as_ref()).is_some(),
-                                |row| {
-                                    let box_id = city.box_id;
-                                    row.child(
-                                        secondary_button(&self.state.theme, tr("继续城市"))
-                                            .id(("launch-city", index * 1024 + city_index))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                if let Err(error) = this.state.launch(box_id) {
-                                                    this.state.status = error;
-                                                }
-                                                cx.notify();
-                                            })),
-                                    )
-                                },
-                            ),
-                    );
+                    cities = cities.child(self.city_disclosure(
+                        region,
+                        city,
+                        index * 1024 + city_index,
+                        cx,
+                    ));
                 }
                 region_card = region_card.child(cities);
             }
@@ -2360,7 +2282,8 @@ impl Render for DawnAppView {
         crate::i18n::set_locale(&self.state.settings.locale);
         let t = self.state.theme.tokens;
         self.state.capture_status_notification();
-        let toast = self.state.toast.clone();
+        let popups = self.state.notifications.popups.clone();
+        let toast = popups.last().cloned();
         let mut content = div().w_full().flex().flex_col().gap(px(24.));
         if self.state.page != Page::Home && self.state.page != Page::Mods {
             let description = match self.state.page {
@@ -2389,7 +2312,7 @@ impl Render for DawnAppView {
                     ),
             );
         }
-        let page = content.child(self.page(cx)).with_animation(
+        let page = content.child(self.page(window, cx)).with_animation(
             ("page", self.page_generation),
             Animation::new(millis(360)).with_easing(ease_out_quint()),
             |element, delta| element.opacity(delta).mt(px(24. * (1.0 - delta))),
@@ -2443,7 +2366,23 @@ impl Render for DawnAppView {
                     ),
             );
 
-        if let Some(toast) = toast {
+        if let Some((popup_id, started, toast)) = toast {
+            let depth = popups.len().saturating_sub(1).min(2);
+            for layer in (1..=depth).rev() {
+                root = root.child(
+                    div()
+                        .absolute()
+                        .right(px(tk::space::XXL + layer as f32 * 10.))
+                        .bottom(px(24. - layer as f32 * 8.))
+                        .w(px(440. - layer as f32 * 20.))
+                        .h(px(64.))
+                        .rounded_lg()
+                        .bg(rgb(t.surface_elevated))
+                        .border_1()
+                        .border_color(rgb(t.border))
+                        .shadow_md(),
+                );
+            }
             let color = match toast.level {
                 ToastLevel::Info => t.info,
                 ToastLevel::Success => t.success,
@@ -2472,6 +2411,15 @@ impl Render for DawnAppView {
                     .gap(px(tk::space::SM))
                     .child(
                         div()
+                            .h(px(3.))
+                            .w(relative(
+                                (1. - started.elapsed().as_secs_f32() / 3.).clamp(0., 1.),
+                            ))
+                            .bg(rgb(color))
+                            .rounded_full(),
+                    )
+                    .child(
+                        div()
                             .flex()
                             .items_start()
                             .justify_between()
@@ -2497,8 +2445,14 @@ impl Render for DawnAppView {
                                     .text_size(px(tk::text::MICRO))
                                     .text_color(rgb(t.text_subtle))
                                     .hover(move |style| style.text_color(rgb(t.text)))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.state.dismiss_toast();
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.state
+                                            .notifications
+                                            .popups
+                                            .retain(|(id, _, _)| *id != popup_id);
+                                        if this.state.notifications.popups.is_empty() {
+                                            this.state.dismiss_toast();
+                                        }
                                         cx.notify();
                                     }))
                                     .child(tr("关闭")),
@@ -2657,7 +2611,9 @@ fn chip(theme: &Theme, label: impl Into<String>, fg: u32, bg: u32) -> Div {
 // GPUI paints image surfaces separately: a rounded parent alone does not
 // round a child image. All player-facing images use this default surface.
 fn rounded_image(source: impl Into<gpui::ImageSource>) -> gpui::Img {
-    gpui::img(source).rounded_lg()
+    gpui::img(source)
+        .rounded_lg()
+        .object_fit(gpui::ObjectFit::Cover)
 }
 
 fn play_button(theme: &Theme, enabled: bool) -> Div {

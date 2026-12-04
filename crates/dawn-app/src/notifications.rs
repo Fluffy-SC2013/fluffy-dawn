@@ -43,6 +43,8 @@ pub struct NotificationCenter {
     pub installations: Vec<InstallAttempt>,
     #[serde(skip)]
     pub(super) observed_status: String,
+    #[serde(skip)]
+    pub popups: Vec<(i64, std::time::Instant, ToastMessage)>,
 }
 impl NotificationCenter {
     pub(super) fn load(root: &Path) -> Self {
@@ -144,6 +146,14 @@ impl DawnState {
             title,
             detail,
         });
+        self.notifications.popups.push((
+            id,
+            std::time::Instant::now(),
+            self.toast.clone().unwrap(),
+        ));
+        if self.notifications.popups.len() > 20 {
+            self.notifications.popups.remove(0);
+        }
         self.persist_notifications();
     }
     // Legacy operation results are also visible, while explicit notifications

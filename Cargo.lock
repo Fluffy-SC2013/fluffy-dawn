@@ -1306,6 +1306,7 @@ version = "0.1.0"
 dependencies = [
  "dawn-app",
  "dawn-domain",
+ "dawn-sdk",
  "dawn-theme",
  "gpui-ce",
  "gpui_ce_elements",
@@ -4308,9 +4309,9 @@ dependencies = [
 
 [[package]]
 name = "openscp-sdk"
-version = "0.1.2"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a352843e954ecde142d2c26bcad821e9855bbf5d30d422555d246ffe68106b8f"
+checksum = "91ff05fba74adb12c480a9aae53fa48f104685f3b2cce3beaf32ee2ac66c1dc1"
 dependencies = [
  "sc-format",
  "sc-launch",
@@ -5159,10 +5160,12 @@ checksum = "70531f02a7685f14b84f771675313c7cb4100f2fc976c5844aa29120fcbd79ad"
 
 [[package]]
 name = "sc-launch"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6539a6b550462ac11f9e1f872df638bac7ae3092719c75ad28704c9163ba61f9"
+checksum = "c0ec65f2dccb8f397f34e47a580b49e443113da3e4d8628058686f52007ad36c"
 dependencies = [
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -5184,11 +5187,12 @@ dependencies = [
 
 [[package]]
 name = "sc-save"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3260f438233c76de8b87d358f5e772f305553da3cf27604c6ff55b4637e0a6e4"
+checksum = "9d713321b68b24ed22d9913ede3405815e3ca806dbdec721a83bd468296da5e6"
 dependencies = [
  "flate2",
+ "png",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -5239,9 +5243,9 @@ dependencies = [
 
 [[package]]
 name = "scmod-install"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f5293b490c69127c33243a48ed5b6887edf07f45a63d2eedb072d5d61ad7274"
+checksum = "e753a4c0d473cd1eb0dba6196dc09636709acd6ee280c6fdafad62d57b1ea41e"
 dependencies = [
  "chrono",
  "dbpf",

@@ -1,0 +1,174 @@
+//! Read-only, bounded city preview. Generated images stay in memory.
+use openscp_sdk::save::{
+    Limits, Save,
+    metadata::{RegionSummary, SnapshotName},
+    resource_output::{ImageScale, OutputMode},
+};
+use std::{fs, io::Read, path::Path};
+
+pub struct ResourcePreview {
+    pub kind: String,
+    pub png: Vec<u8>,
+    pub summary: String,
+}
+pub struct CityPreview {
+    pub metadata: super::CityMetadata,
+    pub snapshot_ticks: Option<u32>,
+    pub saved_ms: Option<u64>,
+    pub environment: Option<u32>,
+    pub scripts_version: Option<u32>,
+    pub map_count: usize,
+    pub matches_metadata: Option<bool>,
+    pub note: Option<String>,
+    pub resources: Vec<ResourcePreview>,
+}
+fn bounded_read(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .map_err(|e| e.to_string())?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > limit {
+        return Err("Save input limit exceeded".into());
+    }
+    Ok(bytes)
+}
+pub fn read_city_preview(region: &Path, slot_uid: u64) -> Result<CityPreview, String> {
+    let root = region.canonicalize().map_err(|e| e.to_string())?;
+    let summary = RegionSummary::parse(
+        &bounded_read(&root.join("misc/MetaData"), 2 << 20)?,
+        2 << 20,
+        1024,
+    )
+    .map_err(|e| e.to_string())?;
+    let city = summary
+        .cities
+        .iter()
+        .find(|c| c.slot_uid == slot_uid)
+        .ok_or("City slot not found")?;
+    if city.claimed != Some(true) {
+        return Err("Unclaimed city slots cannot be expanded".into());
+    }
+    let metadata = serde_json::from_value(serde_json::to_value(city).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let mut preview = CityPreview {
+        metadata,
+        snapshot_ticks: None,
+        saved_ms: None,
+        environment: None,
+        scripts_version: None,
+        map_count: 0,
+        matches_metadata: None,
+        note: None,
+        resources: vec![],
+    };
+    let dir = root.join(slot_uid.to_string());
+    if !dir.is_dir() {
+        preview.note = Some("No city snapshot is available".into());
+        return Ok(preview);
+    }
+    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    if !dir.starts_with(&root) {
+        return Err("City snapshot is outside the region directory".into());
+    }
+    let mut names = Vec::new();
+    for (i, entry) in fs::read_dir(&dir).map_err(|e| e.to_string())?.enumerate() {
+        if i >= 4096 {
+            return Err("Too many city snapshot files".into());
+        }
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if entry.file_type().map_err(|e| e.to_string())?.is_file()
+            && SnapshotName::parse(&name).is_ok()
+        {
+            names.push(name);
+        }
+    }
+    let Some(name) =
+        SnapshotName::latest(names.iter().map(String::as_str), 4096).map_err(|e| e.to_string())?
+    else {
+        preview.note = Some("No city snapshot is available".into());
+        return Ok(preview);
+    };
+    let path = dir.join(name).canonicalize().map_err(|e| e.to_string())?;
+    if !path.starts_with(&dir) {
+        return Err("Snapshot resolves outside the city directory".into());
+    }
+    let save = Save::parse(&bounded_read(&path, 128 << 20)?, Limits::default())
+        .map_err(|e| format!("{}: {e}", e.code()))?;
+    let binding = summary
+        .bind_snapshot(slot_uid, name, &save)
+        .map_err(|e| e.to_string())?;
+    let snapshot = save.inspect().map_err(|e| e.to_string())?;
+    preview.snapshot_ticks = Some(snapshot.header.ticks);
+    preview.saved_ms = Some(binding.saved_unix_ms);
+    preview.environment = Some(snapshot.header.environment);
+    preview.scripts_version = Some(snapshot.header.scripts_version);
+    preview.matches_metadata = binding.metadata_matches_snapshot;
+    preview.map_count = snapshot.maps.len();
+    for grid in snapshot.resource_grids() {
+        if let Some(output) = snapshot
+            .resource_output(grid.map_id, OutputMode::Png, ImageScale::default())
+            .map_err(|e| e.to_string())?
+        {
+            preview.resources.push(ResourcePreview {
+                kind: grid.kind.to_owned(), png: output.png.ok_or("PNG output missing")?,
+                summary: format!("ID {:08X} · {} × {} · min {} · max {} · total {} · positive cells {} · negative cells {}", grid.map_id, grid.side, grid.side, grid.minimum, grid.maximum, grid.signed_total, grid.positive_cells, grid.negative_cells),
+            });
+        }
+    }
+    Ok(preview)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> Vec<u8> {
+        let words: Vec<u32> = vec![
+            20, 12, 34, 0, 0xc04182e4, 0, 56, 78, 1, 3, 0xD779C976, 4, 0, 0, 0, 0, 0,
+        ];
+        words.into_iter().flat_map(u32::to_be_bytes).collect()
+    }
+    #[test]
+    fn city_binding_latest_snapshot_zero_layer_and_read_only_output() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tmp/save-preview-tests")
+            .join(format!(
+                "{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+        fs::create_dir_all(root.join("misc")).unwrap();
+        fs::create_dir_all(root.join("1026")).unwrap();
+        let metadata = br#"{"boxes":[{"type":"CITY","id":"415","uid":"1026","isClaimed":true,"ticks":57,"resources":{}},{"type":"CITY","id":"416","uid":"1027","isClaimed":false}]}"#;
+        fs::write(root.join("misc/MetaData"), metadata).unwrap();
+        fs::write(root.join("1026/state_file_55_100.egb"), b"old broken state").unwrap();
+        let bytes = fixture();
+        let path = root.join("1026/state_file_56_200.egb");
+        fs::write(&path, &bytes).unwrap();
+        let preview = read_city_preview(&root, 1026).unwrap();
+        assert_eq!(preview.metadata.box_id, 415);
+        assert_eq!(preview.snapshot_ticks, Some(56));
+        assert_eq!(preview.saved_ms, Some(200));
+        assert_eq!(preview.matches_metadata, Some(false));
+        assert_eq!(preview.resources.len(), 1);
+        assert_eq!(preview.resources[0].kind, "coal");
+        let image = image::load_from_memory(&preview.resources[0].png).unwrap();
+        assert_eq!((image.width(), image.height()), (512, 512));
+        assert!(read_city_preview(&root, 1027).is_err());
+        assert!(read_city_preview(&root, 999).is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(fs::read(root.join("misc/MetaData")).unwrap(), metadata);
+        fs::write(root.join("1026/state_file_57_300.egb"), &bytes).unwrap();
+        assert!(
+            read_city_preview(&root, 1026)
+                .err()
+                .unwrap()
+                .contains("tick")
+        );
+    }
+}

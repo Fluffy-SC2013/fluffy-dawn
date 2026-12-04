@@ -493,7 +493,7 @@ impl DawnAppView {
         }
         cx.notify();
     }
-    pub(super) fn page_playsets(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn page_playsets(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.state.theme.tokens;
         let Some(instance) = self
             .state
@@ -516,7 +516,15 @@ impl DawnAppView {
                     .on_key_down(cx.listener(|this,event:&gpui::KeyDownEvent,window,cx|{if matches!(event.keystroke.key.as_str(),"enter"|"space") {this.open_playset(EditorMode::New,window,cx);cx.stop_propagation();}}))
                     .on_click(cx.listener(|this,_,window,cx|this.open_playset(EditorMode::New,window,cx)))))
             .child(banner(&self.state.theme,tr("保存配方，准备下一次游玩"),tr("查看详情、编辑成员与启用标记，或删除播放集。保存修改只更新配方，实际文件部署尚未开放。"),t.info));
-        let mut list = div().flex().flex_wrap().items_start().gap(px(16.));
+        // Match the sidebar and page margins; keep four equal columns on wide windows.
+        let available = f32::from(window.viewport_size().width) - 190. - 2. * tk::space::SECTION;
+        let columns = ((available + 16.) / 296.).floor().clamp(1., 4.) as u16;
+        let mut list = div()
+            .w_full()
+            .grid()
+            .grid_cols(columns)
+            .items_start()
+            .gap(px(16.));
         for playset in &self.state.playsets {
             let name = i18n::collection_name(
                 &playset.name,
@@ -524,7 +532,8 @@ impl DawnAppView {
             );
             let enabled = playset.members.iter().filter(|m| m.enabled).count();
             let mut tile = card(&self.state.theme)
-                .w(px(300.))
+                .w_full()
+                .min_w_0()
                 .max_w_full()
                 .h_auto()
                 .self_start()
@@ -616,7 +625,9 @@ impl DawnAppView {
             let view_id = playset.id.clone();
             let menu_id = view_id.clone();
             let actions = div()
+                .w_full()
                 .flex()
+                .justify_end()
                 .items_center()
                 .gap(px(8.))
                 .child(

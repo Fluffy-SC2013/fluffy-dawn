@@ -1,12 +1,14 @@
 //! OpenSCP distribution adapter. SDK types stay inside this crate.
 mod distribution;
 mod game;
+mod saves;
 pub use distribution::*;
 pub use game::*;
 pub use openscp_sdk::distribution::install::{
     InstallPlan, capability_version as installer_capability_version, effective_executable,
     install_name, prepare as prepare_install, transaction as install_transaction,
 };
+pub use saves::*;
 #[cfg(test)]
 mod tests;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,7 +41,7 @@ impl Sdk {
         }
     }
     pub fn summary(&self) -> &'static str {
-        "openscp-sdk 0.1.2"
+        "openscp-sdk 0.2.0"
     }
 }
 

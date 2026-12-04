@@ -91,7 +91,7 @@ fn scan_region(path: &Path, region_guid: &str, box_id: &str) -> Result<SaveRegio
                     claimed: city.claimed,
                     template: city.template_name.clone(),
                     population: city.population,
-                    simoleons: city.simoleons,
+                    simoleons: city.displayed_simoleons.or(city.simoleons),
                     mayor_rating: city.mayor_rating,
                     abandoned: city.abandoned,
                     ticks: city.ticks,

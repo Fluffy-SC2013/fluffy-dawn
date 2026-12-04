@@ -75,6 +75,14 @@ try {
         $resolvedSddl = $sddl.Replace('<[%USERDOMAIN]\[%USERNAME]>', $sid)
         $null = New-Object System.Security.AccessControl.RawSecurityDescriptor($resolvedSddl)
     }
+    # Remove only previous DAWN deliverables; leave build/tool directories intact.
+    Get-ChildItem -LiteralPath $packageOutputDir -File | Where-Object {
+        $_.Name -like 'DAWN-*.msi' -or
+        $_.Name -like 'DAWN-*.msi.sha256' -or
+        $_.Name -like 'DAWN-*.wixpdb'
+    } | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
+    }
     $objectPath = Join-Path $packageBuildDir "dawn-$Culture.wixobj"
     $revisionSuffix = if ($PackageRevision) { "-$PackageRevision" } else { '' }
     $outputPath = Join-Path $packageOutputDir "DAWN-$productVersion-x64-$Culture$revisionSuffix.msi"

@@ -1,14 +1,15 @@
 use super::*;
-use std::path::PathBuf;
 
 #[derive(Clone)]
 pub(super) struct GalleryImage {
-    pub path: PathBuf,
+    pub path: gpui::ImageSource,
     pub caption: String,
 }
 pub(super) struct Viewer {
     pub images: Vec<GalleryImage>,
     pub index: usize,
+    pub zoom: f32,
+    pub drag_start: Option<gpui::Point<gpui::Pixels>>,
 }
 
 impl DawnAppView {
@@ -49,6 +50,8 @@ impl DawnAppView {
                                 this.gallery = Some(Viewer {
                                     images: keyboard_images.clone(),
                                     index,
+                                    zoom: 1.,
+                                    drag_start: None,
                                 });
                                 window.focus(&this.modal_focus, cx);
                                 cx.stop_propagation();
@@ -100,6 +103,8 @@ impl DawnAppView {
                     this.gallery = Some(Viewer {
                         images: all.clone(),
                         index,
+                        zoom: 1.,
+                        drag_start: None,
                     });
                     window.focus(&this.modal_focus, cx);
                     cx.notify();
@@ -126,6 +131,7 @@ impl DawnAppView {
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(v) = &mut this.gallery {
                             v.index = (v.index + v.images.len() - 1) % v.images.len();
+                            v.zoom = 1.;
                         }
                         cx.notify();
                     })),
@@ -144,6 +150,7 @@ impl DawnAppView {
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(v) = &mut this.gallery {
                             v.index = (v.index + 1) % v.images.len();
+                            v.zoom = 1.;
                         }
                         cx.notify();
                     })),
@@ -170,18 +177,21 @@ impl DawnAppView {
                         "left" => {
                             if let Some(v) = &mut this.gallery {
                                 v.index = (v.index + v.images.len() - 1) % v.images.len();
+                            v.zoom = 1.;
                             }
                             cx.notify();
                         }
                         "right" => {
                             if let Some(v) = &mut this.gallery {
                                 v.index = (v.index + 1) % v.images.len();
+                            v.zoom = 1.;
                             }
                             cx.notify();
                         }
-                        "tab" => {
-                            window.focus(&this.modal_focus, cx);
-                        }
+                        "+" | "=" => { if let Some(v) = &mut this.gallery { v.zoom = (v.zoom * 1.25).min(4.); } cx.notify(); }
+                        "-" => { if let Some(v) = &mut this.gallery { v.zoom = (v.zoom / 1.25).max(1.); } cx.notify(); }
+                        "0" => { if let Some(v) = &mut this.gallery { v.zoom = 1.; } cx.notify(); }
+                        "tab" => { if event.keystroke.modifiers.shift { window.focus_prev(cx); } else { window.focus_next(cx); } }
                         _ => {}
                     }
                     cx.stop_propagation();
@@ -217,14 +227,37 @@ impl DawnAppView {
                         .min_h_0()
                         .min_w_0()
                         .rounded_lg()
-                        .overflow_hidden()
+                        .id(("gallery-zoom-scroll", viewer.index))
+                        .overflow_scroll()
                         .bg(rgb(t.bg))
+                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {
+                            if let Some(v) = &mut this.gallery { v.drag_start = Some(event.position); }
+                        }))
+                        .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
+                            if let Some(v) = &mut this.gallery {
+                                if let Some(start) = v.drag_start.take() {
+                                    let delta = f32::from(event.position.x - start.x);
+                                    if v.zoom == 1. && delta.abs() > 60. {
+                                        v.index = if delta > 0. { (v.index + v.images.len() - 1) % v.images.len() } else { (v.index + 1) % v.images.len() };
+                                        cx.notify();
+                                    }
+                                }
+                            }
+                        }))
                         .child(
                             rounded_image(image.path.clone())
-                                .size_full()
+                                .w(px((width - 48.) * viewer.zoom))
+                                .h(px((height - 220.).max(120.) * viewer.zoom))
                                 .object_fit(gpui::ObjectFit::Contain),
                         ),
                 )
+                .child(div().flex_none().flex().items_center().justify_center().gap(px(10.))
+                    .child(secondary_button(&self.state.theme, "−").id("gallery-zoom-out").role(gpui::Role::Button).aria_label(if i18n::is_english() { "Zoom out" } else { "缩小" }).focusable().tab_stop(true)
+                        .on_click(cx.listener(|this, _, _, cx| { if let Some(v) = &mut this.gallery { v.zoom = (v.zoom / 1.25).max(1.); } cx.notify(); })))
+                    .child(secondary_button(&self.state.theme, &format!("{:.0}%", viewer.zoom * 100.)).id("gallery-zoom-reset").role(gpui::Role::Button).aria_label(if i18n::is_english() { "Reset zoom" } else { "重置缩放" }).focusable().tab_stop(true)
+                        .on_click(cx.listener(|this, _, _, cx| { if let Some(v) = &mut this.gallery { v.zoom = 1.; } cx.notify(); })))
+                    .child(secondary_button(&self.state.theme, "+").id("gallery-zoom-in").role(gpui::Role::Button).aria_label(if i18n::is_english() { "Zoom in" } else { "放大" }).focusable().tab_stop(true)
+                        .on_click(cx.listener(|this, _, _, cx| { if let Some(v) = &mut this.gallery { v.zoom = (v.zoom * 1.25).min(4.); } cx.notify(); }))))
                 .child(controls.flex_none())
                 .child(
                     div()
@@ -232,7 +265,7 @@ impl DawnAppView {
                         .text_center()
                         .text_size(px(11.))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("← / → 翻页 · Esc 关闭")),
+                        .child(if i18n::is_english() { "← / → or swipe to browse · + / − zoom · 0 reset · scroll to pan · Esc close" } else { "← / → 或左右滑动翻页 · + / − 缩放 · 0 重置 · 滚动查看放大区域 · Esc 关闭" }),
                 ),
         )
     }
