@@ -13,7 +13,12 @@ pub(super) fn glass_background(theme: &Theme, floating: bool) -> gpui::Backgroun
     let alpha = if floating { 0xED } else { 0xF5 };
     linear_gradient(
         110.,
-        linear_color_stop(gpui::rgba((mix(t.surface, t.text, 0.025) << 8) | alpha), 0.),
+        // mix weights its first argument. Use neighboring theme surfaces for
+        // the sheen: text colors would bleach dark themes (or darken light ones).
+        linear_color_stop(
+            gpui::rgba((mix(t.surface, t.surface_elevated, 0.75) << 8) | alpha),
+            0.,
+        ),
         linear_color_stop(gpui::rgba((t.surface << 8) | alpha), 1.),
     )
 }
@@ -145,6 +150,37 @@ impl<T: gpui::StatefulInteractiveElement> SmoothScroll for T {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glass_keeps_the_surface_tone_across_all_theme_combinations() {
+        for look in [Look::Dark, Look::Light] {
+            for accent in AccentPreset::ALL {
+                for palette in Palette::ALL {
+                    let theme = Theme::resolve(look, accent).with_palette(palette);
+                    for floating in [false, true] {
+                        let background = glass_background(&theme, floating);
+                        let gpui::BackgroundKind::LinearGradient { stops, .. } = background.kind()
+                        else {
+                            panic!("expected glass gradient")
+                        };
+                        for stop in stops {
+                            let color: gpui::Hsla = stop.color.into();
+                            assert!(color.alpha > 0.9);
+                            match look {
+                                Look::Dark => assert!(
+                                    color.lightness < 0.3,
+                                    "{accent:?}/{palette:?}: dark glass was bleached"
+                                ),
+                                Look::Light => assert!(
+                                    color.lightness > 0.8,
+                                    "{accent:?}/{palette:?}: light glass was darkened"
+                                ),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn scrolling_converges_without_overshoot_and_handles_reversal() {
         let mut value = 0.;
