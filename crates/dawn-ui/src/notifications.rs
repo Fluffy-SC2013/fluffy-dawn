@@ -184,6 +184,7 @@ impl DawnAppView {
         let unread = self.state.notifications.unread();
         secondary_button(&self.state.theme, tr("通知"))
             .id("notifications-open")
+            .press_feedback()
             .role(gpui::Role::Button)
             .focusable()
             .tab_stop(true)
@@ -218,6 +219,7 @@ impl DawnAppView {
                     self.notification_category == index,
                 )
                 .id(("notification-category", index))
+                .press_feedback()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.notification_category = index;
                     cx.notify();
@@ -234,6 +236,7 @@ impl DawnAppView {
                     self.notification_result == index,
                 )
                 .id(("notification-result", index))
+                .press_feedback()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.notification_result = index;
                     cx.notify();
@@ -366,6 +369,7 @@ impl DawnAppView {
                     .child(
                         text_button(&self.state.theme, tr("关闭"))
                             .id("notifications-close")
+                            .press_feedback()
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
                             ),
@@ -379,6 +383,7 @@ impl DawnAppView {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .smooth_scroll("notification-history", &self.scrollers, cx)
                     .child(messages),
             )
             .child(
@@ -396,6 +401,7 @@ impl DawnAppView {
                     .child(
                         text_button(&self.state.theme, tr("清空历史"))
                             .id("notifications-clear")
+                            .press_feedback()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.clear_notifications();
                                 cx.notify();
@@ -416,10 +422,11 @@ impl DawnAppView {
                 gpui::MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
             )
-            .child(panel.with_animation(
+            .child(motion::popup(
+                panel,
                 "notification-panel-enter",
-                Animation::new(millis(180)).with_easing(ease_out_quint()),
-                |el, d| el.opacity(d),
+                self.modal_closing,
+                &self.state.theme,
             ))
     }
 }

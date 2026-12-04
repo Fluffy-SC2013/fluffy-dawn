@@ -23,7 +23,7 @@ impl DawnAppView {
                     .child(eyebrow(&self.state.theme,tr("从一个游戏实例开始")))
                     .child(div().text_size(px(36.)).font_weight(FontWeight::BOLD).child(tr("你的游戏，你的城市。")))
                     .child(div().text_size(px(14.)).text_color(rgb(t.text_muted)).line_height(relative(1.7)).child(tr("选择一个已有的 SimCity 安装目录，为它起个名字。你可以为原版、离线版和测试版分别创建实例。")))
-                    .child(primary_button(&self.state.theme,tr("创建第一个实例")).id("home-create-first-instance").self_start()
+                    .child(primary_button(&self.state.theme,tr("创建第一个实例")).id("home-create-first-instance").press_feedback().self_start()
                         .on_click(cx.listener(|this,_,window,cx|this.open_instance_form(None,window,cx))))
                     .child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(tr("游戏和存档保留在你选择的目录中。")))))
             .child(div().text_size(px(13.)).text_color(rgb(t.text_muted)).line_height(relative(1.7)).child(tr("实例保存游戏路径、版本备注和存档目录。创建后可随时从左侧切换，并在实例设置中修改。")))
@@ -246,6 +246,7 @@ impl DawnAppView {
                 .child(
                     primary_button(&self.state.theme, tr("＋ 新建实例"))
                         .id("instance-create")
+                        .press_feedback()
                         .focusable()
                         .tab_stop(true)
                         .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
@@ -270,6 +271,7 @@ impl DawnAppView {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .smooth_scroll("instance-list", &self.scrollers, cx)
             .flex()
             .flex_col()
             .gap(px(8.));
@@ -280,6 +282,7 @@ impl DawnAppView {
             list = list.child(
                 div()
                     .id(gpui::SharedString::from(format!("instance-{}", id)))
+                    .press_feedback()
                     .role(gpui::Role::Button)
                     .focusable()
                     .tab_stop(true)
@@ -385,6 +388,7 @@ impl DawnAppView {
             rail = rail.child(
                 secondary_button(&self.state.theme, tr("实例设置"))
                     .id("instance-edit")
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_instance_form(Some(&id), window, cx)
                     })),
@@ -542,6 +546,7 @@ impl DawnAppView {
                         },
                     )
                     .id(("instance-browse", index))
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.choose_instance_folder(index, window, cx);
                     })),
@@ -595,6 +600,7 @@ impl DawnAppView {
                     },
                 )
                 .id("instance-forget")
+                .press_feedback()
                 .on_click(cx.listener(|this, _, window, cx| {
                     let Some(form) = &mut this.instance_form else {
                         return;
@@ -631,6 +637,7 @@ impl DawnAppView {
                 .child(
                     secondary_button(&self.state.theme, tr("取消"))
                         .id("instance-cancel")
+                        .press_feedback()
                         .on_click(cx.listener(|this, _, window, cx| this.close_modal(window, cx))),
                 )
                 .child(
@@ -643,10 +650,11 @@ impl DawnAppView {
                         },
                     )
                     .id("instance-save")
+                    .press_feedback()
                     .on_click(cx.listener(|this, _, window, cx| this.submit_instance(window, cx))),
                 ),
         );
-        gallery::modal_backdrop().child(
+        gallery::modal_backdrop().child(motion::popup(
             div()
                 .id("instance-dialog")
                 .role(gpui::Role::Dialog)
@@ -714,6 +722,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, tr("关闭"))
                                 .id("instance-close")
+                                .press_feedback()
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
                                 ),
@@ -725,6 +734,7 @@ impl DawnAppView {
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
+                        .smooth_scroll("instance-form", &self.scrollers, cx)
                         .child(
                             div()
                                 .flex()
@@ -735,6 +745,9 @@ impl DawnAppView {
                         ),
                 )
                 .child(footer),
-        )
+            "instance-dialog-enter",
+            self.modal_closing,
+            &self.state.theme,
+        ))
     }
 }

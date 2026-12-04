@@ -182,6 +182,7 @@ impl DawnAppView {
                 .gap(px(6.))
                 .child(disclosure_chevron(expanded, t.text))
                 .id(("city-expand", index))
+                .press_feedback()
                 .role(gpui::Role::Button)
                 .aria_label(format!(
                     "{} · {}",
@@ -211,6 +212,7 @@ impl DawnAppView {
             header = header.child(
                 secondary_button(&self.state.theme, tr("继续城市"))
                     .id(("launch-city", index))
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Err(error) = this.launch_tracked_game(box_id) {
                             this.state.status = error;
@@ -432,7 +434,11 @@ impl DawnAppView {
                 )
             }
         };
-        panel = panel.child(detail);
+        panel = panel.child(detail.with_animation(
+            ("city-detail-enter", index),
+            Animation::new(millis(140)).with_easing(ease_out_quint()),
+            |el, d| el.opacity(d).relative().top(px(4. * (1. - d))),
+        ));
         panel
     }
     fn open_resource_gallery(

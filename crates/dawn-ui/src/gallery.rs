@@ -111,14 +111,36 @@ impl Viewer {
 
 impl DawnAppView {
     pub(super) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal_closing {
+            return;
+        }
+        if let Some(focus) = self.return_focus.take() {
+            window.focus(&focus, cx);
+        }
+        if !self.state.settings.motion {
+            self.finish_modal_close();
+            cx.notify();
+            return;
+        }
+        self.modal_closing = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(millis(120)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.finish_modal_close();
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+    fn finish_modal_close(&mut self) {
+        motion::cancel(&self.scrollers);
+        motion::clear_modal(&self.scrollers);
         self.notifications_open = false;
         self.gallery = None;
         self.instance_form = None;
         self.playset_form = None;
-        if let Some(focus) = self.return_focus.take() {
-            window.focus(&focus, cx);
-        }
-        cx.notify();
+        self.modal_closing = false;
     }
     pub(super) fn gallery_grid(&self, images: Vec<GalleryImage>, cx: &mut Context<Self>) -> Div {
         let t = self.state.theme.tokens;
@@ -221,6 +243,7 @@ impl DawnAppView {
             .child(
                 secondary_button(&self.state.theme, tr("上一张"))
                     .id("gallery-previous")
+                    .press_feedback()
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(v) = &mut this.gallery {
                             v.navigate(-1);
@@ -239,6 +262,7 @@ impl DawnAppView {
             .child(
                 secondary_button(&self.state.theme, tr("下一张"))
                     .id("gallery-next")
+                    .press_feedback()
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(v) = &mut this.gallery {
                             v.navigate(1);
@@ -246,7 +270,7 @@ impl DawnAppView {
                         cx.notify();
                     })),
             );
-        modal_backdrop().child(
+        modal_backdrop().child(motion::popup(
             div()
                 .id("gallery-dialog")
                 .role(gpui::Role::Dialog)
@@ -326,6 +350,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, tr("关闭"))
                                 .id("gallery-close")
+                                .press_feedback()
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
                                 ),
@@ -462,6 +487,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, "−")
                                 .id("gallery-zoom-out")
+                                .press_feedback()
                                 .role(gpui::Role::Button)
                                 .aria_label(tr("缩小"))
                                 .focusable()
@@ -479,6 +505,7 @@ impl DawnAppView {
                                 &format!("{:.0}%", viewer.transform.zoom * 100.),
                             )
                             .id("gallery-zoom-reset")
+                            .press_feedback()
                             .role(gpui::Role::Button)
                             .aria_label(tr("重置缩放"))
                             .focusable()
@@ -493,6 +520,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, "+")
                                 .id("gallery-zoom-in")
+                                .press_feedback()
                                 .role(gpui::Role::Button)
                                 .aria_label(tr("放大"))
                                 .focusable()
@@ -516,14 +544,18 @@ impl DawnAppView {
                             "滚轮缩放 · 按住拖动平移 · ← / → 翻页 · + / − 缩放 · 0 重置 · Esc 关闭",
                         )),
                 ),
-        )
+            "gallery-dialog-enter",
+            self.modal_closing,
+            &self.state.theme,
+        ))
     }
 }
 pub(super) fn modal_backdrop() -> Div {
     div()
         .absolute()
         .inset_0()
-        .bg(gpui::rgba(0x000000B8))
+        .bg(gpui::rgba(0x00000090))
+        .backdrop_blur(px(3.))
         .flex()
         .items_center()
         .justify_center()

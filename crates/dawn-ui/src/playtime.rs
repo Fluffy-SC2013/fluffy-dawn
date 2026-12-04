@@ -131,6 +131,7 @@ impl DawnAppView {
         }
         play_button(&self.state.theme, true)
             .id("launch-game")
+            .press_feedback()
             .role(gpui::Role::Button)
             .focusable()
             .tab_stop(true)

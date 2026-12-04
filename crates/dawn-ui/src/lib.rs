@@ -1,5 +1,7 @@
 use dawn_app::catalog::{self, Category};
 mod gallery;
+mod motion;
+use motion::{PressFeedback, SmoothScroll};
 mod i18n;
 mod instances;
 mod notifications;
@@ -25,6 +27,9 @@ use gpui::{
 pub struct DawnAppView {
     state: DawnState,
     page_generation: usize,
+    scrollers: motion::Scrollers,
+    scroller_generation: usize,
+    modal_closing: bool,
     playtime: dawn_app::playtime::Playtime,
     onboarding_locale: String,
     onboarding_accent: AccentPreset,
@@ -62,24 +67,29 @@ impl DawnAppView {
         let onboarding_locale = state.settings.locale.clone();
         let onboarding_accent = state.settings.accent;
         cx.spawn(async move |this, cx| {
+            let mut frame_delay = millis(33);
             loop {
-                cx.background_executor().timer(millis(33)).await;
-                if this
-                    .update(cx, |this, cx| {
-                        if !this.state.notifications.popups.is_empty() {
-                            this.state
-                                .notifications
-                                .popups
-                                .retain(|(_, start, _)| start.elapsed().as_secs_f32() < 3.);
-                            if this.state.notifications.popups.is_empty() {
-                                this.state.dismiss_toast();
-                            }
-                            cx.notify();
+                cx.background_executor().timer(frame_delay).await;
+                let result = this.update(cx, |this, cx| {
+                    if motion::advance(&this.scrollers, this.state.settings.motion) {
+                        cx.notify();
+                    }
+                    if !this.state.notifications.popups.is_empty() {
+                        this.state
+                            .notifications
+                            .popups
+                            .retain(|(_, start, _)| start.elapsed().as_secs_f32() < 3.);
+                        if this.state.notifications.popups.is_empty() {
+                            this.state.dismiss_toast();
                         }
-                    })
-                    .is_err()
-                {
-                    break;
+                        cx.notify();
+                    }
+                    motion::animating(&this.scrollers)
+                        || !this.state.notifications.popups.is_empty()
+                });
+                match result {
+                    Ok(active) => frame_delay = millis(if active { 16 } else { 33 }),
+                    Err(_) => break,
                 }
             }
         })
@@ -91,6 +101,9 @@ impl DawnAppView {
             onboarding_accent,
             onboarding_error: None,
             page_generation: 0,
+            scrollers: Default::default(),
+            scroller_generation: 0,
+            modal_closing: false,
             content_category: Category::All,
             content_list_height: 360.,
             content_page: 0,
@@ -129,6 +142,7 @@ impl DawnAppView {
             languages = languages.child(
                 segment_button(theme, label, self.onboarding_locale == locale)
                     .id(("welcome-language", index as usize))
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.onboarding_locale = locale.into();
                         this.onboarding_error = None;
@@ -141,6 +155,7 @@ impl DawnAppView {
             colors = colors.child(
                 swatch_tile(theme, accent, self.onboarding_accent == accent)
                     .id(("welcome-accent", index))
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.onboarding_accent = accent;
                         this.state.theme = Theme::resolve(this.state.settings.look, accent)
@@ -247,6 +262,7 @@ impl DawnAppView {
             div().flex().child(
                 primary_button(theme, tr("进入 Dawn"))
                     .id("welcome-finish")
+                    .press_feedback()
                     .active(|s| s.opacity(0.84))
                     .on_click(cx.listener(|this, _, _, cx| {
                         match this
@@ -269,6 +285,7 @@ impl DawnAppView {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .smooth_scroll("onboarding", &self.scrollers, cx)
                 .p(px(36.))
                 .child(
                     div().w_full().flex().justify_center().child(
@@ -292,7 +309,8 @@ impl DawnAppView {
             .flex_none()
             .flex()
             .items_center()
-            .bg(rgb(t.surface))
+            .bg(motion::glass_background(&self.state.theme, true))
+            .backdrop_blur(px(8.))
             .child(
                 div()
                     .id("window-drag")
@@ -348,18 +366,19 @@ impl DawnAppView {
     }
 
     fn header(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.state.theme.tokens;
         let mut nav = div()
             .flex()
             .items_center()
             .gap(px(6.))
             .p(px(6.))
             .rounded_xl()
-            .bg(rgb(t.surface));
+            .bg(motion::glass_background(&self.state.theme, true))
+            .backdrop_blur(px(8.));
         for (index, page) in Page::ALL.into_iter().enumerate() {
             nav = nav.child(
                 segment_button(&self.state.theme, tr(page.title()), self.state.page == page)
                     .id(("navigation", index))
+                    .press_feedback()
                     .active(|s| s.opacity(0.84))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.page_generation += 1;
@@ -392,6 +411,7 @@ impl DawnAppView {
                             },
                         )
                         .id("switch-language")
+                        .press_feedback()
                         .active(|s| s.opacity(0.84))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.state.toggle_locale();
@@ -526,6 +546,7 @@ impl DawnAppView {
                                     .flex_none()
                                     .whitespace_nowrap()
                                     .id("home-instance-settings")
+                                    .press_feedback()
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         let id = this.state.settings.active_instance.clone();
                                         this.open_instance_form(id.as_deref(), window, cx);
@@ -536,6 +557,7 @@ impl DawnAppView {
                                     .flex_none()
                                     .whitespace_nowrap()
                                     .id("home-game-folder")
+                                    .press_feedback()
                                     .active(|s| s.opacity(0.84))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.state.status =
@@ -562,6 +584,7 @@ impl DawnAppView {
                 .child(
                     text_button(&self.state.theme, tr("查看全部 →"))
                         .id("all-cities")
+                        .press_feedback()
                         .active(|s| s.opacity(0.84))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.state.set_page(Page::Saves);
@@ -599,6 +622,7 @@ impl DawnAppView {
             .child(
                 secondary_button(&self.state.theme, tr("浏览模组 →"))
                     .id("browse-mods")
+                    .press_feedback()
                     .active(|s| s.opacity(0.84))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.state.set_page(Page::Mods);
@@ -629,6 +653,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(&self.state.theme, tr("重新扫描"))
                             .id("home-rescan")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.refresh();
@@ -689,6 +714,7 @@ impl DawnAppView {
                     self.content_category == category,
                 )
                 .id(("content-category", index))
+                .press_feedback()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.content_category = category;
                     this.content_page = 0;
@@ -740,6 +766,7 @@ impl DawnAppView {
                             },
                         )
                         .id("content-import-scmod")
+                        .press_feedback()
                         .on_click(cx.listener(|this, _, window, cx| {
                             if this.content_busy {
                                 return;
@@ -819,6 +846,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(theme, tr("安装 .package"))
                             .id("content-install")
+                            .press_feedback()
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.start_native_package_install(window, cx);
                             })),
@@ -826,6 +854,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(theme, tr("重新扫描"))
                             .id("content-refresh")
+                            .press_feedback()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.refresh();
                                 this.content_page = 0;
@@ -867,6 +896,7 @@ impl DawnAppView {
                             },
                         )
                         .id("content-sort")
+                        .press_feedback()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.content_sort = (this.content_sort + 1) % 3;
                             this.content_page = 0;
@@ -883,6 +913,14 @@ impl DawnAppView {
             .h(px(self.content_list_height))
             .flex_none()
             .overflow_y_scroll()
+            .smooth_scroll(
+                format!(
+                    "mod-list-{}-{}-{}-{}",
+                    self.content_category as usize, page, self.content_sort, self.content_page_size
+                ),
+                &self.scrollers,
+                cx,
+            )
             .flex()
             .flex_col()
             .gap(px(5.));
@@ -1032,6 +1070,7 @@ impl DawnAppView {
             size_controls = size_controls.child(
                 segment_button(theme, &size.to_string(), self.content_page_size == size)
                     .id(("content-size", size))
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.content_page_size = size;
                         this.content_page = 0;
@@ -1045,6 +1084,7 @@ impl DawnAppView {
             pages_ui = pages_ui.child(
                 secondary_button(theme, tr("上一页"))
                     .id("content-prev")
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.content_page = page - 1;
                         this.content_selected = None;
@@ -1064,6 +1104,7 @@ impl DawnAppView {
             pages_ui = pages_ui.child(
                 segment_button(theme, &(number + 1).to_string(), number == page)
                     .id(("content-page", number))
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.content_page = number;
                         this.content_selected = None;
@@ -1075,6 +1116,7 @@ impl DawnAppView {
             pages_ui = pages_ui.child(
                 secondary_button(theme, tr("下一页"))
                     .id("content-next")
+                    .press_feedback()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.content_page = page + 1;
                         this.content_selected = None;
@@ -1092,6 +1134,14 @@ impl DawnAppView {
                 selected.map(|i| i.id.as_str()).unwrap_or("empty")
             )))
             .overflow_y_scroll()
+            .smooth_scroll(
+                format!(
+                    "mod-details-{}",
+                    selected.map(|i| i.id.as_str()).unwrap_or("empty")
+                ),
+                &self.scrollers,
+                cx,
+            )
             .min_w_0()
             .max_h(px(self.content_list_height + 155.))
             .w(px(280.))
@@ -1297,6 +1347,7 @@ impl DawnAppView {
                             },
                         )
                         .id("scmod-install")
+                        .press_feedback()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.start_scmod_install(hash.clone(), false, cx);
                         })),
@@ -1369,6 +1420,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(theme, tr("打开位置"))
                             .id(("content-open", index))
+                            .press_feedback()
                             .on_click(cx.listener({
                                 let path = path.clone();
                                 move |this, _, _, cx| {
@@ -1387,6 +1439,7 @@ impl DawnAppView {
                 detail = detail.child(
                     secondary_button(theme, tr("移除"))
                         .id("content-remove")
+                        .press_feedback()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Err(error) = this.state.remove_native_mod(&id) {
                                 this.state.status = error;
@@ -1464,6 +1517,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, tr("打开存档目录"))
                                 .id("saves-open-root")
+                                .press_feedback()
                                 .active(|s| s.opacity(0.84))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.state.status = match this.state.open_save_root() {
@@ -1476,6 +1530,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, tr("重新扫描"))
                                 .id("saves-refresh")
+                                .press_feedback()
                                 .active(|s| s.opacity(0.84))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.state.refresh();
@@ -1540,6 +1595,7 @@ impl DawnAppView {
                             .child(
                                 secondary_button(&self.state.theme, tr("打开"))
                                     .id(("region-open", index))
+                                    .press_feedback()
                                     .on_click(cx.listener({
                                         let region = region.clone();
                                         move |this, _, _, cx| {
@@ -1786,6 +1842,7 @@ impl DawnAppView {
                                 self.state.settings.motion,
                             )
                             .id("motion-full")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if !this.state.settings.motion {
@@ -1801,6 +1858,7 @@ impl DawnAppView {
                                 !self.state.settings.motion,
                             )
                             .id("motion-reduced")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if this.state.settings.motion {
@@ -1816,6 +1874,7 @@ impl DawnAppView {
                                 self.state.settings.gradients,
                             )
                             .id("gradients-toggle")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.toggle_gradients();
@@ -1825,6 +1884,7 @@ impl DawnAppView {
                         .child(
                             segment_button(&self.state.theme, tr("柔光"), self.state.settings.glow)
                                 .id("glow-toggle")
+                                .press_feedback()
                                 .active(|s| s.opacity(0.84))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.state.toggle_glow();
@@ -1868,6 +1928,7 @@ impl DawnAppView {
                                     self.state.settings.look == Look::Dark,
                                 )
                                 .id("look-dark")
+                                .press_feedback()
                                 .active(|s| s.opacity(0.84))
                                 .on_click(cx.listener(
                                     |this, _, window, cx| {
@@ -1884,6 +1945,7 @@ impl DawnAppView {
                                     self.state.settings.look == Look::Light,
                                 )
                                 .id("look-light")
+                                .press_feedback()
                                 .active(|s| s.opacity(0.84))
                                 .on_click(cx.listener(
                                     |this, _, window, cx| {
@@ -1935,6 +1997,7 @@ impl DawnAppView {
                                     self.state.settings.accent == accent,
                                 )
                                 .id(("accent", index))
+                                .press_feedback()
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
                                         this.state.set_accent(accent);
@@ -1974,6 +2037,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, tr("恢复默认"))
                                 .id("theme-reset")
+                                .press_feedback()
                                 .active(|s| s.opacity(0.84))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.state.reset_theme();
@@ -2025,6 +2089,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(&self.state.theme, tr("打开游戏目录"))
                             .id("settings-open-game")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.status = match this.state.open_game_dir() {
@@ -2037,6 +2102,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(&self.state.theme, tr("打开存档目录"))
                             .id("settings-open-saves")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.status = match this.state.open_save_root() {
@@ -2049,6 +2115,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(&self.state.theme, tr("打开数据目录"))
                             .id("settings-open-data")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.status = match this.state.open_data_dir() {
@@ -2061,6 +2128,7 @@ impl DawnAppView {
                     .child(
                         secondary_button(&self.state.theme, tr("重新检测"))
                             .id("settings-refresh")
+                            .press_feedback()
                             .active(|s| s.opacity(0.84))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.refresh();
@@ -2139,7 +2207,7 @@ impl DawnAppView {
                         .gap(px(tk::space::SM))
                         .child(
                             secondary_button(&self.state.theme, tr("写入 / 刷新 .scp"))
-                                .id("settings-sync-scp")
+                                .id("settings-sync-scp").press_feedback()
 .active(|s| s.opacity(0.84))
 .on_click(cx.listener(|this, _, _, cx| {
                                     let _ = this.state.sync_scp();
@@ -2148,7 +2216,7 @@ impl DawnAppView {
                         )
                         .child(
                             secondary_button(&self.state.theme, tr("打开 .scp 目录"))
-                                .id("settings-open-scp")
+                                .id("settings-open-scp").press_feedback()
 .active(|s| s.opacity(0.84))
 .on_click(cx.listener(|this, _, _, cx| {
                                     this.state.status = match this.state.open_scp_dir() {
@@ -2244,6 +2312,10 @@ impl DawnAppView {
 
 impl Render for DawnAppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.scroller_generation != self.page_generation {
+            motion::reset_page(&self.scrollers);
+            self.scroller_generation = self.page_generation;
+        }
         if !self.state.settings.onboarding_complete {
             i18n::set_locale(&self.onboarding_locale);
             i18n::set_gradients(self.state.settings.gradients);
@@ -2302,8 +2374,13 @@ impl Render for DawnAppView {
         }
         let page = content.child(self.page(window, cx)).with_animation(
             ("page", self.page_generation),
-            Animation::new(millis(360)).with_easing(ease_out_quint()),
-            |element, delta| element.opacity(delta).mt(px(24. * (1.0 - delta))),
+            Animation::new(millis(220)).with_easing(ease_out_quint()),
+            |element, delta| {
+                element
+                    .opacity(delta)
+                    .relative()
+                    .top(px(10. * (1.0 - delta)))
+            },
         );
 
         let mut root = div()
@@ -2347,6 +2424,7 @@ impl Render for DawnAppView {
                                 .min_w_0()
                                 .min_h_0()
                                 .overflow_y_scroll()
+                                .smooth_scroll("main-page", &self.scrollers, cx)
                                 .px(px(tk::space::SECTION))
                                 .py(px(tk::space::XXL))
                                 .child(div().w_full().flex().justify_center().child(page)),
@@ -2355,6 +2433,14 @@ impl Render for DawnAppView {
             );
 
         if let Some((popup_id, started, toast)) = toast {
+            let elapsed = started.elapsed().as_secs_f32();
+            let visibility = if self.state.settings.motion {
+                (elapsed / 0.16)
+                    .clamp(0., 1.)
+                    .min(((3. - elapsed) / 0.14).clamp(0., 1.))
+            } else {
+                1.
+            };
             let depth = popups.len().saturating_sub(1).min(2);
             for layer in (1..=depth).rev() {
                 root = root.child(
@@ -2365,7 +2451,8 @@ impl Render for DawnAppView {
                         .w(px(440. - layer as f32 * 20.))
                         .h(px(64.))
                         .rounded_lg()
-                        .bg(rgb(t.surface_elevated))
+                        .bg(motion::glass_background(&self.state.theme, true))
+                        .backdrop_blur(px(8.))
                         .border_1()
                         .border_color(rgb(t.border))
                         .shadow_md(),
@@ -2380,7 +2467,8 @@ impl Render for DawnAppView {
             root = root.child(
                 div()
                     .absolute()
-                    .right(px(tk::space::XXL))
+                    .right(px(tk::space::XXL + 10. * (1. - visibility)))
+                    .opacity(visibility)
                     .bottom(px(24.))
                     .w(px(440.))
                     .max_h(px(
@@ -2388,9 +2476,11 @@ impl Render for DawnAppView {
                     ))
                     .id("notification-toast")
                     .overflow_y_scroll()
+                    .smooth_scroll("toast", &self.scrollers, cx)
                     .p(px(tk::space::LG))
                     .rounded_lg()
-                    .bg(rgb(t.surface_elevated))
+                    .bg(motion::glass_background(&self.state.theme, true))
+                    .backdrop_blur(px(8.))
                     .border_1()
                     .border_color(rgb(color))
                     .shadow_md()
@@ -2460,6 +2550,7 @@ impl Render for DawnAppView {
                             panel.child(
                                 secondary_button(&self.state.theme, tr("仍然安装（跳过未验证项）"))
                                     .id("scmod-dependency-override")
+                                    .press_feedback()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         if let Some((hash, instance)) = this.dependency_retry.take()
                                         {
@@ -2482,19 +2573,47 @@ impl Render for DawnAppView {
         }
 
         if self.notifications_open {
-            root = root.child(self.notification_panel(window, cx));
+            root = root.child(motion::modal_layer(
+                self.notification_panel(window, cx),
+                "notification-modal",
+                self.modal_closing,
+            ));
         }
         if self.playset_menu.is_some() {
             root = root.child(self.playset_context_menu(cx));
         }
         if self.gallery.is_some() {
-            root = root.child(self.gallery_dialog(window, cx));
+            root = root.child(motion::modal_layer(
+                self.gallery_dialog(window, cx),
+                "gallery-modal",
+                self.modal_closing,
+            ));
         }
         if self.instance_form.is_some() {
-            root = root.child(self.instance_dialog(window, cx));
+            root = root.child(motion::modal_layer(
+                self.instance_dialog(window, cx),
+                "instance-modal",
+                self.modal_closing,
+            ));
         }
         if self.playset_form.is_some() {
-            root = root.child(self.playset_dialog(window, cx));
+            root = root.child(motion::modal_layer(
+                self.playset_dialog(window, cx),
+                "playset-modal",
+                self.modal_closing,
+            ));
+        }
+        if self.modal_closing {
+            root = root
+                .capture_key_down(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_scroll_wheel(|_, _, cx| cx.stop_propagation()),
+                );
         }
         root
     }
@@ -2516,7 +2635,11 @@ fn card(theme: &Theme) -> Div {
     div()
         .p(px(tk::space::XL))
         .rounded_xl()
-        .bg(rgb(t.surface))
+        .bg(motion::glass_background(theme, false))
+        .backdrop_blur(px(5.))
+        .border_1()
+        .border_color(gpui::rgba((t.border << 8) | 0x85))
+        .shadow_sm()
         .flex()
         .flex_col()
         .gap(px(tk::space::MD))
@@ -2657,6 +2780,8 @@ fn primary_button(theme: &Theme, label: &str) -> Div {
         .items_center()
         .justify_center()
         .cursor_pointer()
+        .relative()
+        .top(px(0.))
         .shadow_sm()
         .hover(move |style| style.bg(rgb(t.primary_hover)))
         .transitions(|transitions| {
@@ -2702,6 +2827,8 @@ fn secondary_button(theme: &Theme, label: &str) -> Div {
         .items_center()
         .justify_center()
         .cursor_pointer()
+        .relative()
+        .top(px(0.))
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions
@@ -2739,6 +2866,8 @@ fn text_button(theme: &Theme, label: &str) -> Div {
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(t.primary))
         .cursor_pointer()
+        .relative()
+        .top(px(0.))
         .hover(move |style| style.text_color(rgb(t.primary_hover)))
         .transitions(|transitions| transitions.text_color(millis(tk::motion::FAST)))
         .child(label.to_string())
@@ -2764,6 +2893,8 @@ fn segment_button(theme: &Theme, label: &str, selected: bool) -> Div {
         .items_center()
         .justify_center()
         .cursor_pointer()
+        .relative()
+        .top(px(0.))
         .hover(move |style| {
             style.bg(rgb(if selected {
                 t.accent_weak
@@ -2799,6 +2930,8 @@ fn swatch_tile(theme: &Theme, accent: AccentPreset, selected: bool) -> Div {
         .border_1()
         .border_color(rgb(if selected { t.primary } else { t.border }))
         .cursor_pointer()
+        .relative()
+        .top(px(0.))
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions

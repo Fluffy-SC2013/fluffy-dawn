@@ -89,6 +89,7 @@ impl DawnAppView {
             options = options.child(
                 div()
                     .id(("playset-menu-item", index))
+                    .press_feedback()
                     .role(gpui::Role::MenuItem)
                     .aria_label(tr(label))
                     .h(px(36.))
@@ -131,7 +132,12 @@ impl DawnAppView {
                     .anchor(gpui::Anchor::TopRight)
                     .position(menu.position)
                     .snap_to_window_with_margin(px(12.))
-                    .child(options),
+                    .child(motion::popup(
+                        options,
+                        "playset-menu-enter",
+                        false,
+                        &self.state.theme,
+                    )),
             )
     }
     fn open_playset_delete(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -282,6 +288,7 @@ impl DawnAppView {
                 .child(
                     primary_button(&self.state.theme, tr("编辑播放集"))
                         .id("playset-detail-edit")
+                        .press_feedback()
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_playset(EditorMode::Edit(edit.clone()), window, cx)
                         })),
@@ -289,6 +296,7 @@ impl DawnAppView {
                 .child(
                     secondary_button(&self.state.theme, tr("克隆"))
                         .id("playset-detail-clone")
+                        .press_feedback()
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_playset(EditorMode::Clone(clone.clone()), window, cx)
                         })),
@@ -296,6 +304,7 @@ impl DawnAppView {
                 .child(
                     secondary_button(&self.state.theme, tr("删除"))
                         .id("playset-detail-delete")
+                        .press_feedback()
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_playset_delete(delete.clone(), window, cx)
                         })),
@@ -303,7 +312,7 @@ impl DawnAppView {
         } else {
             body = body.child(tr("播放集不存在，请重新扫描"));
         }
-        gallery::modal_backdrop().child(
+        gallery::modal_backdrop().child(motion::popup(
             div()
                 .id("playset-details")
                 .role(gpui::Role::Dialog)
@@ -344,6 +353,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, tr("关闭"))
                                 .id("playset-details-close")
+                                .press_feedback()
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
                                 ),
@@ -355,10 +365,14 @@ impl DawnAppView {
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
+                        .smooth_scroll("playset-details", &self.scrollers, cx)
                         .child(body),
                 )
                 .child(actions),
-        )
+            "playset-details-enter",
+            self.modal_closing,
+            &self.state.theme,
+        ))
     }
     fn open_playset(&mut self, mode: EditorMode, window: &mut Window, cx: &mut Context<Self>) {
         if self.content_busy && !matches!(&mode, EditorMode::View(_)) {
@@ -512,7 +526,7 @@ impl DawnAppView {
                 .child(div().flex().flex_col().gap(px(6.))
                     .child(section_title(&self.state.theme,instance.name.clone()))
                     .child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(if i18n::is_english(){format!("{} collections · This instance",self.state.playsets.len())} else {format!("{} 个播放集 · 当前实例",self.state.playsets.len())})))
-                .child(primary_button(&self.state.theme,tr("新建播放集")).id("playset-create").focusable().tab_stop(true)
+                .child(primary_button(&self.state.theme,tr("新建播放集")).id("playset-create").press_feedback().focusable().tab_stop(true)
                     .on_key_down(cx.listener(|this,event:&gpui::KeyDownEvent,window,cx|{if matches!(event.keystroke.key.as_str(),"enter"|"space") {this.open_playset(EditorMode::New,window,cx);cx.stop_propagation();}}))
                     .on_click(cx.listener(|this,_,window,cx|this.open_playset(EditorMode::New,window,cx)))))
             .child(banner(&self.state.theme,tr("保存配方，准备下一次游玩"),tr("查看详情、编辑成员与启用标记，或删除播放集。保存修改只更新配方，实际文件部署尚未开放。"),t.info));
@@ -633,6 +647,7 @@ impl DawnAppView {
                 .child(
                     secondary_button(&self.state.theme, tr("详情"))
                         .id(gpui::SharedString::from(format!("view-playset-{view_id}")))
+                        .press_feedback()
                         .role(gpui::Role::Button)
                         .focusable()
                         .tab_stop(true)
@@ -645,6 +660,7 @@ impl DawnAppView {
                 .child(
                     secondary_button(&self.state.theme, "")
                         .id(gpui::SharedString::from(format!("more-playset-{menu_id}")))
+                        .press_feedback()
                         .role(gpui::Role::Button)
                         .aria_label(tr("播放集更多操作"))
                         .aria_expanded(self.playset_menu.as_ref().is_some_and(|m| m.id == menu_id))
@@ -707,7 +723,7 @@ impl DawnAppView {
             .child(div().text_size(px(12.)).line_height(relative(1.5)).text_color(rgb(t.text_muted)).child(tr("选择由 Dawn 管理的已安装模组。未登记的 package 不会被移动；克隆会保留成员的启用标记。")))
             .child(div().flex().items_center().justify_between().gap(px(8.))
                 .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(if i18n::is_english(){format!("Selected mods: {}",form.members.len())} else {format!("已选模组：{}",form.members.len())}))
-                .child(text_button(&self.state.theme,tr("清空选择")).id("playset-clear-members").on_click(cx.listener(|this,_,_,cx|{if let Some(f)=&mut this.playset_form {f.members.clear();}cx.notify();}))));
+                .child(text_button(&self.state.theme,tr("清空选择")).id("playset-clear-members").press_feedback().on_click(cx.listener(|this,_,_,cx|{if let Some(f)=&mut this.playset_form {f.members.clear();}cx.notify();}))));
         if form
             .id
             .as_ref()
@@ -905,6 +921,7 @@ impl DawnAppView {
                     },
                 )
                 .id("playset-delete")
+                .press_feedback()
                 .on_click(cx.listener(|this, _, window, cx| {
                     let Some(form) = &mut this.playset_form else {
                         return;
@@ -955,17 +972,19 @@ impl DawnAppView {
                 .child(
                     secondary_button(&self.state.theme, tr("取消"))
                         .id("playset-cancel")
+                        .press_feedback()
                         .on_click(cx.listener(|this, _, window, cx| this.close_modal(window, cx))),
                 )
                 .child(
                     primary_button(&self.state.theme, tr("保存配方"))
                         .id("playset-save")
+                        .press_feedback()
                         .on_click(
                             cx.listener(|this, _, window, cx| this.save_playset_form(window, cx)),
                         ),
                 ),
         );
-        gallery::modal_backdrop().child(
+        gallery::modal_backdrop().child(motion::popup(
             div()
                 .id("playset-dialog")
                 .role(gpui::Role::Dialog)
@@ -1022,6 +1041,7 @@ impl DawnAppView {
                         .child(
                             secondary_button(&self.state.theme, tr("关闭"))
                                 .id("playset-close")
+                                .press_feedback()
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
                                 ),
@@ -1033,10 +1053,14 @@ impl DawnAppView {
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
+                        .smooth_scroll("playset-form", &self.scrollers, cx)
                         .child(body),
                 )
                 .child(footer),
-        )
+            "playset-dialog-enter",
+            self.modal_closing,
+            &self.state.theme,
+        ))
     }
 }
 fn checkmark(color: u32) -> impl IntoElement {
