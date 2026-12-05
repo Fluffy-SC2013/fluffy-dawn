@@ -5,9 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-openscp-sdk = { version = "=0.2.1", default-features = false, features = ["distribution", "save", "launch"] }
+openscp-sdk = { version = "0.3", default-features = false, features = ["distribution", "save", "launch"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 semver = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+
+[dev-dependencies]
+openscp-sdk = { version = "0.3", default-features = false, features = ["package"] }

@@ -308,6 +308,37 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
     }
     result
 }
+/// Inventory names come from the same verified manifest contract as SDK deployment.
+/// Hosts must not reconstruct native names from a policy while ignoring extensions.
+pub fn native_install_names(
+    package: &ImportedMod,
+    root: &Path,
+) -> Result<BTreeMap<String, String>> {
+    if !safe_hash(&package.archive_hash) {
+        return Err("Invalid archive identity".into());
+    }
+    let archive = scmod::verify(
+        fs::File::open(root.join(&package.archive_hash).join("content.scmod")).map_err(error)?,
+        &limits(),
+        &Default::default(),
+    )
+    .map_err(error)?;
+    if archive.report().archive_sha256.as_str() != package.archive_hash {
+        return Err("Cached archive changed".into());
+    }
+    archive
+        .manifest()
+        .files
+        .iter()
+        .filter(|file| file.target == Target::GameData)
+        .map(|file| {
+            Ok((
+                file.path.clone(),
+                scmod::install::native_install_name(file, &archive.manifest().extensions)?,
+            ))
+        })
+        .collect()
+}
 pub fn stage_payloads(package: &ImportedMod, root: &Path, destination: &Path) -> Result<()> {
     if !safe_hash(&package.archive_hash) {
         return Err("Invalid archive identity".into());

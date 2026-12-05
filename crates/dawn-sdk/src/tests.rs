@@ -8,16 +8,20 @@ use std::{
 };
 
 fn root(label: &str) -> PathBuf {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tmp/sdk-tests-20261203")
-        .join(format!(
-            "{label}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+    let path = PathBuf::from(std::env::var_os("TMP").unwrap_or_else(|| {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tmp")
+            .into_os_string()
+    }))
+    .join("dawn-sdk-compat-tests")
+    .join(format!(
+        "{label}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
     fs::create_dir_all(&path).unwrap();
     path.canonicalize().unwrap()
 }
@@ -28,16 +32,29 @@ impl ArtifactSource for Sources {
     }
 }
 fn fixture(root: &std::path::Path, media: bool) -> PathBuf {
-    let bytes = b"DBPF synthetic fixture payload".to_vec();
+    fixture_kind(root, media, "building", "content-addressed")
+}
+fn fixture_kind(root: &std::path::Path, media: bool, kind: &str, policy: &str) -> PathBuf {
+    let bytes = openscp_sdk::package::write_uncompressed_overlay(&[
+        openscp_sdk::package::OverlayEntry::new(
+            openscp_sdk::package::ResourceId {
+                type_id: 1,
+                group: 2,
+                instance: 3,
+            },
+            b"synthetic native payload",
+        ),
+    ])
+    .unwrap();
     let hash = Sha256Digest::of(&bytes);
     let path = format!("payload/packages/{}", hash.package_name());
     let mut sources = Sources(BTreeMap::from([(path.clone(), bytes.clone())]));
     let mut files = vec![
-        serde_json::json!({"path":path,"sha256":hash,"size":bytes.len(),"kind":"dbpf-package","role":"building-main","target":"game-data","install_policy":"resource-deploy","naming_policy":"content-addressed"}),
+        serde_json::json!({"path":path,"sha256":hash,"size":bytes.len(),"kind":"dbpf-package","role":"building-main","target":"game-data","install_policy":"resource-deploy","naming_policy":policy}),
     ];
     let mut manifest = serde_json::json!({"format":"openscp.distribution","format_version":1,"id":"org.dawn.fixture","version":"1.2.3",
         "name":{"zh-CN":"测试模组","en-US":"Fixture mod"},"description":{"zh-CN":"用于测试媒体展示。","en-US":"Presentation fixture."},
-        "authors":[{"name":"Dawn tests"}],"license":"MIT","content_kinds":["building"],
+        "authors":[{"name":"Dawn tests"}],"license":"MIT","content_kinds":[kind],
         "runtime":{"game":{"id":"simcity-2013","platforms":["windows-x86"],"build_ids":["fixture-build"],"required_products":["base"]}}});
     if media {
         for (index, name) in [
@@ -241,4 +258,84 @@ fn home_and_stock_saves_ignore_map_receipts_but_matching_map_saves_verify_fronta
     );
     assert!(select_launch_executable(&data, &stock, Some(123), &[123]).is_err());
     assert_eq!(fs::read(&stock).unwrap(), b"stock");
+}
+
+#[test]
+fn future_mod_types_and_priorities_import_without_consumer_dispatch_changes() {
+    for kind in ["camera", "picture-filter", "org.future.weather-controller"] {
+        let root = root("future-kind");
+        let library = root.join("library");
+        let package =
+            import_archive(&fixture_kind(&root, false, kind, "priority:17"), &library).unwrap();
+        assert_eq!(package.kinds, vec![kind]);
+        assert_eq!(package.files[0].naming, "priority:17");
+        assert!(
+            native_install_names(&package, &library)
+                .unwrap()
+                .values()
+                .all(|name| name.starts_with("000_00017_"))
+        );
+        assert_eq!(localized(&package.name, "en-US"), "Fixture mod");
+        assert_eq!(load_library(&library)[0].kinds, vec![kind]);
+    }
+}
+
+#[test]
+fn legacy_filter_inventory_names_match_actual_sdk_deployment() {
+    let root = root("legacy-filter-names");
+    let path = fixture(&root, false);
+    let mut source = codec::verify(
+        fs::File::open(&path).unwrap(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    let mut manifest = source.manifest().clone();
+    manifest.extensions.insert(
+        "org.openscp.picture-filters".into(),
+        serde_json::json!({"version":1}),
+    );
+    let mut bytes = Vec::new();
+    let payload = manifest.files[0].path.clone();
+    source
+        .copy_file(&payload, &mut bytes, &Default::default())
+        .unwrap();
+    let mut sources = Sources(BTreeMap::from([(payload.clone(), bytes)]));
+    let (archive, _) = codec::write(
+        Cursor::new(Vec::new()),
+        &manifest,
+        &mut sources,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    fs::write(&path, archive.into_inner()).unwrap();
+    let library = root.join("library");
+    let package = import_archive(&path, &library).unwrap();
+    let names = native_install_names(&package, &library).unwrap();
+    let game = root.join("game/SimCityData");
+    let saves = root.join("saves");
+    fs::create_dir_all(&game).unwrap();
+    fs::create_dir_all(&saves).unwrap();
+    let plan = prepare_archive(
+        &library.join(&package.archive_hash).join("content.scmod"),
+        &InstallTargets {
+            game_data: game,
+            saves,
+            updates: Default::default(),
+        },
+        &root.join("stage"),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        names[&payload],
+        plan.files[0]
+            .destination
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+    );
+    assert!(names[&payload].starts_with("000_0_PictureFilters_"));
 }

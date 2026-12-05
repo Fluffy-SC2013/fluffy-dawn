@@ -174,16 +174,20 @@ mod tests {
     }
     #[test]
     fn city_binding_latest_snapshot_zero_layer_and_read_only_output() {
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tmp/save-preview-tests")
-            .join(format!(
-                "{}-{}",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos()
-            ));
+        let root = std::path::PathBuf::from(std::env::var_os("TMP").unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tmp")
+                .into_os_string()
+        }))
+        .join("dawn-save-preview-tests")
+        .join(format!(
+            "{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         fs::create_dir_all(root.join("misc")).unwrap();
         fs::create_dir_all(root.join("1026")).unwrap();
         let metadata = br#"{"boxes":[{"type":"CITY","id":"415","uid":"1026","isClaimed":true,"ticks":57,"resources":{}},{"type":"CITY","id":"416","uid":"1027","isClaimed":false}]}"#;

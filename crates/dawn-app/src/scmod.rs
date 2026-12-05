@@ -340,9 +340,13 @@ impl DawnState {
                 })
                 .collect()
         };
+        let native_names = dawn_sdk::native_install_names(&package, &library)?;
         let mut files = Vec::new();
         for payload in &package.files {
-            let name = dawn_sdk::install_name(&payload.digest, &payload.naming)?;
+            let name = native_names
+                .get(&payload.path)
+                .ok_or("Cached payload plan changed")?
+                .clone();
             let path = target.join(&name);
             if path.exists()
                 || files
@@ -492,13 +496,17 @@ mod tests {
         let Some(archive) = std::env::var_os("OPENSCP_MAP_SCMOD").map(PathBuf::from) else {
             return;
         };
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tmp/scmod-install-20261204")
-            .join(format!(
-                "dawn-entry-{}-{}",
-                std::process::id(),
-                platform::format::now_ms()
-            ));
+        let root = PathBuf::from(std::env::var_os("TMP").unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tmp")
+                .into_os_string()
+        }))
+        .join("dawn-scmod-entry-tests")
+        .join(format!(
+            "dawn-entry-{}-{}",
+            std::process::id(),
+            platform::format::now_ms()
+        ));
         let game = root.join("game");
         let target = game.join("SimCityData");
         let saves = root.join("saves");
@@ -600,15 +608,104 @@ mod tests {
             stock_bytes
         );
     }
+
     #[test]
-    fn deployment_rolls_back_on_commit_failure_and_never_overwrites_existing_content() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tmp/sdk-deployment-20261203")
-            .join(format!(
-                "{}-{}",
+    fn registry_sdk_future_and_legacy_filter_install_names_match_host_inventory() {
+        let Some(archives) = std::env::var_os("OPENSCP_COMPAT_SCMODS") else {
+            return;
+        };
+        let archives: Vec<PathBuf> =
+            serde_json::from_slice(archives.to_string_lossy().as_bytes()).unwrap();
+        for archive in archives {
+            let root = PathBuf::from(std::env::var_os("TMP").unwrap()).join(format!(
+                "dawn-sdk-normal-entry-{}-{}",
                 std::process::id(),
                 platform::format::now_ms()
             ));
+            let game = root.join("game");
+            let target = game.join("SimCityData");
+            let saves = root.join("saves");
+            let data_dir = root.join("data");
+            fs::create_dir_all(&target).unwrap();
+            fs::create_dir_all(game.join("SimCity")).unwrap();
+            fs::create_dir_all(&saves).unwrap();
+            fs::create_dir_all(&data_dir).unwrap();
+            fs::copy(
+                std::env::var_os("OPENSCP_STOCK_EXE").unwrap(),
+                game.join("SimCity/SimCity.exe"),
+            )
+            .unwrap();
+            let settings = Settings {
+                instances: vec![GameInstance {
+                    id: "test".into(),
+                    name: "Test".into(),
+                    game_root: game.to_string_lossy().into(),
+                    save_root: saves.to_string_lossy().into(),
+                    version_label: String::new(),
+                    icon: 0,
+                    custom_icon: None,
+                }],
+                active_instance: Some("test".into()),
+                ..Default::default()
+            };
+            let scan = instances::scan_selected(&settings);
+            let (scp, native_mods, installed) = read_scp(&scan);
+            let (playsets, playset) = playsets::load_selected(&scan);
+            let settings_path = data_dir.join("settings.json");
+            let mut state = DawnState {
+                page: Page::Mods,
+                theme: Theme::resolve(settings.look, settings.accent),
+                settings,
+                scan,
+                notifications: NotificationCenter::load(&data_dir),
+                data_dir: data_dir.clone(),
+                settings_path: settings_path.clone(),
+                sdk: Sdk,
+                status: String::new(),
+                playset,
+                playsets,
+                scp,
+                native_mods,
+                installed,
+                library: vec![],
+                presentations: vec![],
+                toast: None,
+                store: SettingsStore::new(settings_path),
+            };
+
+            let package = dawn_sdk::import_archive(&archive, &data_dir.join("scmod")).unwrap();
+            state
+                .install_scmod_with_options(&package.archive_hash, true)
+                .unwrap();
+            let record = dawn_scp::read(&game).unwrap();
+            let module = record
+                .installed
+                .iter()
+                .find(|m| m.id == package.id)
+                .unwrap();
+            assert_eq!(module.files.len(), package.files.len());
+            for file in &module.files {
+                assert!(file.install_name.starts_with("000_"));
+                assert_eq!(
+                    dawn_sdk::hash_file(&game.join(&file.install_path)).unwrap(),
+                    file.sha256
+                );
+            }
+        }
+    }
+    #[test]
+    fn deployment_rolls_back_on_commit_failure_and_never_overwrites_existing_content() {
+        let root = PathBuf::from(std::env::var_os("TMP").unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tmp")
+                .into_os_string()
+        }))
+        .join("dawn-deployment-tests")
+        .join(format!(
+            "{}-{}",
+            std::process::id(),
+            platform::format::now_ms()
+        ));
         let stage = root.join("stage");
         let target = root.join("game/SimCityData");
         fs::create_dir_all(&stage).unwrap();
