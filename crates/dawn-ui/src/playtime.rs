@@ -185,7 +185,7 @@ impl DawnAppView {
             tr("启动器累计游玩"),
             duration_text(self.playtime.total_ms(id))
         );
-        if self.playtime.owned(id) {
+        if self.playtime.states.get(id) == Some(&ProcessState::Running) {
             value.push_str(&format!(
                 " · {} {}",
                 tr("本次已确认"),
