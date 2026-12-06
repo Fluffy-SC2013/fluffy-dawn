@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use dawn_ui::DawnAppView;
 use gpui::{
@@ -20,7 +20,7 @@ fn main() {
                     traffic_light_position: None,
                 }));
 
-            cx.open_window(options, |_window, cx| cx.new(|_cx| DawnAppView::new()))
+            cx.open_window(options, |_window, cx| cx.new(DawnAppView::new))
                 .expect("failed to open fluffy-dawn window");
             cx.activate(true);
         });

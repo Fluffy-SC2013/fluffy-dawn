@@ -30,6 +30,14 @@ pub enum Health {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SaveCity {
+    pub name: Option<String>,
+    pub box_id: Option<u64>,
+    pub population: Option<i64>,
+    pub simoleons: Option<i64>,
+    pub mayor_rating: Option<i64>,
+    pub abandoned: Option<bool>,
+    pub ticks: Option<u64>,
+    pub last_played_ms: Option<i64>,
     pub slot: String,
     pub uid: Option<u32>,
     pub claimed: Option<bool>,
@@ -38,6 +46,7 @@ pub struct SaveCity {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SaveRegion {
+    pub name: Option<String>,
     pub region_guid: String,
     pub box_id: String,
     pub path: String,
@@ -78,6 +87,7 @@ pub struct DiagnosticItem {
 
 #[derive(Clone, Debug)]
 pub struct PlaysetSummary {
+    pub is_builtin: bool,
     pub name: String,
     pub active: bool,
     pub member_count: usize,
@@ -87,6 +97,7 @@ pub struct PlaysetSummary {
 impl Default for PlaysetSummary {
     fn default() -> Self {
         Self {
+            is_builtin: true,
             name: "原版体验".into(),
             active: true,
             member_count: 0,

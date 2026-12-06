@@ -1,0 +1,162 @@
+use serde::Deserialize;
+use std::{fs::File, io::Read, path::Path};
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SaveMetadata {
+    pub name: Option<String>,
+    pub template_name: Option<String>,
+    pub region_box_id: Option<u64>,
+    pub last_played_unix_ms: Option<u64>,
+    pub cities: Vec<CityMetadata>,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct CityMetadata {
+    pub box_id: u64,
+    pub slot_uid: u64,
+    pub name: Option<String>,
+    pub template_name: Option<String>,
+    pub claimed: Option<bool>,
+    pub abandoned: Option<bool>,
+    pub population: Option<i64>,
+    pub simoleons: Option<i64>,
+    pub mayor_rating: Option<i64>,
+    pub ticks: Option<u64>,
+    pub last_played_unix_ms: Option<u64>,
+    pub displayed_simoleons: Option<i64>,
+    pub residential_agents: Option<i64>,
+    pub created_unix_ms: Option<u64>,
+    pub updated_unix_ms: Option<u64>,
+    pub creator_id: Option<u64>,
+    pub position: Option<[f64; 3]>,
+    #[serde(default)]
+    pub resources: std::collections::BTreeMap<String, serde_json::Value>,
+}
+/// Parse the companion document through the SDK, without inspecting or editing saves.
+pub fn read_save_metadata(path: &Path) -> Result<SaveMetadata, String> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(|e| e.to_string())?
+        .take((2 << 20) + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    let summary = openscp_sdk::save::metadata::RegionSummary::parse(&bytes, 2 << 20, 1024)
+        .map_err(|e| format!("{}: {e}", e.code()))?;
+    serde_json::from_value(serde_json::to_value(summary).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+/// Constructing a launch plan never starts a process. Box IDs are not slot UIDs.
+pub fn launch_arguments(executable: &Path, box_id: Option<u64>) -> Result<Vec<String>, String> {
+    Ok(plan(executable, box_id)?
+        .args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect())
+}
+fn plan(executable: &Path, box_id: Option<u64>) -> Result<openscp_sdk::launch::LaunchPlan, String> {
+    use openscp_sdk::launch::{BoxId, LaunchPlan, Options, Target};
+    let target = match box_id {
+        Some(id) => Target::LoadBox(BoxId::try_from(id).map_err(|e| e.to_string())?),
+        None => Target::MainMenu,
+    };
+    LaunchPlan::direct(executable, target, Options::default()).map_err(|e| e.to_string())
+}
+pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<u32, String> {
+    let mut command = launch_command(executable, box_id)?;
+    if !executable.is_file() {
+        return Err("SimCity.exe is missing".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW; no console helper.
+    }
+    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    let pid = child.id();
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(pid)
+}
+
+// The installer verifies map-runtime executables before passing them here.
+// Use the SDK for target validation and arguments, while retaining the actual
+// runtime path and working directory (map runtimes have a different filename).
+fn launch_command(executable: &Path, box_id: Option<u64>) -> Result<std::process::Command, String> {
+    if !executable.is_absolute() {
+        return Err("Expected an absolute game executable path".into());
+    }
+    let directory = executable.parent().ok_or("Missing executable directory")?;
+    let arguments = launch_arguments(&directory.join("SimCity.exe"), box_id)?;
+    let mut command = std::process::Command::new(executable);
+    command.current_dir(directory).args(arguments);
+    Ok(command)
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+    #[test]
+    fn map_runtime_keeps_its_path_directory_and_box_arguments() {
+        let root = std::env::current_dir().unwrap().join("game with spaces");
+        let exe = root.join("SimCity-HalfCoast-8192-Frontage.exe");
+        let command = launch_command(&exe, Some(42)).unwrap();
+        assert_eq!(command.get_program(), exe.as_os_str());
+        assert_eq!(command.get_current_dir(), Some(root.as_path()));
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            vec!["-loadBox", "42"]
+        );
+        assert!(launch_command(&exe, Some(0)).is_err());
+        assert!(launch_command(Path::new("SimCity.exe"), None).is_err());
+        assert_eq!(
+            launch_command(&root.join("SimCity.exe"), None)
+                .unwrap()
+                .get_args()
+                .count(),
+            0
+        );
+    }
+}
+
+/// Home never consults the map-runtime receipt. City routing uses that city's
+/// snapshot environment, not the mere presence of an installed map package.
+pub fn select_launch_executable(
+    data: &Path,
+    stock: &Path,
+    city_environment: Option<u32>,
+    map_environments: &[u32],
+) -> Result<std::path::PathBuf, String> {
+    let stock = stock
+        .canonicalize()
+        .map_err(|_| "未找到游戏主程序，请检查游戏根目录。".to_string())?;
+    if !stock.is_file()
+        || !stock
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("SimCity.exe"))
+    {
+        return Err("未找到游戏主程序，请检查游戏根目录。".into());
+    }
+    let Some(environment) = city_environment else {
+        return Ok(stock);
+    };
+    let receipt = data
+        .parent()
+        .ok_or("Missing game root")?
+        .join(".openscp-map-runtime.json");
+    let mut required = map_environments.contains(&environment);
+    if receipt.is_file() && std::fs::metadata(&receipt).is_ok_and(|m| m.len() <= 65536) {
+        if let Ok(bytes) = std::fs::read(&receipt) {
+            if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                if value["format"] == "openscp.map-runtime/1" {
+                    required |= value["environments"].as_array().is_some_and(|envs| {
+                        envs.iter().any(|v| v.as_u64() == Some(environment as u64))
+                    });
+                }
+            }
+        }
+    }
+    if !required {
+        return Ok(stock);
+    }
+    openscp_sdk::distribution::install::effective_executable(data, None)
+        .map_err(|_| "地图运行程序不可用，请重新安装对应地图 SCMOD。".to_owned())
+}

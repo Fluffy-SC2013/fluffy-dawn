@@ -1,0 +1,232 @@
+use super::*;
+use dawn_sdk::ProcessState;
+use std::path::PathBuf;
+pub(super) fn duration_text(ms: u64) -> String {
+    let seconds = ms / 1000;
+    if i18n::is_english() {
+        format!(
+            "{}h {}m {}s",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        )
+    } else {
+        format!(
+            "{} 小时 {} 分 {} 秒",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        )
+    }
+}
+impl DawnAppView {
+    pub(super) fn start_process_polling(cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let Ok((generation, targets)) = this.update(cx, |this, _| {
+                    let targets: Vec<_> = this
+                        .state
+                        .settings
+                        .instances
+                        .iter()
+                        .map(|instance| (instance.id.clone(), PathBuf::from(&instance.game_root)))
+                        .collect();
+                    (this.playtime.generation, targets)
+                }) else {
+                    break;
+                };
+                let tasks: Vec<_> = targets
+                    .into_iter()
+                    .map(|(id, exe)| {
+                        cx.background_executor().spawn(async move {
+                            let result = dawn_sdk::scan_installation_process(&exe);
+                            (id, result, std::time::Instant::now())
+                        })
+                    })
+                    .collect();
+                for task in tasks {
+                    let (id, result, sampled_at) = task.await;
+                    if this
+                        .update(cx, |this, cx| {
+                            if this.playtime.generation != generation {
+                                return;
+                            }
+                            let elapsed = this.playtime.observation_time(sampled_at);
+                            let event = this.launch_status.observe(&id,
+                                result.as_ref().ok().map(|s| s.state), elapsed);
+                            let name = this.state.settings.instances.iter().find(|i| i.id == id)
+                                .map(|i| i.name.clone()).unwrap_or_else(|| id.clone());
+                            match event {
+                                dawn_app::launch_status::LaunchEvent::Exited => {
+                                    this.state.notify_event_for_instance(
+                                        dawn_app::NotificationCategory::Game, ToastLevel::Success,
+                                        "游戏已成功退出", format!("{name} · 游戏进程已退出"), Some(name));
+                                }
+                                dawn_app::launch_status::LaunchEvent::TimedOut => {
+                                    this.state.notify_event_for_instance(
+                                        dawn_app::NotificationCategory::Game, ToastLevel::Warning,
+                                        "尚未检测到游戏启动",
+                                        format!("{name} · 请检查 EA 客户端、权限确认或云同步。后台仍会继续检测。"), Some(name));
+                                }
+                                _ => {}
+                            }
+                            this.playtime.observe(&id, result.as_ref().ok(), elapsed);
+                            cx.notify();
+                        })
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                cx.background_executor().timer(millis(2_000)).await;
+            }
+        })
+        .detach();
+    }
+    pub(super) fn launch_tracked_game(&mut self, box_id: Option<u64>, cx: &mut Context<Self>) {
+        let Some(id) = self.state.settings.active_instance.clone() else {
+            return;
+        };
+        if self.launching.contains(&id)
+            || self.launch_status.waiting(&id)
+            || self.playtime.owned(&id)
+            || self.playtime.states.get(&id) == Some(&ProcessState::Running)
+        {
+            self.state.set_toast(
+                ToastLevel::Info,
+                "该实例的游戏已在运行",
+                "该实例正在启动或运行，请稍候。",
+            );
+            cx.notify();
+            return;
+        }
+        self.launching.insert(id.clone());
+        let snapshot = self.state.clone();
+        let instance_name = self.state.active_instance().map(|i| i.name.clone());
+        let launched_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(u64::MAX as u128) as u64;
+        let task = cx
+            .background_executor()
+            .spawn(async move { snapshot.execute_launch(box_id) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.launching.remove(&id);
+                if let Ok(started) = &result {
+                    this.launch_status.requested(
+                        id.clone(),
+                        this.playtime.observation_time(std::time::Instant::now()),
+                    );
+                    this.playtime.launched(
+                        id,
+                        started.executable.clone(),
+                        started.pid,
+                        launched_ms,
+                    );
+                }
+                let _ = this
+                    .state
+                    .record_launch_result_for_instance(result, instance_name);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+    pub(super) fn game_launch_button(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let id = self.state.settings.active_instance.as_deref().unwrap_or("");
+        if self.launching.contains(id) || self.launch_status.waiting(id) {
+            return disabled_secondary_button(&self.state.theme, tr("正在启动…"))
+                .into_any_element();
+        }
+        let state = self.playtime.states.get(id);
+        if state == Some(&ProcessState::Running) {
+            return secondary_button(&self.state.theme, tr("游戏中"))
+                .id("game-running")
+                .role(gpui::Role::Status)
+                .flex_row_reverse()
+                .gap(px(8.))
+                .child(pause_icon(self.state.theme.tokens.text))
+                .into_any_element();
+        }
+        if self.playtime.owned(id) {
+            return disabled_secondary_button(&self.state.theme, tr("检测暂不可用"))
+                .into_any_element();
+        }
+        if self.state.game().and_then(|g| g.exe.as_ref()).is_none() {
+            return play_button(&self.state.theme, false).into_any_element();
+        }
+        play_button(&self.state.theme, true)
+            .id("launch-game")
+            .press_feedback()
+            .role(gpui::Role::Button)
+            .focusable()
+            .tab_stop(true)
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    this.launch_tracked_game(None, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.launch_tracked_game(None, cx);
+                cx.notify();
+            }))
+            .into_any_element()
+    }
+    pub(super) fn playtime_description(&self) -> String {
+        let id = self.state.settings.active_instance.as_deref().unwrap_or("");
+        let mut value = format!(
+            "{} · {}",
+            tr("启动器累计游玩"),
+            duration_text(self.playtime.total_ms(id))
+        );
+        if self.playtime.owned(id) {
+            value.push_str(&format!(
+                " · {} {}",
+                tr("本次已确认"),
+                duration_text(self.playtime.session_ms(id))
+            ));
+        }
+        if self.playtime.states.get(id) == Some(&ProcessState::Unknown) {
+            value.push_str(tr(" · 检测暂不可用，计时暂缓"));
+        }
+        if self.playtime.error.is_some() {
+            value.push_str(tr(" · 时长记录保存失败"));
+        }
+        value
+    }
+}
+fn pause_icon(color: u32) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let mut path = gpui::PathBuilder::stroke(px(2.));
+            for x in [5., 12.] {
+                path.move_to(bounds.origin + gpui::point(px(x), px(3.)));
+                path.line_to(bounds.origin + gpui::point(px(x), px(15.)));
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, rgb(color));
+            }
+        },
+    )
+    .size(px(18.))
+    .flex_none()
+}
+
+#[cfg(test)]
+mod localization_tests {
+    use super::*;
+    #[test]
+    fn durations_follow_current_locale() {
+        i18n::set_locale("en-US");
+        assert_eq!(duration_text(3_661_000), "1h 1m 1s");
+        i18n::set_locale("zh-CN");
+        assert_eq!(duration_text(3_661_000), "1 小时 1 分 1 秒");
+    }
+}

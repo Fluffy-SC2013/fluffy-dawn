@@ -83,7 +83,7 @@ body:
     id: logs
     attributes:
       label: 日志 / 截图
-      description: 可粘贴 `%LOCALAPPDATA%\FluffyDawn\logs\` 的相关片段，或拖动截图到此处。请先移除个人路径与账号信息。
+      description: 可粘贴安装目录 `data\logs\`（裸 debug exe 为 `%LOCALAPPDATA%\FluffyDawn\logs\`）的相关片段，或拖动截图到此处。请先移除个人路径与账号信息。
       render: text
 
   - type: checkboxes

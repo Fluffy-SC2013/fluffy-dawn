@@ -21,8 +21,10 @@
 DAWN 是 Windows 10/11 x64 的早期预览版：
 
 - 已实现：本地内容管理、区域存档扫描、原生 `.package` 安装/移除、`.scp` 元数据、主题与 zh-CN/en-US 切换。
-- 未实现：启动游戏、SCMOD 安装、依赖/冲突求解、播放集切换、存档编辑/备份、在线目录。
-- 格式、依赖与存档深度读写以未来的 `openscp-sdk` 为准；UI 不解析 DBPF/EGB/SCMOD 二进制。
+- 播放集：支持按实例新建、克隆、查看详情、编辑和删除配方；只更新 `.scp` 元数据，不部署或切换游戏文件。
+- SDK 0.1.2 已接入：SCMOD 校验/基础安装与展示媒体、声明依赖/冲突检查、存档元数据、直接游戏启动。
+- 未实现：自动依赖求解、完整资源冲突扫描、播放集切换、存档编辑/备份、在线目录。
+- 格式、依赖与存档深度读写由 `openscp-sdk` 适配层提供；UI 不解析 DBPF/EGB/SCMOD 二进制。
 
 请在 Issue/PR 中明确区分“设计目标”和“本次实现”，不要把设计文档中的未来能力写成已完成。
 
@@ -53,7 +55,7 @@ crates/dawn-theme/         颜色/间距/字号/动效 token
 crates/dawn-store/         本地设置与持久化
 crates/dawn-scp/           .scp JSON 索引 codec
 crates/dawn-platform/      Windows 路径、注册表、进程、游戏/存档扫描
-crates/dawn-sdk/           openscp-sdk 适配边界（当前占位）
+crates/dawn-sdk/           openscp-sdk 适配边界（分发/存档/启动）
 crates/dawn-app/           用例编排、安装/移除、状态
 crates/dawn-ui/            GPUI 视图、组件、i18n
 docs/design/               设计文档

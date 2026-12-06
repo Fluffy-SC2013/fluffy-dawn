@@ -6,6 +6,13 @@ license.workspace = true
 
 [dependencies]
 gpui.workspace = true
+gpui_ce_elements = "=0.3.0"
 dawn-app = { path = "../dawn-app" }
 dawn-domain = { path = "../dawn-domain" }
 dawn-theme = { path = "../dawn-theme" }
+
+dawn-sdk = { path = "../dawn-sdk" }
+
+[dev-dependencies]
+syn = { version = "2", features = ["full", "visit"] }
+proc-macro2 = "1"

@@ -8,6 +8,390 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "仅有安装记录；重新导入原始 SCMOD 可补全展示资料。" => {
+            "Only the installation record is available. Reimport the original SCMOD to restore presentation details."
+        }
+        "城市存档已变化，请刷新存档列表。" => {
+            "The city save has changed. Refresh the save list."
+        }
+        "正在启动…" => "Starting…",
+        "该实例正在启动或运行，请稍候。" => {
+            "This instance is starting or running. Please wait."
+        }
+        "未找到游戏主程序，请检查游戏根目录。" => {
+            "Game executable not found. Check the game root directory."
+        }
+        "无法唯一定位城市存档，请刷新存档列表。" => {
+            "Could not uniquely locate the city save. Refresh the save list."
+        }
+        "地图运行程序不可用，请重新安装对应地图 SCMOD。" => {
+            "Map runtime is unavailable. Reinstall the corresponding map SCMOD."
+        }
+        "滚轮缩放 · 按住拖动平移 · ← / → 翻页 · + / − 缩放 · 0 重置 · Esc 关闭" => {
+            "Wheel to zoom · Drag to pan · ← / → browse · + / − zoom · 0 reset · Esc close"
+        }
+        "存档资金" => "Saved treasury",
+        "OpenSCP 蓝" => "OpenSCP Blue",
+        "紫罗兰" => "Violet",
+        "青绿" => "Teal",
+        "绿色" => "Green",
+        "琥珀" => "Amber",
+        "红色" => "Red",
+        "粉色" => "Pink",
+        "黎明蓝" => "Dawn Blue",
+        "地平线" => "Horizon",
+        "日出" => "Sunrise",
+        "霓虹" => "Hypr Neon",
+        "深海" => "Deep Ocean",
+
+        "其他资源" => "Other resource",
+        "城市标识" => "City Box ID",
+        "资源标识" => "Resource ID",
+        "最小值" => "Minimum",
+        "最大值" => "Maximum",
+        "总量" => "Total",
+        "正值格数" => "Positive cells",
+        "负值格数" => "Negative cells",
+        "缩小" => "Zoom out",
+        "放大" => "Zoom in",
+        "重置缩放" => "Reset zoom",
+        "未知" => "Unknown",
+        "← / → 或左右滑动翻页 · + / − 缩放 · 0 重置 · 滚动查看放大区域 · Esc 关闭" => {
+            "← / → or swipe to browse · + / − zoom · 0 reset · scroll to pan · Esc close"
+        }
+        "存档文件过大，无法预览。" => "The save file is too large to preview.",
+        "未找到该城市槽位。" => "This city slot was not found.",
+        "未认领的城市槽位不支持预览。" => "Unclaimed city slots cannot be previewed.",
+        "存档文件数量过多，无法预览。" => {
+            "There are too many snapshot files to preview."
+        }
+        "存档路径无效或超出区域目录。" => {
+            "The snapshot path is invalid or outside the region directory."
+        }
+        "存档格式无效、损坏或版本不受支持。" => {
+            "The save format is invalid, damaged or unsupported."
+        }
+        "无法读取或解析存档，请检查文件访问权限及格式。" => {
+            "Could not read or parse the save. Check file permissions and format."
+        }
+        "商业代理数" => "Commercial agents",
+        "工业代理数" => "Industrial agents",
+        "界面资金" => "Displayed treasury",
+
+        "煤炭" => "Coal",
+        "矿石" => "Ore",
+        "石油" => "Oil",
+        "地下水" => "Groundwater",
+        "土壤污染" => "Ground pollution",
+        "辐射" => "Radiation",
+        "正在解析其他城市，请稍后重试" => {
+            "Other cities are loading; please retry shortly"
+        }
+        "原始网格数值；色阶 0–65535，负值为洋红色。" => {
+            "Raw grid units; scale 0–65535; negatives are magenta."
+        }
+        "城市槽位" => "City slot",
+        "收起" => "Collapse",
+        "正在解析城市存档…" => "Reading city snapshot…",
+        "存档详情读取失败，收起后展开可重试" => {
+            "Could not read save details; collapse and expand to retry"
+        }
+        "模板" => "Template",
+        "居民代理数" => "Residential agents",
+        "模拟 tick" => "Simulation tick",
+        "创建" => "Created",
+        "更新" => "Updated",
+        "快照保存" => "Snapshot saved",
+        "快照 tick" => "Snapshot tick",
+        "资源层数" => "Map layers",
+        "环境" => "Environment",
+        "脚本版本" => "Script version",
+        "位置" => "Position",
+        "元数据与快照 tick 不一致；以下资源图来自所选最新快照。" => {
+            "Metadata and snapshot ticks differ; resource images use the latest selected snapshot."
+        }
+        "尚无城市快照，仅显示元数据。" => {
+            "No city snapshot yet; showing metadata only."
+        }
+        "此快照没有可预览的资源图层。" => {
+            "This snapshot contains no supported resource layers."
+        }
+        "资源图显示原始网格分布，不代表地形截图或现实单位。" => {
+            "Resource images show raw simulation grids, not terrain screenshots or physical units."
+        }
+        "该实例的游戏已在运行" => "This instance is already running",
+        "游戏中" => "In game",
+        "检测暂不可用" => "Status unavailable",
+        "启动器累计游玩" => "Launcher play time",
+        "本次已确认" => "This session confirmed",
+        " · 检测暂不可用，计时暂缓" => " · Status unavailable; timing suspended",
+        " · 时长记录保存失败" => " · Could not save play time",
+
+        "选择中…" => "Choosing…",
+        "选择图片失败" => "Could not select image",
+
+        "播放集更多操作" => "More collection actions",
+        "启用此成员" => "Enable this member",
+        "启用标记必须属于播放集成员" => {
+            "Enabled entries must belong to this collection"
+        }
+        "保存播放集失败" => "Could not save collection",
+        "删除播放集失败" => "Could not delete collection",
+        "详情" => "Details",
+        "编辑" => "Edit",
+        "删除" => "Delete",
+        "播放集详情" => "Collection details",
+        "配方哈希" => "Recipe hash",
+        "依赖已核实" => "Dependencies verified",
+        "存在未验证依赖或安装能力" => {
+            "Some dependencies or installer capabilities are unverified"
+        }
+        "依赖未核实" => "Dependencies not verified",
+        "标记启用" => "Marked enabled",
+        "标记停用" => "Marked disabled",
+        "播放集已保存，游戏文件未改变" => "Collection saved. Game files unchanged.",
+        "编辑当前启用的播放集" => "Editing the active collection",
+        "改名直接保留启用状态。修改成员或启用标记只保存配方，现有加载集合另存为当前游戏配置；游戏文件不变。" => {
+            "Renaming keeps this collection active. Changes to members or enabled flags save a recipe; the loaded set is preserved as Current game configuration. Game files stay unchanged."
+        }
+        "删除只移除这个播放集，模组文件和存档保留。若当前启用，现有加载集合将保留为当前游戏配置。" => {
+            "Deleting removes this collection only. Mod files and saves are kept. If active, its loaded set is preserved as Current game configuration."
+        }
+        "查看详情、编辑成员与启用标记，或删除播放集。保存修改只更新配方，实际文件部署尚未开放。" => {
+            "View details, edit members and enabled flags, or delete a collection. Saving updates the recipe only; file deployment is not available yet."
+        }
+
+        "安装失败" => "Installation failed",
+        "安装中" => "Installing",
+        "已安装" => "Installed",
+        "重新安装" => "Retry installation",
+        "上次安装被中断，请重试" => {
+            "The previous installation was interrupted. Try again."
+        }
+
+        "地图运行环境适配" => "Map runtime adaptation",
+        "共享地图 UI 合并" => "Shared map UI merging",
+        "面板运行环境适配" => "Panel runtime adaptation",
+        "安装器能力" => "Installer capability",
+        "共享 SDK 已接入，安装时会校验并适配" => {
+            "Shared SDK adapter is available; installation verifies and applies it"
+        }
+        "当前 SDK 不支持此安装器能力版本" => {
+            "This installer capability version is not supported by the current SDK"
+        }
+        "Dawn 尚未接入自动适配，不是未登记的 Mod" => {
+            "Automatic adaptation is not integrated in Dawn; this is not an unregistered mod"
+        }
+
+        "通知" => "Notifications",
+        "通知中心" => "Notification center",
+        "系统" => "System",
+        "系统消息" => "System message",
+        "全部状态" => "All results",
+        "失败" => "Failed",
+        "提示" => "Info",
+        "暂无此类通知" => "No notifications in this category",
+        "本地保留最近 200 条消息" => "The latest 200 messages are stored locally",
+        "清空历史" => "Clear history",
+        "正在安装 SCMOD" => "Installing SCMOD",
+        "正在校验归档、依赖与安装目标，请稍候。" => {
+            "Verifying the archive, dependencies and install target. Please wait."
+        }
+        "SCMOD 安装成功" => "SCMOD installed",
+        "SCMOD 安装失败" => "SCMOD installation failed",
+        "SCMOD 导入成功" => "SCMOD imported",
+        "SCMOD 导入失败" => "SCMOD import failed",
+        "SCMOD 已安装，仍有未验证项" => "SCMOD installed with unverified requirements",
+        "仍然安装（跳过未验证项）" => "Install anyway (skip unverified checks)",
+        "已按你的选择完成安装，部分 Mod 依赖仍未核实。" => {
+            "Installation completed at your request. Some mod dependencies remain unverified."
+        }
+        "安装目标已改变" => "Install target changed",
+        "请重新选择当前实例中的模组再安装。" => {
+            "Select the mod in the current instance and try again."
+        }
+        "游戏进程已启动" => "Game process started",
+        "启动游戏失败" => "Game launch failed",
+        "声明依赖" => "Declared dependencies",
+        "Dawn 未登记" => "Not registered with Dawn",
+
+        "内容操作进行中，请完成后再编辑播放集" => {
+            "Wait for the content operation to finish before editing collections"
+        }
+        "请选择可用的游戏实例" => "Select an available game instance",
+        "播放集不存在，请重新扫描" => "Collection not found. Scan again.",
+        "副本" => "Copy",
+        "播放集配方已保存，尚未启用" => "Collection saved, but not activated",
+        "播放集保存在所选游戏实例中，请先创建或选择一个实例。" => {
+            "Create or select an instance to manage its collections."
+        }
+        "保存配方，准备下一次游玩" => "Prepare a collection for your next session",
+        "可新建、克隆和编辑未启用的播放集。保存只更新配方；实际切换与游戏文件部署尚未开放。" => {
+            "Create, duplicate and edit inactive collections. Saving updates the recipe only; activation and game file deployment are not available yet."
+        }
+        "当前启用" => "Active",
+        "未启用" => "Inactive",
+        "空播放集" => "Empty collection",
+        "编辑配方" => "Edit recipe",
+        "编辑播放集" => "Edit collection",
+        "克隆播放集" => "Duplicate collection",
+        "播放集名称" => "Collection name",
+        "给这套组合起个名字" => "Name this collection",
+        "选择由 Dawn 管理的已安装模组。未登记的 package 不会被移动；克隆会保留成员的启用标记。" => {
+            "Choose installed mods managed by Dawn. Unregistered packages stay in place. Duplicates retain each member's enabled flag."
+        }
+        "清空选择" => "Clear selection",
+        "尚无由 Dawn 管理的模组，可以先保存空播放集。" => {
+            "No mods are managed by Dawn yet. You can save an empty collection."
+        }
+        "只删除播放集配方，模组文件和存档都会保留。" => {
+            "Only the collection recipe will be deleted. Mod files and saves will be kept."
+        }
+        "确认删除配方" => "Confirm deletion",
+        "删除配方" => "Delete recipe",
+        "播放集配方已删除，文件已保留" => {
+            "Collection deleted. Mod files and saves kept."
+        }
+        "保存后不会自动启用" => "Saving does not activate this collection",
+        "保存配方" => "Save recipe",
+        "当前实例已改变，请重新打开播放集编辑器" => {
+            "The selected instance changed. Reopen the collection editor."
+        }
+        "请先关闭游戏，再保存播放集" => "Close the game before changing collections",
+        "当前启用的播放集不能编辑或删除，请先克隆" => {
+            "Duplicate the active collection before editing it. Active collections cannot be deleted."
+        }
+        "播放集名称需要 1–80 个字符，且不能包含换行" => {
+            "Use 1–80 characters without line breaks or control characters"
+        }
+        "播放集名称已存在，请换一个名称" => {
+            "A collection already has this name. Choose another."
+        }
+        "播放集数量已达上限（128 个）" => {
+            "The limit of 128 collections has been reached"
+        }
+        "播放集成员重复" => "The collection contains duplicate members",
+        "部分模组已移除，请重新打开编辑器" => {
+            "Some mods have been removed. Reopen the editor."
+        }
+        "模组版本已改变，请重新打开编辑器" => {
+            "A mod version changed. Reopen the editor."
+        }
+        "播放集元数据目录必须位于当前实例中" => {
+            "Collection metadata must stay within the selected instance folder"
+        }
+        "实例图片缓存校验失败" => "The cached instance image failed verification",
+        "图片尺寸过大，请选择不超过 1600 万像素的图片" => {
+            "Choose an image with at most 16 million pixels"
+        }
+        "无法读取图片" => "Could not read the image",
+        "请选择 PNG、JPEG 或 WebP 图片" => "Choose a PNG, JPEG or WebP image",
+        "图片不能超过 16 MB" => "The image must be 16 MB or smaller",
+        "请重新选择自定义实例图片" => "Choose the custom instance image again",
+        "点击 + 选择自定义图片" => "Click + to choose a custom image",
+        "资金" => "Funds",
+        "开始游戏" => "Play",
+        "混合内容" => "Mixed content",
+        "运行时模组" => "Runtime mod",
+        "道路" => "Road",
+        "建筑" => "Building",
+        "这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；同一目录的不同身份分别浏览。" => {
+            "This registers paths without copying files. The save folder is used for browsing in Dawn and does not change where the game saves. Instances using the same folder share saves."
+        }
+        "安装到当前实例" => "Install to selected instance",
+        "安装目标" => "Install target",
+        "未找到游戏实例" => "Game instance not found",
+        "这个游戏目录已有实例，请选择另一个版本的目录" => {
+            "An instance already uses this game folder. Choose another installation."
+        }
+        "请选择存档目录的绝对路径" => "Choose an absolute path for the save folder",
+        "请选择包含 SimCityData 的游戏根目录" => {
+            "Choose a game folder containing SimCityData"
+        }
+        "游戏目录不存在" => "The game folder does not exist",
+        "实例名称需要 1–80 个字符" => "Use 1–80 characters for the instance name",
+        "请先创建或选择游戏实例" => "Create or select a game instance first",
+        "未选择实例" => "No instance selected",
+        "实例保存游戏路径、版本备注和存档目录。创建后可随时从左侧切换，并在实例设置中修改。" => {
+            "An instance remembers game and save folders and a version label. Switch instances from the left, or edit them in Instance settings."
+        }
+        "游戏和存档保留在你选择的目录中。" => {
+            "Your game and saves stay in the folders you choose."
+        }
+        "创建第一个实例" => "Create your first instance",
+        "选择一个已有的 SimCity 安装目录，为它起个名字。你可以为原版、离线版和测试版分别创建实例。" => {
+            "Choose an existing SimCity installation and give it a name. Keep separate instances for vanilla, offline and testing versions."
+        }
+        "你的游戏，你的城市。" => "Your game. Your cities.",
+        "从一个游戏实例开始" => "START WITH A GAME INSTANCE",
+        "创建实例" => "Create instance",
+        "保存实例" => "Save instance",
+        "取消" => "Cancel",
+        "Ctrl + Enter 保存" => "Ctrl + Enter to save",
+        "移除实例记录" => "Remove instance registration",
+        "确认移除实例" => "Confirm removal",
+        "只移除实例记录，游戏文件、模组和存档都会保留。" => {
+            "Only the instance registration is removed. Game files, mods and saves are kept."
+        }
+        "这里只登记路径，不复制游戏或移动存档。多个实例选择相同存档目录时，会共享这些存档。" => {
+            "This registers paths without copying the game or moving saves. Instances using the same save folder share those saves."
+        }
+        "一个实例对应一个已有的游戏安装。切换实例时，内容和存档目录随之切换。" => {
+            "Each instance points to an existing game installation. Content and save folders follow your selection."
+        }
+        "实例图标" => "Instance icon",
+        "浏览…" => "Browse…",
+        "例如：Documents\\SimCity\\Games" => "e.g. Documents\\SimCity\\Games",
+        "包含 SimCityData 的文件夹" => "Folder containing SimCityData",
+        "游戏根目录" => "Game folder",
+        "例如：原版 / 离线版 / 测试版" => "e.g. Vanilla / Offline / Testing",
+        "版本备注（可选）" => "Version label (optional)",
+        "实例名称" => "Instance name",
+        "我的 SimCity" => "My SimCity",
+        "当前游戏实例" => "CURRENT INSTANCE",
+        "新建游戏实例" => "New game instance",
+        "为你的第一个游戏版本创建实例。" => {
+            "Create an instance for your first game installation."
+        }
+        "实例设置" => "Instance settings",
+        "游戏实例" => "Game instances",
+        "＋ 新建实例" => "+ Add instance",
+        "← / → 翻页 · Esc 关闭" => "← / → to browse · Esc to close",
+        "下一张" => "Next image",
+        "上一张" => "Previous image",
+        "画廊" => "Gallery",
+        "切换（开发中）" => "Switch (in development)",
+        "播放集切换尚未开放" => "Collection switching is not enabled",
+        "SDK 已接入；成员启停、完整兼容报告与播放集事务切换仍在开发中。" => {
+            "The SDK is integrated. Enable/disable controls, full compatibility reports and transactional collection switching are still in development."
+        }
+        "正在校验并安装…" => "Verifying and installing…",
+        "正在校验…" => "Verifying…",
+        "导入完成，请查看详情后安装。" => {
+            "Imported. Review the details before installing."
+        }
+        "待安装" => "Ready to install",
+        "作者" => "Authors",
+        "游戏构建兼容性未验证。安装会检查声明的依赖与冲突。" => {
+            "Game build compatibility is unverified. Installation checks declared dependencies and conflicts."
+        }
+        "目标构建" => "Target builds",
+        "安装到游戏（兼容性未知）" => "Install (compatibility unknown)",
+        "SCMOD 已安装" => "SCMOD installed",
+        "类型来源：SCMOD 清单" => "Type source: SCMOD manifest",
+        "开始游戏，或前往城市页面继续指定城市。" => {
+            "Start the game, or continue a specific city from Cities."
+        }
+        "人口" => "Population",
+        "市长支持率" => "Mayor rating",
+        "继续城市" => "Continue city",
+        "已接入 openscp-sdk 0.3.3：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
+            "OpenSCP SDK 0.2.1 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
+        }
+        "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64" => {
+            "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64"
+        }
+
         "首页" => "Home",
         "模组" => "Mods",
         "存档" => "Cities",
@@ -213,7 +597,31 @@ pub fn tr(text: &str) -> &str {
         "版本" => "Version",
         "已打开位置" => "Folder opened",
         "选择内容查看详情" => "Select content to view details",
-        _ => text,
+        "外观预览" => "Appearance preview",
+        "你的选择将用于启动器的初始外观。" => {
+            "Your choice sets the initial look of the launcher."
+        }
+        "欢迎使用 Dawn" => "Welcome to Dawn",
+        "先选一种语言和喜欢的颜色，让 Dawn 更适合你。" => {
+            "Choose your language and a color to make Dawn feel like yours."
+        }
+        "界面语言" => "Language",
+        "主题色" => "Accent color",
+        "之后仍可在右上角切换语言，在设置中调整主题色。" => {
+            "You can change the language in the upper right and the accent color in Settings later."
+        }
+        "设置未能保存，请重试" => "Could not save your choices. Please try again.",
+        "进入 Dawn" => "Open Dawn",
+        "打开" => "Open",
+        "档" => "Save",
+        "原版体验" => "Vanilla experience",
+        "播放集是逻辑配方，不是文件隔离；切换会改变游戏加载的全部包集合。" => {
+            "A collection is a loadout, not file isolation. Switching it changes the game's entire active package set."
+        }
+        "默认主题色来自 OpenSCP #0878FE；强调色切换参考 Horizon。" => {
+            "The default accent is OpenSCP #0878FE; accent switching is inspired by Horizon."
+        }
+        _ => messages::static_translation(text).unwrap_or(text),
     }
 }
 
@@ -249,3 +657,237 @@ pub fn set_glow(value: bool) {
 pub fn glow() -> bool {
     GLOW.get()
 }
+
+#[path = "i18n/messages.rs"]
+mod messages;
+/// Only launcher-owned messages pass through this function; user content stays opaque.
+pub fn message(text: &str) -> String {
+    if let Some(detail) = text.strip_prefix("dependency_unverified: ") {
+        return message(detail);
+    }
+    if !is_english() {
+        return text.to_owned();
+    }
+    let translated = tr(text);
+    if translated != text {
+        return translated.to_owned();
+    }
+    if let Some(translated) = messages::translate(text) {
+        return translated;
+    }
+    // Notification bodies append opaque Mod/instance names on following lines.
+    // Translate the launcher error heading without rewriting that appended content.
+    if let Some((heading, content)) = text.split_once('\n') {
+        let translated = message(heading);
+        if translated != heading {
+            return format!("{translated}\n{content}");
+        }
+    }
+    text.to_owned()
+}
+pub fn collection_name(name: &str, builtin: bool) -> String {
+    if builtin && name == "原版体验" {
+        tr("原版体验").to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+    #[test]
+    fn every_literal_ui_translation_has_english() {
+        set_locale("en-US");
+        fn collect_sources(directory: &std::path::Path, source: &mut String) {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    collect_sources(&path, source);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    source.push_str(&std::fs::read_to_string(path).unwrap());
+                    source.push('\n');
+                }
+            }
+        }
+        let mut source = String::new();
+        collect_sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut source,
+        );
+        for (offset, _) in source.match_indices("tr(") {
+            let rest = source[offset + 3..].trim_start();
+            let Some(rest) = rest.strip_prefix('"') else {
+                continue;
+            };
+            let text = rest.split('"').next().unwrap();
+            if !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) {
+                continue;
+            }
+            if matches!(text, "中 / EN" | "中文 / EN") {
+                continue;
+            }
+            assert_ne!(tr(text), text, "Missing English translation: {text}");
+        }
+    }
+    #[test]
+    fn builtin_names_are_localized_but_custom_names_are_opaque() {
+        set_locale("en-US");
+        assert_eq!(tr("打开"), "Open");
+        assert_eq!(collection_name("原版体验", true), "Vanilla experience");
+        assert_eq!(collection_name("原版体验", false), "原版体验");
+        assert_eq!(collection_name("我的城市", false), "我的城市");
+        assert_eq!(
+            message("已安装原生 package · 我的城市.package"),
+            "Installed native package · 我的城市.package"
+        );
+        assert_eq!(
+            message("文件已备份到 D:/存档/城市.package"),
+            "Files backed up to D:/存档/城市.package"
+        );
+        assert_eq!(message("玩家命名，保持原文"), "玩家命名，保持原文");
+        set_locale("zh-CN");
+        assert_eq!(
+            message("已安装原生 package · 我的城市.package"),
+            "已安装原生 package · 我的城市.package"
+        );
+    }
+}
+
+/// Resource names/statistics are localized when rendered, never in an async cache.
+pub fn resource_name(kind: &str) -> &'static str {
+    tr(match kind {
+        "coal" => "煤炭",
+        "rawOre" => "矿石",
+        "crudeOil" => "石油",
+        "water" => "地下水",
+        "groundPollution" => "土壤污染",
+        "radiation" => "辐射",
+        _ => "其他资源",
+    })
+}
+pub fn resource_caption(kind: &str, s: &dawn_sdk::ResourceStatistics) -> String {
+    format!(
+        "{} · {} {:08X} · {} × {} · {} {} · {} {} · {} {} · {} {} · {} {}\n{}",
+        resource_name(kind),
+        tr("资源标识"),
+        s.map_id,
+        s.side,
+        s.side,
+        tr("最小值"),
+        s.minimum,
+        tr("最大值"),
+        s.maximum,
+        tr("总量"),
+        s.signed_total,
+        tr("正值格数"),
+        s.positive_cells,
+        tr("负值格数"),
+        s.negative_cells,
+        tr("原始网格数值；色阶 0–65535，负值为洋红色。")
+    )
+}
+pub fn metadata_resource_name(field: &str) -> &str {
+    match field {
+        "total_Residential" => tr("居民代理数"),
+        "total_Commercial" => tr("商业代理数"),
+        "total_Industrial" => tr("工业代理数"),
+        "simoleons" => tr("资金"),
+        "simoleonsForFrontEnd" => tr("界面资金"),
+        "mayor_Rating" => tr("市长支持率"),
+        "coal" | "rawOre" | "crudeOil" | "water" | "groundPollution" | "radiation" => {
+            resource_name(field)
+        }
+        // Unknown/custom identifiers belong to the save; do not invent meanings.
+        _ => field,
+    }
+}
+pub fn save_preview_error(error: &str) -> &'static str {
+    tr(match error {
+        "正在解析其他城市，请稍后重试" => "正在解析其他城市，请稍后重试",
+        "Save input limit exceeded" => "存档文件过大，无法预览。",
+        "City slot not found" => "未找到该城市槽位。",
+        "Unclaimed city slots cannot be expanded" => "未认领的城市槽位不支持预览。",
+        "Too many city snapshot files" => "存档文件数量过多，无法预览。",
+        "City snapshot is outside the region directory"
+        | "Snapshot resolves outside the city directory" => "存档路径无效或超出区域目录。",
+        _ if error.starts_with("save.")
+            || error.contains("snapshot filename/header tick mismatch") =>
+        {
+            "存档格式无效、损坏或版本不受支持。"
+        }
+        _ => "无法读取或解析存档，请检查文件访问权限及格式。",
+    })
+}
+
+#[cfg(test)]
+mod save_localization_tests {
+    use super::*;
+    #[test]
+    fn all_builtin_resources_metadata_fields_and_failures_have_both_languages() {
+        for locale in ["zh-CN", "en-US"] {
+            set_locale(locale);
+            for kind in [
+                "coal",
+                "rawOre",
+                "crudeOil",
+                "water",
+                "groundPollution",
+                "radiation",
+            ] {
+                let name = resource_name(kind);
+                assert_ne!(name, kind);
+                assert_eq!(
+                    name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    locale == "zh-CN"
+                );
+            }
+            for field in [
+                "total_Residential",
+                "simoleonsForFrontEnd",
+                "simoleons",
+                "mayor_Rating",
+            ] {
+                assert_ne!(metadata_resource_name(field), field);
+            }
+            for error in [
+                "Save input limit exceeded",
+                "Unclaimed city slots cannot be expanded",
+                "save.invalid: invalid save",
+                "OS error 5",
+                "正在解析其他城市，请稍后重试",
+            ] {
+                let message = save_preview_error(error);
+                assert_eq!(
+                    message
+                        .chars()
+                        .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    locale == "zh-CN"
+                );
+            }
+        }
+        set_locale("zh-CN");
+    }
+}
+
+pub fn theme_name(name: &str) -> &str {
+    match name {
+        "OpenSCP Blue" => tr("OpenSCP 蓝"),
+        "Violet" => tr("紫罗兰"),
+        "Teal" => tr("青绿"),
+        "Green" => tr("绿色"),
+        "Amber" => tr("琥珀"),
+        "Red" => tr("红色"),
+        "Pink" => tr("粉色"),
+        "Dawn Blue" => tr("黎明蓝"),
+        "Horizon" => tr("地平线"),
+        "Sunrise" => tr("日出"),
+        "Hypr Neon" => tr("霓虹"),
+        "Deep Ocean" => tr("深海"),
+        _ => name,
+    }
+}
+
+#[cfg(test)]
+#[path = "i18n/audit.rs"]
+mod audit;
