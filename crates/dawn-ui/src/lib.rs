@@ -1,4 +1,6 @@
 use dawn_app::catalog::{self, Category};
+mod confirmations;
+mod content_cache;
 mod gallery;
 mod motion;
 use motion::{PressFeedback, SmoothScroll};
@@ -31,6 +33,7 @@ pub struct DawnAppView {
     scroller_generation: usize,
     modal_closing: bool,
     launching: std::collections::BTreeSet<String>,
+    launch_status: dawn_app::launch_status::LaunchStatus,
     playtime: dawn_app::playtime::Playtime,
     onboarding_locale: String,
     onboarding_accent: AccentPreset,
@@ -42,6 +45,8 @@ pub struct DawnAppView {
     content_sort: usize,
     content_selected: Option<String>,
     content_busy: bool,
+    content_cache: std::cell::RefCell<content_cache::ContentCache>,
+    uninstall_confirmation: Option<confirmations::UninstallConfirmation>,
     dependency_retry: Option<(String, Option<String>)>,
     notifications_open: bool,
     notification_category: usize,
@@ -106,6 +111,7 @@ impl DawnAppView {
             scroller_generation: 0,
             modal_closing: false,
             launching: Default::default(),
+            launch_status: Default::default(),
             content_category: Category::All,
             content_list_height: 360.,
             content_page: 0,
@@ -113,11 +119,13 @@ impl DawnAppView {
             content_sort: 0,
             content_selected: None,
             content_busy: false,
+            content_cache: Default::default(),
             dependency_retry: None,
             notifications_open: false,
             notification_category: 0,
             notification_result: 0,
             gallery: None,
+            uninstall_confirmation: None,
             save_previews: Default::default(),
             expanded_cities: Default::default(),
             instance_form: None,
@@ -678,13 +686,7 @@ impl DawnAppView {
     fn page_mods(&self, cx: &mut Context<Self>) -> Div {
         let theme = &self.state.theme;
         let t = theme.tokens;
-        let all = catalog::with_presentations(
-            &self.state.scan,
-            &self.state.installed,
-            &self.state.library,
-            &self.state.presentations,
-            &self.state.settings.locale,
-        );
+        let all = self.cached_content_catalog();
         let mut items: Vec<_> = all
             .iter()
             .filter(|i| i.matches(self.content_category))
@@ -794,19 +796,15 @@ impl DawnAppView {
                                     this.content_busy = false;
                                     match result {
                                         Ok(package) => {
+                                            this.content_cache.replace(Default::default());
                                             this.state.library = dawn_app::load_library(
                                                 &this.state.data_dir.join("scmod"),
                                             );
                                             this.content_category = Category::All;
                                             this.content_page = 0;
                                             this.content_sort = 0;
-                                            let catalog = catalog::with_presentations(
-                                                &this.state.scan,
-                                                &this.state.installed,
-                                                &this.state.library,
-                                                &this.state.presentations,
-                                                &this.state.settings.locale,
-                                            );
+                                            this.state.restore_imported_mod(&package.id);
+                                            let catalog = this.state.content_catalog();
                                             let selected = catalog.iter().find(|i| {
                                                 i.archive_hash.as_deref()
                                                     == Some(&package.archive_hash)
@@ -979,14 +977,14 @@ impl DawnAppView {
                                 item.presentation
                                     .avatar
                                     .as_ref()
-                                    .and_then(|m| self.state.content_item_media(item, m)),
+                                    .and_then(|m| self.cached_content_media(item, m)),
                                 |d, path| d.child(rounded_image(path).size_full()),
                             )
                             .when(
                                 item.presentation
                                     .avatar
                                     .as_ref()
-                                    .and_then(|m| self.state.content_item_media(item, m))
+                                    .and_then(|m| self.cached_content_media(item, m))
                                     .is_none(),
                                 |d| d.child(tr(item.categories[0].label())),
                             ),
@@ -1020,7 +1018,18 @@ impl DawnAppView {
                     )
                     .child(badge(
                         theme,
-                        if item.managed {
+                        if item.managed
+                            && item
+                                .archive_hash
+                                .as_ref()
+                                .is_some_and(|hash| !self.cached_archive_deployed(hash))
+                        {
+                            if i18n::is_english() {
+                                "Update available"
+                            } else {
+                                "可更新"
+                            }
+                        } else if item.managed {
                             if !item.native {
                                 tr("已安装")
                             } else {
@@ -1053,7 +1062,10 @@ impl DawnAppView {
                             t.accent_foreground
                         },
                         t.accent_weak,
-                    )),
+                    ))
+                    .when(item.managed || item.archive_hash.is_some(), |row| {
+                        row.child(self.content_remove_button(item, cx))
+                    }),
             );
         }
         list = list.child(rows);
@@ -1162,7 +1174,7 @@ impl DawnAppView {
                 .presentation
                 .avatar
                 .as_ref()
-                .and_then(|m| self.state.content_item_media(item, m))
+                .and_then(|m| self.cached_content_media(item, m))
             {
                 detail = detail.child(
                     div()
@@ -1345,7 +1357,9 @@ impl DawnAppView {
                             .child(format!("{}: {}", tr("安装目标"), instance.name)),
                     );
                 }
-                if !item.managed && self.state.active_instance().is_some() {
+                if self.state.active_instance().is_some()
+                    && (!item.managed || !self.cached_archive_deployed(hash))
+                {
                     let hash = hash.clone();
                     detail = detail.child(
                         primary_button(
@@ -1359,7 +1373,23 @@ impl DawnAppView {
                             {
                                 tr("重新安装")
                             } else {
-                                tr("安装到当前实例")
+                                if self
+                                    .state
+                                    .library
+                                    .iter()
+                                    .find(|p| p.archive_hash == hash)
+                                    .is_some_and(|p| {
+                                        self.state.installed.iter().any(|m| m.id == p.id)
+                                    })
+                                {
+                                    if i18n::is_english() {
+                                        "Update in current instance"
+                                    } else {
+                                        "更新到当前实例"
+                                    }
+                                } else {
+                                    tr("安装到当前实例")
+                                }
                             },
                         )
                         .id("scmod-install")
@@ -1375,8 +1405,7 @@ impl DawnAppView {
                 .gallery
                 .iter()
                 .filter_map(|media| {
-                    self.state
-                        .content_item_media(item, media)
+                    self.cached_content_media(item, media)
                         .map(|path| gallery::GalleryImage {
                             path: path.into(),
                             caption: gallery::GalleryCaption::Content(
@@ -1449,23 +1478,6 @@ impl DawnAppView {
                                 }
                             })),
                     );
-            }
-            if item.native && item.managed {
-                let id = item.id.clone();
-                detail = detail.child(
-                    secondary_button(theme, tr("移除"))
-                        .id("content-remove")
-                        .press_feedback()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Err(error) = this.state.remove_native_mod(&id) {
-                                this.state.status = error;
-                            } else {
-                                this.state.refresh();
-                            }
-                            this.content_selected = None;
-                            cx.notify();
-                        })),
-                );
             }
         } else {
             detail = detail.child(
@@ -2255,7 +2267,7 @@ impl DawnAppView {
                         .text_size(px(tk::text::SMALL))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("已接入 openscp-sdk 0.2.1：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
+                        .child(tr("已接入 openscp-sdk 0.3.3：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
                 )
                 .child(
                     div()
@@ -2388,15 +2400,39 @@ impl Render for DawnAppView {
                     ),
             );
         }
+        if let Some(error) = self
+            .state
+            .scan
+            .errors
+            .iter()
+            .find(|e| e.starts_with("存档身份"))
+        {
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(13.))
+                            .text_color(rgb(t.warning))
+                            .child(i18n::message(error)),
+                    )
+                    .child(
+                        secondary_button(&self.state.theme, tr("实例设置"))
+                            .id("resolve-save-identity")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                let id = this.state.settings.active_instance.clone();
+                                this.open_instance_form(id.as_deref(), window, cx);
+                            })),
+                    ),
+            );
+        }
         let page = content.child(self.page(window, cx)).with_animation(
             ("page", self.page_generation),
-            Animation::new(millis(220)).with_easing(ease_out_quint()),
-            |element, delta| {
-                element
-                    .opacity(delta)
-                    .relative()
-                    .top(px(10. * (1.0 - delta)))
-            },
+            Animation::new(millis(120)).with_easing(ease_out_quint()),
+            |element, delta| element.opacity(delta),
         );
 
         let mut root = div()
@@ -2619,6 +2655,13 @@ impl Render for DawnAppView {
                 self.modal_closing,
             ));
         }
+        if self.uninstall_confirmation.is_some() {
+            root = root.child(motion::modal_layer(
+                self.uninstall_confirmation_dialog(window, cx),
+                "uninstall-confirmation-modal",
+                self.modal_closing,
+            ));
+        }
         if self.modal_closing {
             root = root
                 .capture_key_down(|_, _, cx| cx.stop_propagation())
@@ -2652,7 +2695,6 @@ fn card(theme: &Theme) -> Div {
         .p(px(tk::space::XL))
         .rounded_xl()
         .bg(motion::glass_background(theme, false))
-        .backdrop_blur(px(5.))
         .border_1()
         .border_color(gpui::rgba((t.border << 8) | 0x85))
         .shadow_sm()

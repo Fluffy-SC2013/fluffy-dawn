@@ -71,9 +71,7 @@ impl DawnState {
         if self.settings.active_instance.as_deref() != Some(&draft.instance_id) {
             return Err("当前实例已改变，请重新打开播放集编辑器".into());
         }
-        if platform::game_running() {
-            return Err("请先关闭游戏，再保存播放集".into());
-        }
+        self.ensure_selected_game_stopped()?;
         let game = self.game().cloned().ok_or("请选择可用的游戏实例")?;
         let root = Path::new(&game.root)
             .canonicalize()
@@ -91,9 +89,7 @@ impl DawnState {
         if self.settings.active_instance.as_deref() != Some(instance_id) {
             return Err("当前实例已改变，请重新打开播放集编辑器".into());
         }
-        if platform::game_running() {
-            return Err("请先关闭游戏，再保存播放集".into());
-        }
+        self.ensure_selected_game_stopped()?;
         let game = self.game().cloned().ok_or("请选择可用的游戏实例")?;
         let root = Path::new(&game.root)
             .canonicalize()

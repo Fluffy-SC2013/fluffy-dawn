@@ -61,7 +61,61 @@ pub fn read_city_launch_environment(
     }
     Ok(city.environment)
 }
+pub fn scoped_city(
+    context: &crate::save_context::Context,
+    region: &Path,
+    slot: u64,
+) -> Result<crate::save_context::City, String> {
+    let region = region.canonicalize().map_err(|e| e.to_string())?;
+    context
+        .scan(Default::default())
+        .map_err(|e| format!("{}: {e}", e.code()))?
+        .regions
+        .into_iter()
+        .find(|r| r.directory() == region)
+        .and_then(|r| r.cities.into_iter().find(|c| c.summary.slot_uid == slot))
+        .ok_or_else(|| "该城市不属于当前实例的存档身份，请重新扫描。".into())
+}
+pub fn read_scoped_city_environment(
+    context: &crate::save_context::Context,
+    region: &Path,
+    slot: u64,
+    expected_box: u64,
+) -> Result<Option<u32>, String> {
+    let city = scoped_city(context, region, slot)?;
+    if city.summary.box_id != expected_box {
+        return Err("城市存档已变化，请重新扫描。".into());
+    }
+    let save = context
+        .preview_city(&city, Default::default(), Limits::default())
+        .map_err(|e| format!("{}: {e}", e.code()))?;
+    Ok(Some(
+        save.inspect()
+            .map_err(|e| e.to_string())?
+            .header
+            .environment,
+    ))
+}
+pub fn read_scoped_city_preview(
+    context: &crate::save_context::Context,
+    region: &Path,
+    slot: u64,
+) -> Result<CityPreview, String> {
+    let city = scoped_city(context, region, slot)?;
+    let save = context
+        .preview_city(&city, Default::default(), Limits::default())
+        .map_err(|e| format!("{}: {e}", e.code()))?;
+    read_city_impl(region, slot, true, Some(save))
+}
 fn read_city(region: &Path, slot_uid: u64, images: bool) -> Result<CityPreview, String> {
+    read_city_impl(region, slot_uid, images, None)
+}
+fn read_city_impl(
+    region: &Path,
+    slot_uid: u64,
+    images: bool,
+    scoped: Option<Save>,
+) -> Result<CityPreview, String> {
     let root = region.canonicalize().map_err(|e| e.to_string())?;
     let summary = RegionSummary::parse(
         &bounded_read(&root.join("misc/MetaData"), 2 << 20)?,
@@ -125,8 +179,11 @@ fn read_city(region: &Path, slot_uid: u64, images: bool) -> Result<CityPreview, 
     if !path.starts_with(&dir) {
         return Err("Snapshot resolves outside the city directory".into());
     }
-    let save = Save::parse(&bounded_read(&path, 128 << 20)?, Limits::default())
-        .map_err(|e| format!("{}: {e}", e.code()))?;
+    let save = match scoped {
+        Some(save) => save,
+        None => Save::parse(&bounded_read(&path, 128 << 20)?, Limits::default())
+            .map_err(|e| format!("{}: {e}", e.code()))?,
+    };
     let binding = summary
         .bind_snapshot(slot_uid, name, &save)
         .map_err(|e| e.to_string())?;

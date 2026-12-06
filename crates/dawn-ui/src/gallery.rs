@@ -138,6 +138,7 @@ impl DawnAppView {
         motion::clear_modal(&self.scrollers);
         self.notifications_open = false;
         self.gallery = None;
+        self.uninstall_confirmation = None;
         self.instance_form = None;
         self.playset_form = None;
         self.modal_closing = false;

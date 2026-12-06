@@ -1,6 +1,6 @@
 use super::*;
 use dawn_sdk::ProcessState;
-use std::{collections::BTreeMap, path::PathBuf};
+use std::path::PathBuf;
 pub(super) fn duration_text(ms: u64) -> String {
     let seconds = ms / 1000;
     if i18n::is_english() {
@@ -24,15 +24,13 @@ impl DawnAppView {
         cx.spawn(async move |this, cx| {
             loop {
                 let Ok((generation, targets)) = this.update(cx, |this, _| {
-                    let mut targets: BTreeMap<String, PathBuf> =
-                        this.playtime.targets().into_iter().collect();
-                    if let (Some(id), Some(game)) =
-                        (&this.state.settings.active_instance, this.state.game())
-                    {
-                        if let Some(exe) = &game.exe {
-                            targets.entry(id.clone()).or_insert(PathBuf::from(exe));
-                        }
-                    }
+                    let targets: Vec<_> = this
+                        .state
+                        .settings
+                        .instances
+                        .iter()
+                        .map(|instance| (instance.id.clone(), PathBuf::from(&instance.game_root)))
+                        .collect();
                     (this.playtime.generation, targets)
                 }) else {
                     break;
@@ -41,7 +39,7 @@ impl DawnAppView {
                     .into_iter()
                     .map(|(id, exe)| {
                         cx.background_executor().spawn(async move {
-                            let result = dawn_sdk::scan_game_process(&exe);
+                            let result = dawn_sdk::scan_installation_process(&exe);
                             (id, result, std::time::Instant::now())
                         })
                     })
@@ -54,6 +52,24 @@ impl DawnAppView {
                                 return;
                             }
                             let elapsed = this.playtime.observation_time(sampled_at);
+                            let event = this.launch_status.observe(&id,
+                                result.as_ref().ok().map(|s| s.state), elapsed);
+                            let name = this.state.settings.instances.iter().find(|i| i.id == id)
+                                .map(|i| i.name.clone()).unwrap_or_else(|| id.clone());
+                            match event {
+                                dawn_app::launch_status::LaunchEvent::Exited => {
+                                    this.state.notify_event_for_instance(
+                                        dawn_app::NotificationCategory::Game, ToastLevel::Success,
+                                        "游戏已成功退出", format!("{name} · 游戏进程已退出"), Some(name));
+                                }
+                                dawn_app::launch_status::LaunchEvent::TimedOut => {
+                                    this.state.notify_event_for_instance(
+                                        dawn_app::NotificationCategory::Game, ToastLevel::Warning,
+                                        "尚未检测到游戏启动",
+                                        format!("{name} · 请检查 EA 客户端、权限确认或云同步。后台仍会继续检测。"), Some(name));
+                                }
+                                _ => {}
+                            }
                             this.playtime.observe(&id, result.as_ref().ok(), elapsed);
                             cx.notify();
                         })
@@ -62,7 +78,7 @@ impl DawnAppView {
                         return;
                     }
                 }
-                cx.background_executor().timer(millis(10_000)).await;
+                cx.background_executor().timer(millis(2_000)).await;
             }
         })
         .detach();
@@ -72,6 +88,7 @@ impl DawnAppView {
             return;
         };
         if self.launching.contains(&id)
+            || self.launch_status.waiting(&id)
             || self.playtime.owned(&id)
             || self.playtime.states.get(&id) == Some(&ProcessState::Running)
         {
@@ -99,6 +116,10 @@ impl DawnAppView {
             let _ = this.update(cx, |this, cx| {
                 this.launching.remove(&id);
                 if let Ok(started) = &result {
+                    this.launch_status.requested(
+                        id.clone(),
+                        this.playtime.observation_time(std::time::Instant::now()),
+                    );
                     this.playtime.launched(
                         id,
                         started.executable.clone(),
@@ -117,7 +138,7 @@ impl DawnAppView {
     }
     pub(super) fn game_launch_button(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let id = self.state.settings.active_instance.as_deref().unwrap_or("");
-        if self.launching.contains(id) {
+        if self.launching.contains(id) || self.launch_status.waiting(id) {
             return disabled_secondary_button(&self.state.theme, tr("正在启动…"))
                 .into_any_element();
         }

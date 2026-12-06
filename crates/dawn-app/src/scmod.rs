@@ -32,8 +32,84 @@ impl DawnState {
     pub fn import_scmod(&mut self, source: &Path) -> Result<String, String> {
         let package = dawn_sdk::import_archive(source, &self.data_dir.join("scmod"))?;
         let id = package.id.clone();
+        self.restore_imported_mod(&id);
         self.library = dawn_sdk::load_library(&self.data_dir.join("scmod"));
         Ok(id)
+    }
+    fn content_scope(&self) -> String {
+        self.game()
+            .map(|g| {
+                PathBuf::from(&g.root)
+                    .canonicalize()
+                    .unwrap_or_else(|_| PathBuf::from(&g.root))
+                    .to_string_lossy()
+                    .replace('\\', "/")
+                    .to_lowercase()
+            })
+            .unwrap_or_default()
+    }
+    pub fn restore_imported_mod(&mut self, id: &str) {
+        let scope = self.content_scope();
+        if let Some(hidden) = self.settings.dismissed_mods.get_mut(&scope) {
+            hidden.remove(id);
+        }
+        self.persist_settings();
+    }
+    pub fn content_catalog(&self) -> Vec<catalog::ContentItem> {
+        let hidden = self.settings.dismissed_mods.get(&self.content_scope());
+        let library: Vec<_> = self
+            .library
+            .iter()
+            .filter(|p| {
+                !hidden.is_some_and(|ids| ids.contains(&p.id))
+                    || self.installed.iter().any(|m| m.id == p.id)
+            })
+            .cloned()
+            .collect();
+        catalog::with_presentations(
+            &self.scan,
+            &self.installed,
+            &library,
+            &self.presentations,
+            &self.settings.locale,
+        )
+    }
+    pub(super) fn dismiss_uninstalled_mod(&mut self, id: &str) {
+        let scope = self.content_scope();
+        self.settings
+            .dismissed_mods
+            .entry(scope)
+            .or_default()
+            .insert(id.into());
+        self.persist_settings();
+    }
+    pub fn remove_uninstalled_content(&mut self, id: &str) -> Result<(), String> {
+        if self.installed.iter().any(|m| m.id == id)
+            || self.library.iter().filter(|p| p.id == id).any(|p| {
+                self.game().is_some_and(|game| {
+                    dawn_sdk::sdk_archive_installed(Path::new(&game.data_dir), id, &p.archive_hash)
+                })
+            })
+        {
+            return Err("该内容已安装，请使用卸载操作".into());
+        }
+        if !self.library.iter().any(|p| p.id == id) {
+            return Err("未找到该内容，请重新扫描".into());
+        }
+        let mut settings = self.settings.clone();
+        settings
+            .dismissed_mods
+            .entry(self.content_scope())
+            .or_default()
+            .insert(id.into());
+        self.store.save(&settings)?;
+        self.settings = settings;
+        self.set_toast(
+            ToastLevel::Success,
+            "内容已移除",
+            "已从当前实例的内容列表移除，可重新导入安装。",
+        );
+        Ok(())
     }
     pub fn content_media(&self, media: &dawn_sdk::Media) -> Option<PathBuf> {
         dawn_sdk::media_path(&self.data_dir.join("scmod"), media)
@@ -135,7 +211,8 @@ impl DawnState {
                 return Err("无法唯一定位城市存档，请刷新存档列表。".into());
             }
             let (region, city) = matches[0];
-            dawn_sdk::read_city_launch_environment(
+            dawn_sdk::read_scoped_city_environment(
+                &self.selected_save_context()?,
                 Path::new(&region.path),
                 city.uid.ok_or("City UID missing")? as u64,
                 box_id,
@@ -173,23 +250,50 @@ impl DawnState {
             environment,
             &map_environments,
         )?;
-        let pid = dawn_sdk::launch_game(&executable, box_id)?;
+        let pid = if let Some(box_id) = box_id {
+            let context = self.selected_save_context()?;
+            let (region, city) = self
+                .scan
+                .saves
+                .iter()
+                .find_map(|r| {
+                    r.cities
+                        .iter()
+                        .find(|c| c.box_id == Some(box_id))
+                        .map(|c| (r, c))
+                })
+                .ok_or("城市不属于当前存档身份")?;
+            let handle = dawn_sdk::scoped_city(
+                &context,
+                Path::new(&region.path),
+                city.uid.ok_or("城市槽位不存在")? as u64,
+            )?;
+            let plan = context
+                .launch_city(&handle, Default::default())
+                .map_err(|e| format!("{}: {e}", e.code()))?;
+            let mut child = plan.spawn().map_err(|e| e.to_string())?;
+            let pid = child.id();
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            pid
+        } else {
+            dawn_sdk::launch_game(&executable, None)?
+        };
         Ok(StartedGame { pid, executable })
     }
     pub fn install_scmod(&mut self, hash: &str) -> Result<(), String> {
-        self.install_scmod_with_options(hash, false)
+        self.install_scmod_with_options(hash, false).map(|_| ())
     }
     pub fn install_scmod_with_options(
         &mut self,
         hash: &str,
         allow_unverified_dependencies: bool,
-    ) -> Result<(), String> {
+    ) -> Result<dawn_sdk::ModInstallEvent, String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
-        if platform::game_running() {
-            return Err("Close SimCity before installing content.".into());
-        }
+        self.ensure_selected_game_stopped()?;
         // Rebuild the plan from the verified archive, never from cached JSON.
         if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("Invalid archive identity".into());
@@ -231,12 +335,17 @@ impl DawnState {
             .as_ref()
             .map(|r| r.installed.clone())
             .unwrap_or_default();
-        if installed.iter().any(|m| m.id == package.id) {
-            return Err(
-                "This mod is already installed. Updating installed SCMODs is not supported yet."
-                    .into(),
-            );
+        let previous = installed.iter().find(|m| m.id == package.id).cloned();
+        if previous
+            .as_ref()
+            .is_some_and(|m| m.origin != dawn_scp::ModOrigin::Scmod)
+        {
+            return Err("同名记录不是 SCMOD，无法更新".into());
         }
+        if previous.is_some() && !dawn_sdk::installed_receipt(&target, &package.id).is_file() {
+            return Err("缺少 SDK 安装记录，无法安全更新，请先卸载再安装".into());
+        }
+        installed.retain(|m| m.id != package.id);
         let mut unverified = Vec::new();
         for dependency in &package.requires {
             if let Some(version) = dawn_sdk::installer_capability_version(&dependency.id) {
@@ -348,7 +457,10 @@ impl DawnState {
                 .ok_or("Cached payload plan changed")?
                 .clone();
             let path = target.join(&name);
-            if path.exists()
+            if (path.exists()
+                && !previous
+                    .as_ref()
+                    .is_some_and(|m| m.files.iter().any(|f| root.join(&f.install_path) == path)))
                 || files
                     .iter()
                     .any(|f: &dawn_scp::ScpFile| f.install_name == name)
@@ -377,20 +489,37 @@ impl DawnState {
                 conflicts: requirements(&package.conflicts),
             },
             files: files.clone(),
-            playsets: vec![active.clone()],
+            playsets: previous
+                .as_ref()
+                .map(|m| m.playsets.clone())
+                .unwrap_or_else(|| vec![active.clone()]),
         });
         let pos = playsets
             .iter()
             .position(|p| p.id == active)
             .ok_or("Active collection missing")?;
-        playsets[pos].members.push(dawn_scp::PlaysetMember {
-            mod_id: package.id.clone(),
-            version: package.version.clone(),
-            enabled: true,
-            install_paths: files.iter().map(|f| f.install_path.clone()).collect(),
-            dependencies_ok: Some(unverified.is_empty()),
-        });
-        playsets[pos].updated_at_ms = now;
+        if previous.is_some() {
+            for playset in &mut playsets {
+                for member in &mut playset.members {
+                    if member.mod_id == package.id {
+                        member.version = package.version.clone();
+                        member.install_paths =
+                            files.iter().map(|f| f.install_path.clone()).collect();
+                        member.dependencies_ok = Some(unverified.is_empty());
+                        playset.updated_at_ms = now;
+                    }
+                }
+            }
+        } else {
+            playsets[pos].members.push(dawn_scp::PlaysetMember {
+                mod_id: package.id.clone(),
+                version: package.version.clone(),
+                enabled: true,
+                install_paths: files.iter().map(|f| f.install_path.clone()).collect(),
+                dependencies_ok: Some(unverified.is_empty()),
+            });
+            playsets[pos].updated_at_ms = now;
+        }
         refresh_package_hashes(&mut playsets, &installed);
         let snapshot = dawn_scp::ScpSnapshot {
             generated_at_ms: now,
@@ -409,9 +538,31 @@ impl DawnState {
         };
         let staging = target.join(format!(".dawn-scmod-{}-{now}", std::process::id()));
         fs::create_dir(&staging).map_err(|e| e.to_string())?;
-        let result: Result<(), String> = (|| {
-            if platform::game_running() {
-                return Err("Game started during installation".into());
+        let result: Result<dawn_sdk::ModInstallEvent, String> = (|| {
+            self.ensure_selected_game_stopped()?;
+            if package.has_save_payloads {
+                let context = self.selected_save_context()?;
+                let plan = context
+                    .prepare_install(
+                        &library.join(hash).join("content.scmod"),
+                        &staging,
+                        Default::default(),
+                        &Default::default(),
+                        &Default::default(),
+                    )
+                    .map_err(|e| format!("{}: {e}", e.code()))?;
+                if plan.archive_sha256() != hash {
+                    return Err("Cached archive changed".into());
+                }
+                let event = plan
+                    .install_with_event(|event, _| {
+                        if !package.files.is_empty() {
+                            dawn_scp::write(&root, &snapshot).map_err(|e| e.to_string())?;
+                        }
+                        serde_json::to_value(event).map_err(|e| e.to_string())
+                    })
+                    .map_err(|e| format!("{}: {e}", e.code()))?;
+                return serde_json::from_value(event).map_err(|e| e.to_string());
             }
             let targets = dawn_sdk::InstallTargets {
                 game_data: target.clone(),
@@ -428,21 +579,22 @@ impl DawnState {
             if plan.archive_sha256 != hash {
                 return Err("Cached archive changed".into());
             }
-            dawn_sdk::install_archive(&plan, &staging, |_| {
-                if package.files.is_empty() {
-                    Ok(())
+            dawn_sdk::install_archive_with_event(&plan, &staging, |event, _| {
+                if package.files.is_empty() && previous.is_none() {
+                    Ok(event.clone())
                 } else {
                     dawn_scp::write(&root, &snapshot)
-                        .map(|_| ())
+                        .map(|_| event.clone())
                         .map_err(|e| e.to_string())
                 }
             })
         })();
         // Only the unique staging child created by this invocation is removed.
         let _ = fs::remove_dir_all(&staging);
-        result?;
+        let event = result?;
+        self.restore_imported_mod(&package.id);
         self.refresh();
-        Ok(())
+        Ok(event)
     }
 }
 
@@ -545,6 +697,7 @@ mod tests {
                 version_label: String::new(),
                 icon: 0,
                 custom_icon: None,
+                save_identity: None,
             }],
             active_instance: Some("test".into()),
             ..Default::default()
@@ -644,6 +797,7 @@ mod tests {
                     version_label: String::new(),
                     icon: 0,
                     custom_icon: None,
+                    save_identity: None,
                 }],
                 active_instance: Some("test".into()),
                 ..Default::default()
@@ -677,6 +831,45 @@ mod tests {
             state
                 .install_scmod_with_options(&package.archive_hash, true)
                 .unwrap();
+            assert!(state.remove_uninstalled_content(&package.id).is_err());
+            let before = dawn_scp::read(&game).unwrap();
+            let event = state
+                .install_scmod_with_options(&package.archive_hash, true)
+                .unwrap();
+            assert!(matches!(event.change, dawn_sdk::ModChange::Unchanged));
+            assert_eq!(
+                before.playsets[0].members.len(),
+                dawn_scp::read(&game).unwrap().playsets[0].members.len()
+            );
+            let package = if let Some(update) = std::env::var_os("OPENSCP_UPDATE_SCMOD") {
+                let mut snapshot = dawn_scp::read(&game).unwrap();
+                snapshot.playsets[0].members[0].enabled = false;
+                let inventory = dawn_scp::ScpSnapshot {
+                    generated_at_ms: 0,
+                    game: snapshot.manifest.game,
+                    active_playset: snapshot.manifest.active_playset,
+                    package_set_hash: snapshot.manifest.package_set_hash,
+                    installed: snapshot.installed,
+                    playsets: snapshot.playsets,
+                };
+                dawn_scp::write(&game, &inventory).unwrap();
+                let update =
+                    dawn_sdk::import_archive(Path::new(&update), &data_dir.join("scmod")).unwrap();
+                let event = state
+                    .install_scmod_with_options(&update.archive_hash, true)
+                    .unwrap();
+                assert!(matches!(event.change, dawn_sdk::ModChange::Update { .. }));
+                let after = dawn_scp::read(&game).unwrap();
+                assert_eq!(
+                    after.installed.iter().filter(|m| m.id == update.id).count(),
+                    1
+                );
+                assert!(!after.playsets[0].members[0].enabled);
+                assert_eq!(after.playsets[0].members.len(), 1);
+                update
+            } else {
+                package
+            };
             let record = dawn_scp::read(&game).unwrap();
             let module = record
                 .installed
@@ -691,6 +884,61 @@ mod tests {
                     file.sha256
                 );
             }
+            let files = module.files.clone();
+            state.uninstall_mod(&package.id).unwrap();
+            assert_eq!(state.toast.as_ref().unwrap().title, "Mod 已卸载");
+            assert!(!state.content_catalog().iter().any(|i| i.id == package.id));
+            state.settings = state.store.load();
+            state.refresh();
+            assert!(!state.content_catalog().iter().any(|i| i.id == package.id));
+            state.restore_imported_mod(&package.id);
+            state.remove_uninstalled_content(&package.id).unwrap();
+            assert_eq!(state.toast.as_ref().unwrap().title, "内容已移除");
+            assert!(!state.content_catalog().iter().any(|i| i.id == package.id));
+            state.settings = state.store.load();
+            assert!(!state.content_catalog().iter().any(|i| i.id == package.id));
+            assert!(
+                data_dir
+                    .join("scmod")
+                    .join(&package.archive_hash)
+                    .join("content.scmod")
+                    .is_file()
+            );
+            state.restore_imported_mod(&package.id);
+            assert_eq!(
+                state
+                    .content_catalog()
+                    .iter()
+                    .filter(|i| i.id == package.id)
+                    .count(),
+                1
+            );
+            let removed = dawn_scp::read(&game).unwrap();
+            assert!(!removed.installed.iter().any(|m| m.id == package.id));
+            assert!(
+                removed
+                    .playsets
+                    .iter()
+                    .all(|p| p.members.iter().all(|m| m.mod_id != package.id))
+            );
+            assert!(files.iter().all(|f| !game.join(&f.install_path).exists()));
+            assert!(!dawn_sdk::sdk_archive_installed(
+                &target,
+                &package.id,
+                &package.archive_hash
+            ));
+            assert!(
+                data_dir
+                    .join("scmod")
+                    .join(&package.archive_hash)
+                    .join("content.scmod")
+                    .is_file()
+            );
+
+            state
+                .install_scmod_with_options(&package.archive_hash, true)
+                .unwrap();
+            assert!(files.iter().all(|f| game.join(&f.install_path).is_file()));
         }
     }
     #[test]

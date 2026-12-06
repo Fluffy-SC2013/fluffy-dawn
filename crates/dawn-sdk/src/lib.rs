@@ -45,11 +45,17 @@ impl Sdk {
         }
     }
     pub fn summary(&self) -> &'static str {
-        "openscp-sdk 0.3.0"
+        "openscp-sdk 0.3.3"
     }
 }
 
 pub use openscp_sdk::distribution::install::archive_install::{
-    Targets as InstallTargets, install_archive, is_installed as sdk_archive_installed,
-    prepare_archive,
+    Targets as InstallTargets, install_archive, install_archive_with_event, installed_receipt,
+    is_installed as sdk_archive_installed, prepare_archive,
 };
+
+pub use openscp_sdk::distribution::update::{ModChange, ModInstallEvent};
+
+pub use openscp_sdk::save_context;
+mod save_identity;
+pub use save_identity::*;

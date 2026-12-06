@@ -96,7 +96,7 @@ impl Playtime {
             },
         );
         self.trackers.remove(&instance);
-        self.states.insert(instance, ProcessState::Running);
+        self.states.insert(instance, ProcessState::Unknown);
         self.save();
     }
     pub fn observe(&mut self, instance: &str, snapshot: Option<&ProcessSnapshot>, at: Duration) {

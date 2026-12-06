@@ -108,7 +108,7 @@ pub fn load_library(root: &Path) -> Vec<ImportedMod> {
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
     };
-    entries
+    let mut records: Vec<_> = entries
         .take(1024)
         .filter_map(|entry| {
             let path = entry.ok()?.path().join("record.json");
@@ -126,7 +126,20 @@ pub fn load_library(root: &Path) -> Vec<ImportedMod> {
             }
             Some(package)
         })
-        .collect()
+        .collect();
+    // Import time breaks ties for same-version content revisions.
+    records.sort_by_key(|p| {
+        fs::metadata(root.join(&p.archive_hash).join("record.json"))
+            .and_then(|m| m.modified())
+            .ok()
+    });
+    records
+}
+pub fn compare_mod_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    match (semver::Version::parse(a), semver::Version::parse(b)) {
+        (Ok(a), Ok(b)) => a.cmp(&b),
+        _ => a.cmp(b),
+    }
 }
 pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
     fs::create_dir_all(root).map_err(error)?;

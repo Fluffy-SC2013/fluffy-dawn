@@ -154,18 +154,32 @@ pub fn with_library(
     locale: &str,
 ) -> Vec<ContentItem> {
     let mut items = build(scan, installed, locale);
+    let mut latest = std::collections::BTreeMap::<&str, &dawn_sdk::ImportedMod>::new();
     for package in library {
-        if let Some(item) = items.iter_mut().find(|i| {
-            i.managed
-                && installed
-                    .iter()
-                    .any(|m| m.id == i.id && package_matches(m, package))
-        }) {
+        let current = latest.entry(&package.id).or_insert(package);
+        if dawn_sdk::compare_mod_versions(&package.version, &current.version).is_ge() {
+            *current = package;
+        }
+    }
+    for package in latest.values() {
+        if let Some(item) = items.iter_mut().find(|i| i.id == package.id && !i.native) {
+            // An older cached archive must never replace the installed revision.
+            if dawn_sdk::compare_mod_versions(
+                &package.version,
+                item.version.as_deref().unwrap_or(""),
+            )
+            .is_lt()
+            {
+                continue;
+            }
             item.presentation = package.presentation.clone();
             item.archive_hash = Some(package.archive_hash.clone());
+            // Keep deployed paths and installation status; the archive is an update candidate.
+            item.name = dawn_sdk::localized(&package.name, locale).to_string();
+            item.version = Some(package.version.clone());
         } else {
             items.push(ContentItem {
-                id: format!("scmod:{}", package.archive_hash),
+                id: package.id.clone(),
                 name: dawn_sdk::localized(&package.name, locale).to_string(),
                 paths: vec![],
                 size: package.files.iter().map(|f| f.size).sum(),
@@ -329,4 +343,49 @@ fn presentation_quality(p: &dawn_sdk::Presentation) -> usize {
         + usize::from(p.avatar.is_some()) * 8
         + p.gallery.len() * 2
         + usize::from(p.license.is_some())
+}
+
+#[cfg(test)]
+mod revision_tests {
+    use super::*;
+    fn package(version: &str, hash: &str) -> dawn_sdk::ImportedMod {
+        serde_json::from_value(serde_json::json!({
+            "id":"org.test.filter", "version":version, "name":{"en-US":"Filter"},
+            "kinds":["picture-filter"],"archive_hash":hash,"files":[],
+            "presentation":{"description":{},"authors":[],"gallery":[]},"requires":[],"optional":[],"conflicts":[],
+            "platforms":["windows-x86"],"build_ids":[],"products":[],"has_save_payloads":false
+        }))
+        .unwrap()
+    }
+    #[test]
+    fn one_row_per_identity_uses_latest_version_not_archive_order() {
+        let scan = ScanSnapshot::default();
+        let packages = vec![package("1.10.0", "new"), package("1.2.0", "old")];
+        let rows = with_library(&scan, &[], &packages, "en-US");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "org.test.filter");
+        assert_eq!(rows[0].archive_hash.as_deref(), Some("new"));
+        let installed = InstalledMod {
+            id: "org.test.filter".into(),
+            version: "1.2.0".into(),
+            origin: ModOrigin::Scmod,
+            name: Default::default(),
+            content_kinds: vec![],
+            dependencies: Default::default(),
+            playsets: vec![],
+            files: vec![],
+        };
+        let rows = with_library(&scan, &[installed], &packages, "en-US");
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].managed);
+        assert_eq!(rows[0].version.as_deref(), Some("1.10.0"));
+        assert_eq!(rows[0].archive_hash.as_deref(), Some("new"));
+    }
+    #[test]
+    fn equal_version_selects_most_recent_import_and_never_duplicates() {
+        let packages = vec![package("1.0.0", "first"), package("1.0.0", "last")];
+        let rows = with_library(&ScanSnapshot::default(), &[], &packages, "en-US");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].archive_hash.as_deref(), Some("last"));
+    }
 }

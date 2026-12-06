@@ -143,7 +143,7 @@ impl DawnAppView {
                     this.state.playset = snapshot.playset;
                 }
                 let (level, title, detail) = match result {
-                    Ok(()) if allow_unverified => (
+                    Ok(_) if allow_unverified => (
                         ToastLevel::Warning,
                         "SCMOD 已安装，仍有未验证项",
                         format!(
@@ -151,9 +151,13 @@ impl DawnAppView {
                             tr("已按你的选择完成安装，部分 Mod 依赖仍未核实。")
                         ),
                     ),
-                    Ok(()) => (
+                    Ok(event) => (
                         ToastLevel::Success,
-                        "SCMOD 安装成功",
+                        match event.change {
+                            dawn_sdk::ModChange::Update { .. } => "SCMOD 更新成功",
+                            dawn_sdk::ModChange::Unchanged => "SCMOD 已是当前修订",
+                            _ => "SCMOD 安装成功",
+                        },
                         format!("{name} · {target}"),
                     ),
                     Err(error) => {

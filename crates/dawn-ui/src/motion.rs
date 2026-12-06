@@ -1,12 +1,9 @@
 //! Shared restrained surface, motion and scroll behavior.
 use super::*;
-use std::{cell::RefCell, collections::BTreeMap, time::Instant};
+use std::{cell::RefCell, collections::BTreeMap};
 pub(super) type Scrollers = RefCell<BTreeMap<String, SmoothScroller>>;
 pub(super) struct SmoothScroller {
     handle: gpui::ScrollHandle,
-    target: f32,
-    active: bool,
-    last: Instant,
 }
 pub(super) fn glass_background(theme: &Theme, floating: bool) -> gpui::Background {
     let t = theme.tokens;
@@ -45,50 +42,19 @@ pub(super) fn modal_layer(element: Div, key: &'static str, closing: bool) -> imp
         move |el, d| el.opacity(if closing { 1. - d } else { d }),
     )
 }
-fn approach(current: f32, target: f32, seconds: f32) -> f32 {
-    let value = current + (target - current) * (1. - (-seconds.max(0.) / 0.065).exp());
-    if (target - value).abs() < 0.5 {
-        target
-    } else {
-        value
-    }
-}
-pub(super) fn advance(scrollers: &Scrollers, enabled: bool) -> bool {
-    let now = Instant::now();
-    let mut changed = false;
-    for scroll in scrollers.borrow_mut().values_mut().filter(|s| s.active) {
-        let current = f32::from(scroll.handle.offset().y);
-        scroll.target = scroll
-            .target
-            .clamp(-f32::from(scroll.handle.max_offset().y), 0.);
-        let value = if enabled {
-            approach(
-                current,
-                scroll.target,
-                now.duration_since(scroll.last).as_secs_f32(),
-            )
-        } else {
-            scroll.target
-        };
-        scroll.last = now;
-        let mut offset = scroll.handle.offset();
-        offset.y = px(value);
-        scroll.handle.set_offset(offset);
-        scroll.active = (value - scroll.target).abs() >= 0.5;
-        changed |= value != current;
-    }
-    changed
+// Native scrolling applies the input delta immediately and schedules its own
+// redraw. It must not drive a second, whole-view easing/render loop.
+pub(super) fn advance(_scrollers: &Scrollers, _enabled: bool) -> bool {
+    false
 }
 pub(super) trait SmoothScroll: gpui::StatefulInteractiveElement + Sized {
     fn smooth_scroll(
         self,
         key: impl Into<String>,
         scrollers: &Scrollers,
-        cx: &mut Context<DawnAppView>,
+        _cx: &mut Context<DawnAppView>,
     ) -> Self {
         let key = key.into();
-        // A different detail or result page has a different native element identity.
-        // Discard the previous handle instead of reusing its pending scroll target.
         for prefix in ["mod-details-", "mod-list-"] {
             if key.starts_with(prefix) {
                 scrollers
@@ -98,51 +64,13 @@ pub(super) trait SmoothScroll: gpui::StatefulInteractiveElement + Sized {
         }
         let handle = scrollers
             .borrow_mut()
-            .entry(key.clone())
+            .entry(key)
             .or_insert_with(|| SmoothScroller {
                 handle: gpui::ScrollHandle::new(),
-                target: 0.,
-                active: false,
-                last: Instant::now(),
             })
             .handle
             .clone();
-        self.track_scroll(&handle).on_scroll_wheel(cx.listener(
-            move |this, event: &gpui::ScrollWheelEvent, _, cx| {
-                let mut scrollers = this.scrollers.borrow_mut();
-                let Some(scroll) = scrollers.get_mut(&key) else {
-                    return;
-                };
-                // Trackpads already supply continuous pixel movement; do not double-ease it.
-                if event.delta.precise() {
-                    scroll.active = false;
-                    return;
-                }
-                let delta = f32::from(event.delta.pixel_delta(px(24.)).y);
-                let current = f32::from(scroll.handle.offset().y);
-                let max = f32::from(scroll.handle.max_offset().y);
-                let reversing = (scroll.target - current) * delta < 0.;
-                let base = if scroll.active && !reversing {
-                    scroll.target
-                } else {
-                    current
-                };
-                let target = (base + delta).clamp(-max, 0.);
-                if (target - current).abs() < 0.5 {
-                    return;
-                }
-                scroll.target = target;
-                scroll.last = Instant::now();
-                scroll.active = this.state.settings.motion;
-                if !scroll.active {
-                    let mut offset = scroll.handle.offset();
-                    offset.y = px(target);
-                    scroll.handle.set_offset(offset);
-                }
-                cx.stop_propagation();
-                cx.notify();
-            },
-        ))
+        self.track_scroll(&handle)
     }
 }
 impl<T: gpui::StatefulInteractiveElement> SmoothScroll for T {}
@@ -181,18 +109,6 @@ mod tests {
             }
         }
     }
-    #[test]
-    fn scrolling_converges_without_overshoot_and_handles_reversal() {
-        let mut value = 0.;
-        for _ in 0..30 {
-            let next = approach(value, -600., 1. / 60.);
-            assert!(next <= value && next >= -600.);
-            value = next;
-        }
-        assert_eq!(value, -600.);
-        assert!(approach(value, -200., 1. / 60.) > value);
-        assert_eq!(approach(-100., -100., 0.), -100.);
-    }
 }
 
 pub(super) trait PressFeedback:
@@ -213,20 +129,12 @@ pub(super) trait PressFeedback:
 }
 impl<T: gpui::StatefulInteractiveElement + gpui::Styled> PressFeedback for T {}
 
-pub(super) fn cancel(scrollers: &Scrollers) {
-    for scroll in scrollers.borrow_mut().values_mut() {
-        scroll.active = false;
-    }
-}
-
-pub(super) fn animating(scrollers: &Scrollers) -> bool {
-    scrollers.borrow().values().any(|s| s.active)
+pub(super) fn cancel(_scrollers: &Scrollers) {}
+pub(super) fn animating(_scrollers: &Scrollers) -> bool {
+    false
 }
 pub(super) fn reset_page(scrollers: &Scrollers) {
-    let mut scrollers = scrollers.borrow_mut();
-    if let Some(scroll) = scrollers.get_mut("main-page") {
-        scroll.active = false;
-        scroll.target = 0.;
+    if let Some(scroll) = scrollers.borrow().get("main-page") {
         scroll.handle.set_offset(gpui::point(px(0.), px(0.)));
     }
 }

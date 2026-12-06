@@ -13,6 +13,8 @@ pub struct GameInstance {
     pub game_root: String,
     pub save_root: String,
     #[serde(default)]
+    pub save_identity: Option<String>,
+    #[serde(default)]
     pub version_label: String,
     #[serde(default)]
     pub icon: usize,
@@ -20,10 +22,26 @@ pub struct GameInstance {
     pub custom_icon: Option<String>,
 }
 
+impl GameInstance {
+    /// User-supplied edition remarks select the SDK's local browsing convention,
+    /// not an inferred account or proof of game authorization.
+    pub fn effective_save_identity(&self) -> Option<&str> {
+        if let Some(binding) = self.save_identity.as_deref() {
+            return Some(binding);
+        }
+        match self.version_label.trim() {
+            "正版" | "正版游戏" | "retail" | "Retail" => Some("other"),
+            "离线版游戏" | "离线版" | "1911" | "Razor1911" => Some("1911"),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub schema: u32,
+    pub dismissed_mods: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
     #[serde(default = "legacy_onboarding_complete")]
     pub onboarding_complete: bool,
     pub look: Look,
@@ -49,6 +67,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             schema: 3,
+            dismissed_mods: Default::default(),
             onboarding_complete: false,
             palette: Palette::Brand,
             palette_accents: Default::default(),
@@ -107,6 +126,7 @@ impl SettingsStore {
                     version_label: String::new(),
                     icon: 0,
                     custom_icon: None,
+                    save_identity: None,
                 });
                 settings.active_instance = Some("migrated-default".into());
             }
@@ -183,6 +203,7 @@ mod tests {
             version_label: "Testing".into(),
             icon: 3,
             custom_icon: Some(format!("{}.png", "a".repeat(64))),
+            save_identity: None,
         });
         settings.active_instance = Some("second".into());
         settings.sync_instance_paths();
@@ -274,5 +295,32 @@ mod tests {
         assert_eq!(read.palette, Palette::Ocean);
         assert!(!read.motion && !read.gradients && !read.glow);
         assert_eq!(read.palette_accents["Deep Ocean"], AccentPreset::Pink);
+    }
+}
+
+#[cfg(test)]
+mod save_identity_policy_tests {
+    use super::*;
+    #[test]
+    fn known_remarks_select_browsing_policy_but_binding_has_priority() {
+        let mut instance = GameInstance {
+            id: "test".into(),
+            name: "arbitrary".into(),
+            game_root: "D:/game".into(),
+            save_root: "D:/Games".into(),
+            save_identity: None,
+            version_label: "正版".into(),
+            icon: 0,
+            custom_icon: None,
+        };
+        assert_eq!(instance.effective_save_identity(), Some("other"));
+        instance.version_label = "离线版游戏".into();
+        assert_eq!(instance.effective_save_identity(), Some("1911"));
+        instance.save_identity = Some("0000000000000001".into());
+        assert_eq!(instance.effective_save_identity(), Some("0000000000000001"));
+        instance.save_identity = None;
+        instance.version_label = "自定义未知版本".into();
+        instance.name = "正版游戏".into();
+        assert_eq!(instance.effective_save_identity(), None);
     }
 }

@@ -11,29 +11,18 @@ use std::path::PathBuf;
 
 pub use paths::{app_data_dir, default_save_root, is_portable, legacy_app_data_dir, open_path};
 
-pub fn game_running() -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        use std::process::Command;
-        let Ok(output) = Command::new("tasklist")
-            .creation_flags(0x08000000) // CREATE_NO_WINDOW for process discovery.
-            .args(["/FO", "CSV", "/NH"])
-            .output()
-        else {
-            return false;
-        };
-        let text = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
-        text.lines()
-            .any(|line| line.trim_start_matches('"').starts_with("simcity"))
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+pub fn ensure_game_stopped(root: &std::path::Path) -> Result<(), String> {
+    dawn_sdk::ensure_installation_stopped(root)
 }
 
 pub fn scan(game_root: Option<&str>, save_root: Option<&str>) -> ScanSnapshot {
+    scan_with_identity(game_root, save_root, None)
+}
+pub fn scan_with_identity(
+    game_root: Option<&str>,
+    save_root: Option<&str>,
+    identity: Option<&str>,
+) -> ScanSnapshot {
     let game = game::detect(game_root);
     let (packages, openscp_records) = match &game {
         Some(installation) => packages::scan(PathBuf::from(&installation.data_dir).as_path()),
@@ -49,7 +38,24 @@ pub fn scan(game_root: Option<&str>, save_root: Option<&str>) -> ScanSnapshot {
     let (saves, errors) = if save_path.as_os_str().is_empty() {
         (Vec::new(), vec!["未找到文档目录，无法定位存档".to_string()])
     } else {
-        saves::scan(&save_path)
+        match game
+            .as_ref()
+            .and_then(|g| g.exe.as_ref().map(|exe| (g, exe)))
+        {
+            Some((g, exe)) => match dawn_sdk::resolve_save_context(
+                std::path::Path::new(exe),
+                std::path::Path::new(&g.data_dir),
+                &save_path,
+                identity,
+            ) {
+                Ok(context) => saves::scan_context(&context),
+                Err(error) => (vec![], vec![error]),
+            },
+            None => (
+                vec![],
+                vec!["存档身份未确定：请选择可用的游戏实例。".into()],
+            ),
+        }
     };
 
     ScanSnapshot {

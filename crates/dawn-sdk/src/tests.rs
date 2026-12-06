@@ -339,3 +339,95 @@ fn legacy_filter_inventory_names_match_actual_sdk_deployment() {
     );
     assert!(names[&payload].starts_with("000_0_PictureFilters_"));
 }
+
+#[test]
+fn updates_use_sdk_events_and_rollback_host_failure() {
+    let root = root("update");
+    let game = root.join("game/SimCityData");
+    let saves = root.join("saves");
+    fs::create_dir_all(&game).unwrap();
+    fs::create_dir_all(&saves).unwrap();
+    let targets = InstallTargets {
+        game_data: game.clone(),
+        saves,
+        updates: Default::default(),
+    };
+    let prepare = |archive: &std::path::Path, stage: &std::path::Path| {
+        fs::create_dir_all(stage).unwrap();
+        prepare_archive(
+            archive,
+            &targets,
+            stage,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap()
+    };
+    let old = fixture_kind(&root, false, "building", "priority:1");
+    fs::copy(&old, root.join("old.scmod")).unwrap();
+    let stage = root.join("stage1");
+    let plan = prepare(&old, &stage);
+    assert!(matches!(plan.event().change, ModChange::Install));
+    install_archive_with_event(&plan, &stage, |_, _| Ok(())).unwrap();
+    let old_path = plan.files[0].destination.clone();
+    let receipt = installed_receipt(&game, "org.dawn.fixture");
+    let old_receipt = fs::read(&receipt).unwrap();
+
+    let new = fixture_kind(&root, false, "camera", "priority:17");
+    let stage = root.join("stage2");
+    let plan = prepare(&new, &stage);
+    assert!(matches!(
+        plan.event().change,
+        ModChange::Update {
+            content_changed: Some(true),
+            ..
+        }
+    ));
+    assert!(
+        install_archive_with_event(&plan, &stage, |_, _| Err::<(), _>("host failed".into()))
+            .is_err()
+    );
+    assert_eq!(fs::read(&receipt).unwrap(), old_receipt);
+    assert!(old_path.is_file());
+    let stage = root.join("stage3");
+    let plan = prepare(&new, &stage);
+    install_archive_with_event(&plan, &stage, |event, _| {
+        assert_eq!(event.current.id, "org.dawn.fixture");
+        Ok(())
+    })
+    .unwrap();
+    assert!(!old_path.exists());
+    assert!(plan.files[0].destination.is_file());
+    let stage = root.join("stage4");
+    let plan = prepare(&new, &stage);
+    assert!(matches!(plan.event().change, ModChange::Unchanged));
+}
+
+#[test]
+fn sdk_installation_guard_separates_roots_and_includes_renamed_runtimes() {
+    use openscp_sdk::launch::process::{ProcessCandidate, ProcessScanner, ProcessState};
+    let root = root("process-scope");
+    let a = root.join("a");
+    let b = root.join("a-other");
+    let scanner = ProcessScanner::for_installation(&a).unwrap();
+    let candidate = |path| ProcessCandidate {
+        pid: 42,
+        executable: path,
+        started_unix_ms: Some(1),
+    };
+    assert_eq!(
+        scanner
+            .classify(&[candidate(Some(b.join("SimCity/SimCity.exe")))])
+            .state,
+        ProcessState::NotRunning
+    );
+    let running = scanner.classify(&[candidate(Some(a.join("SimCity/SimCity-Map.exe")))]);
+    assert_eq!(running.state, ProcessState::Running);
+    assert!(running.ensure_stopped().is_err());
+    assert!(
+        scanner
+            .classify(&[candidate(None)])
+            .ensure_stopped()
+            .is_err()
+    );
+}

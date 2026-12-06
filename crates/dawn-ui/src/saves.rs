@@ -51,12 +51,17 @@ impl DawnAppView {
         }
         self.save_previews
             .insert(key.clone(), PreviewState::Loading);
+        let snapshot = self.state.clone();
+        let instance_id = snapshot.settings.active_instance.clone();
         let task = cx
             .background_executor()
-            .spawn(async move { dawn_sdk::read_city_preview(&region, slot) });
+            .spawn(async move { snapshot.preview_scoped_city(&region, slot) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
+                if this.state.settings.active_instance != instance_id {
+                    return;
+                }
                 let value = match result {
                     Ok(mut preview) => {
                         let images = preview
@@ -93,7 +98,10 @@ impl DawnAppView {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.state.theme.tokens;
-        let key = format!("{}:{}", region.path, city.slot);
+        let key = format!(
+            "{:?}:{}:{}",
+            self.state.settings.active_instance, region.path, city.slot
+        );
         let expandable = city.claimed == Some(true) && city.uid.is_some();
         let expanded = expandable && self.expanded_cities.contains(&key);
         let name = city

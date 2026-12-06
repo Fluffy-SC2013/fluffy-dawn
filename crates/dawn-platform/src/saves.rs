@@ -5,73 +5,30 @@ use std::path::Path;
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
 
-pub fn scan(root: &Path) -> (Vec<SaveRegion>, Vec<String>) {
-    let mut regions = Vec::new();
-    let mut errors = Vec::new();
-
-    if !root.is_dir() {
-        errors.push(format!("存档目录不存在：{}", root.display()));
-        return (regions, errors);
-    }
-
-    let Ok(entries) = fs::read_dir(root) else {
-        errors.push(format!("无法读取存档目录：{}", root.display()));
-        return (regions, errors);
+pub fn scan_context(context: &dawn_sdk::save_context::Context) -> (Vec<SaveRegion>, Vec<String>) {
+    let catalog = match context.scan(Default::default()) {
+        Ok(catalog) => catalog,
+        Err(e) => return (vec![], vec![format!("{}: {e}", e.code())]),
     };
-
-    for guid_entry in entries.flatten() {
-        if !guid_entry
-            .file_type()
-            .map(|kind| kind.is_dir())
-            .unwrap_or(false)
-        {
-            continue;
-        }
-        let guid_path = guid_entry.path();
-        let guid = guid_entry.file_name().to_string_lossy().into_owned();
-
-        if guid_path.join("misc").join("MetaData").is_file() {
-            match scan_region(&guid_path, &guid, "default") {
-                Ok(region) => regions.push(region),
-                Err(error) => errors.push(error),
-            }
-            continue;
-        }
-
-        let Ok(box_entries) = fs::read_dir(&guid_path) else {
-            continue;
-        };
-        for box_entry in box_entries.flatten() {
-            if !box_entry
-                .file_type()
-                .map(|kind| kind.is_dir())
-                .unwrap_or(false)
-            {
-                continue;
-            }
-            let box_path = box_entry.path();
-            if !looks_like_box(&box_path) {
-                continue;
-            }
-            let box_id = box_entry.file_name().to_string_lossy().into_owned();
-            match scan_region(&box_path, &guid, &box_id) {
-                Ok(region) => regions.push(region),
-                Err(error) => errors.push(error),
-            }
+    let mut errors: Vec<_> = catalog
+        .issues
+        .into_iter()
+        .map(|i| format!("{}: {}", i.code, i.detail))
+        .collect();
+    let mut regions = Vec::new();
+    for region in catalog.regions {
+        let path = region.directory();
+        match scan_region(
+            path,
+            context.group().as_str(),
+            &path.file_name().unwrap_or_default().to_string_lossy(),
+        ) {
+            Ok(region) => regions.push(region),
+            Err(e) => errors.push(e),
         }
     }
-
-    regions.sort_by(|a, b| {
-        b.updated_ms
-            .unwrap_or(0)
-            .cmp(&a.updated_ms.unwrap_or(0))
-            .then_with(|| a.region_guid.cmp(&b.region_guid))
-    });
+    regions.sort_by_key(|r| std::cmp::Reverse(r.updated_ms));
     (regions, errors)
-}
-
-fn looks_like_box(path: &Path) -> bool {
-    path.join("misc").join("MetaData").is_file() || path.join("misc").is_dir()
 }
 
 fn scan_region(path: &Path, region_guid: &str, box_id: &str) -> Result<SaveRegion, String> {

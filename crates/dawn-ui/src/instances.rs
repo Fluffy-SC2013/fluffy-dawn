@@ -4,6 +4,8 @@ use gpui_ce_elements::editable_text::{EditableTextState, StringStorage, TextChan
 
 pub(super) struct InstanceForm {
     id: String,
+    save_identity: Option<String>,
+    save_groups: Vec<(String, String, String)>,
     fields: [gpui::Entity<EditableTextState>; 4],
     icon: usize,
     custom_icon: Option<String>,
@@ -55,6 +57,11 @@ impl DawnAppView {
                     self.state.default_save_folder(),
                 ]
             });
+        let save_groups = dawn_sdk::known_save_identities(
+            &std::path::Path::new(&values[2]).join("SimCity/SimCity.exe"),
+            &std::path::Path::new(&values[2]).join("SimCityData"),
+            std::path::Path::new(&values[3]),
+        );
         let fields =
             values.map(|value| cx.new(|cx| EditableTextState::new(StringStorage::from(value), cx)));
         let subscriptions = fields
@@ -65,6 +72,10 @@ impl DawnAppView {
         window.focus(&fields[0].read(cx).focus_handle(cx), cx);
         self.instance_form = Some(InstanceForm {
             id: old.as_ref().map(|i| i.id.clone()).unwrap_or_default(),
+            save_identity: old
+                .as_ref()
+                .and_then(|i| i.effective_save_identity().map(str::to_owned)),
+            save_groups,
             icon: old.as_ref().map(|i| i.icon).unwrap_or(0),
             custom_icon: old.as_ref().and_then(|i| i.custom_icon.clone()),
             fields,
@@ -177,6 +188,7 @@ impl DawnAppView {
             save_root: form.fields[3].read(cx).as_str().into(),
             icon: form.icon,
             custom_icon: form.custom_icon.clone(),
+            save_identity: form.save_identity.clone(),
         };
         match self.state.save_instance(value) {
             Ok(()) => {
@@ -345,7 +357,15 @@ impl DawnAppView {
                                     .truncate()
                                     .child(format!(
                                         "{}{}",
-                                        if self.playtime.states.get(&id)
+                                        if self.launching.contains(&id)
+                                            || self.launch_status.waiting(&id)
+                                        {
+                                            if i18n::is_english() {
+                                                "Starting · "
+                                            } else {
+                                                "正在启动 · "
+                                            }
+                                        } else if self.playtime.states.get(&id)
                                             == Some(&dawn_sdk::ProcessState::Running)
                                         {
                                             if i18n::is_english() {
@@ -363,6 +383,8 @@ impl DawnAppView {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         match this.state.select_instance(&id) {
                             Ok(()) => {
+                                this.save_previews.clear();
+                                this.expanded_cities.clear();
                                 this.content_selected = None;
                                 this.content_page = 0;
                                 this.page_generation += 1;
@@ -566,7 +588,29 @@ impl DawnAppView {
                     .child(row),
             );
         }
-        inputs=inputs.child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).line_height(relative(1.6)).child(tr("这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；相同目录会共享存档。")));
+        let mut identity_choices = div().flex().flex_wrap().gap(px(8.));
+        for (group, name, policy) in &form.save_groups {
+            let group = group.clone();
+            let selected = form.save_identity.as_deref() == Some(&group)
+                || form.save_identity.as_deref() == Some(policy);
+            identity_choices = identity_choices.child(
+                segment_button(&self.state.theme, name, selected)
+                    .id(gpui::SharedString::from(format!("save-group-{group}")))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(form) = &mut this.instance_form {
+                            form.save_identity = Some(group.clone());
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        inputs = inputs.child(div().flex().flex_col().gap(px(8.))
+            .child(if i18n::is_english() {"Save identity"} else {"存档身份"})
+            .child(identity_choices)
+            .child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).child(
+                if i18n::is_english() {"Select the local creator-name convention explicitly. Ambiguous groups stay separate; this does not verify the active game account."}
+                else {"已知版本备注会应用对应的本机分类；手动选择优先。多个同类分组不会合并，此选择不代表已验证游戏当前账号。"})));
+        inputs=inputs.child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).line_height(relative(1.6)).child(tr("这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；同一目录的不同身份分别浏览。")));
         if let Some(error) = &form.error {
             inputs = inputs.child(
                 div()

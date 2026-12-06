@@ -198,9 +198,252 @@ const MESSAGES: &[(&str, &str)] = &[
         "{} · 来源：{} · {} 个顶层包 · 产品：{}",
         "{} · Source: {} · {} top-level packages · Products: {}",
     ),
+    (
+        "扫描完成 · {} 个区域存档 · {} 个未登记包",
+        "Scan complete · {} region saves · {} unmanaged packages",
+    ),
+    (
+        "就绪 · 已检测游戏 · {} 个区域存档 · {} 个未登记包",
+        "Ready · Game found · {} region saves · {} unmanaged packages",
+    ),
+    (
+        "就绪 · 未检测到 SimCity 2013；当前为只读扫描",
+        "Ready · SimCity 2013 not found; read-only scanning",
+    ),
+    ("{} · {} 个警告", "{} · {} warnings"),
+    ("32 位注册表", "32-bit registry"),
+    ("64 位注册表", "64-bit registry"),
+    (
+        "Dawn 未登记此依赖，无法识别已有未登记文件",
+        "This dependency is not registered with Dawn; existing unmanaged files cannot be identified",
+    ),
+    ("Mod 已卸载", "Mod uninstalled"),
+    ("Mod 已卸载 · {}", "Mod uninstalled · {}"),
+    (
+        "Mod 文件已被修改，无法安全卸载",
+        "Mod files have changed; unable to uninstall safely",
+    ),
+    (
+        "Mod 文件必须位于当前游戏实例中",
+        "Mod files must be inside the current game installation",
+    ),
+    (
+        "其他 Mod 也在使用该文件，无法卸载",
+        "Another mod uses this file; unable to uninstall",
+    ),
+    ("内容已移除", "Content removed"),
+    (
+        "内容库与启用配方；SDK 接入后开放切换",
+        "Content library and loadout recipes; switching requires SDK support",
+    ),
+    (
+        "区域存档扫描、体检与目录定位",
+        "Scan and inspect region saves and locate their folders",
+    ),
+    ("卸载失败：{}", "Uninstall failed: {}"),
+    (
+        "只读环境检查与缺失能力说明",
+        "Read-only environment checks and unavailable features",
+    ),
+    (
+        "同名记录不是 SCMOD，无法更新",
+        "The existing record is not an SCMOD; unable to update",
+    ),
+    ("场景 {}", "Scene {}"),
+    (
+        "城市不属于当前存档身份",
+        "The city does not belong to the selected save identity",
+    ),
+    (
+        "城市存档已变化，请重新扫描。",
+        "The city save has changed. Scan again.",
+    ),
+    ("城市槽位不存在", "City slot not found"),
+    (
+        "外观、路径与集成状态",
+        "Appearance, paths, and integration status",
+    ),
+    ("夜晚", "Night"),
+    ("白天", "Day"),
+    (
+        "存档身份有多个候选：请在实例设置中绑定具体分组；不会合并显示。",
+        "Multiple save identities match. Select a group in instance settings; groups will stay separate.",
+    ),
+    (
+        "存档身份未确定：请在实例设置中选择存档身份；不会显示其他分组。",
+        "Save identity is unknown. Select an identity in instance settings; other groups are excluded.",
+    ),
+    (
+        "存档身份未确定：请选择可用的游戏实例。",
+        "Save identity is unknown. Select an available game instance.",
+    ),
+    (
+        "存档身份绑定冲突：{}，请重新设置实例。",
+        "Save identity conflict: {}. Update instance settings.",
+    ),
+    (
+        "存档身份解析失败（{}）：{}",
+        "Save identity resolution failed ({}): {}",
+    ),
+    (
+        "安装记录必须位于当前游戏实例中",
+        "The installation record must be inside the selected game installation",
+    ),
+    ("导入 SCMOD", "Import SCMOD"),
+    ("就绪", "Ready"),
+    (
+        "已从当前实例的内容列表移除，可重新导入安装。",
+        "Removed from this instance's content list. You can import and install it again.",
+    ),
+    (
+        "已从播放集中移除，可重新安装。文件备份：{}",
+        "Removed from collections. You can install it again. File backup: {}",
+    ),
+    ("已创建游戏进程 · PID {}", "Game process created · PID {}"),
+    (
+        "已登记文件缺失或哈希不一致",
+        "Registered files are missing or their hashes do not match",
+    ),
+    (
+        "已登记版本不符合声明范围",
+        "The registered version does not meet the declared requirement",
+    ),
+    ("常见安装路径", "Common installation paths"),
+    ("当前游戏配置", "Current game configuration"),
+    (
+        "当前版本仅支持 Windows",
+        "This version supports Windows only",
+    ),
+    (
+        "扫描本地 package，导入与管理 SCMOD",
+        "Scan local packages and import and manage SCMODs",
+    ),
+    ("无法打开资源管理器：{}", "Could not open File Explorer: {}"),
+    (
+        "未找到文档目录，无法定位存档",
+        "Documents folder not found; unable to locate saves",
+    ),
+    ("未找到该内容，请重新扫描", "Content not found. Scan again."),
+    (
+        "模组、存档与播放集概览",
+        "Overview of mods, saves, and collections",
+    ),
+    ("正版", "Retail"),
+    ("正版游戏", "Retail game"),
+    ("目录扫描", "Folder scan"),
+    ("离线版", "Offline edition"),
+    ("离线版游戏", "Offline game"),
+    (
+        "缺少 SDK 安装记录，无法安全更新，请先卸载再安装",
+        "SDK installation receipt missing. Uninstall and reinstall to update safely.",
+    ),
+    ("设置中的手动路径", "Manually configured path"),
+    ("诊", "Checks"),
+    ("集", "Collections"),
+    (
+        "该内容已安装，请使用卸载操作",
+        "This content is installed. Use Uninstall.",
+    ),
+    (
+        "该城市不属于当前实例的存档身份，请重新扫描。",
+        "This city does not belong to the selected instance's save identity. Scan again.",
+    ),
+    ("路径不存在：{}", "Path does not exist: {}"),
+    (
+        "选择包含 SimCityData 的游戏目录",
+        "Choose a game folder containing SimCityData",
+    ),
+    ("选择存档目录（Games）", "Choose the save folder (Games)"),
+    ("选择自定义实例图片", "Choose a custom instance image"),
+    ("SCMOD 已是当前修订", "SCMOD is already at this revision"),
+    ("SCMOD 更新成功", "SCMOD updated"),
+    ("{} · 游戏进程已退出", "{} · Game process exited"),
+    (
+        "{} · 请检查 EA 客户端、权限确认或云同步。后台仍会继续检测。",
+        "{} · Check the EA client, permission prompt, or cloud sync. Background monitoring will continue.",
+    ),
+    ("{} 个城市", "{} cities"),
+    ("{} 个城市 · {} · {}", "{} cities · {} · {}"),
+    (
+        "{} 个成员 · {} 个标记为启用",
+        "{} members · {} marked as enabled",
+    ),
+    (
+        "{} 个播放集 · 当前实例",
+        "{} collections · Current instance",
+    ),
+    ("{} 个文件", "{} files"),
+    ("{} 小时 {} 分 {} 秒", "{}h {}m {}s"),
+    ("{} 项内容 · {}", "{} items · {}"),
+    ("{} 项正常", "{} checks passed"),
+    ("{} 项需关注", "{} checks need attention"),
+    ("区域存档 · {}", "Region saves · {}"),
+    ("卸载", "Uninstall"),
+    ("卸载失败", "Uninstall failed"),
+    ("卸载此 Mod？", "Uninstall this mod?"),
+    ("可更新", "Update available"),
+    ("存档身份", "Save identity"),
+    (
+        "容器内 package：{} 份 · 一起安装，统一登记为一个 Mod",
+        "Bundled packages: {} · Installed and registered as one mod",
+    ),
+    (
+        "将此未安装内容从当前实例的列表中移除？之后仍可重新导入并安装。",
+        "Remove this uninstalled content from the current instance's list? You can import and install it again.",
+    ),
+    ("尚未检测到游戏启动", "Game startup not detected yet"),
+    (
+        "已知版本备注会应用对应的本机分类；手动选择优先。多个同类分组不会合并，此选择不代表已验证游戏当前账号。",
+        "Known edition notes select the local browsing policy. Manual selection takes priority. Groups stay separate; this does not verify the active game account.",
+    ),
+    ("已选模组：{}", "Selected mods: {}"),
+    ("强制移除", "Force remove"),
+    ("扫描根：{}", "Scan root: {}"),
+    ("显示 {}–{} / {} 项", "Showing {}–{} / {} items"),
+    ("更新 {}", "Updated {}"),
+    ("更新到当前实例", "Update in current instance"),
+    ("正在启动 · ", "Starting · "),
+    ("游戏", "Game"),
+    ("游戏中 · ", "In game · "),
+    ("游戏已成功退出", "Game exited successfully"),
+    ("移除此内容？", "Remove this content?"),
+    ("设置文件：{}", "Settings file: {}"),
+    (
+        "请重新选择当前实例中的模组。",
+        "Select the mod again in the current instance.",
+    ),
+    (
+        "默认 Dawn Blue · 当前 {}",
+        "Default: Dawn Blue · Current: {}",
+    ),
+    (
+        "卸载可能影响使用此 Mod 的存档，导致内容丢失或无法正常加载。它也会从所有播放集中移除，之后仍可重新安装。",
+        "Uninstalling may affect saves using this mod, causing missing content or loading failures. It will be removed from all collections. You can install it again.",
+    ),
+    (
+        "Dawn 暂停安装：清单声明的 Mod 依赖或安装器能力尚未核实。这不是 SDK 对地图可用性的判定。具体原因如下。",
+        "Dawn paused installation because declared mod dependencies or installer capabilities could not be verified. This is not an SDK compatibility verdict. Details follow.",
+    ),
+    (
+        "已接入 OpenSCP SDK 0.3.3：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
+        "OpenSCP SDK 0.3.3 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
+    ),
+    ("游戏目录不可用", "Game folder unavailable"),
+    ("游戏程序不存在", "Game executable not found"),
+    ("请选择游戏实例", "Select a game instance"),
 ];
 
 pub(super) fn translate(text: &str) -> Option<String> {
+    // The status itself contains separators; split this wrapper from the right.
+    if let Some((status, count)) = text
+        .strip_suffix(" 个警告")
+        .and_then(|s| s.rsplit_once(" · "))
+    {
+        if count.parse::<usize>().is_ok() {
+            let status = translate(status).unwrap_or_else(|| status.to_owned());
+            return Some(format!("{status} · {count} warnings"));
+        }
+    }
     for &(zh, en) in MESSAGES {
         let parts: Vec<_> = zh.split("{}").collect();
         if parts.len() == 1 {
@@ -232,8 +475,13 @@ pub(super) fn translate(text: &str) -> Option<String> {
         let mut result = String::new();
         let mut english = en.split("{}");
         result.push_str(english.next().unwrap_or_default());
-        for (capture, suffix) in captures.iter().zip(english) {
-            result.push_str(capture);
+        for (index, (capture, suffix)) in captures.iter().zip(english).enumerate() {
+            // This capture is a launcher status, not a filename or user label.
+            if zh == "{} · {} 个警告" && index == 0 {
+                result.push_str(&translate(capture).unwrap_or_else(|| (*capture).to_owned()));
+            } else {
+                result.push_str(capture);
+            }
             result.push_str(suffix);
         }
         return Some(result);
@@ -257,4 +505,11 @@ mod tests {
             assert_eq!(translate(&input), Some(expected), "Template failed: {zh}");
         }
     }
+}
+
+pub(super) fn static_translation(text: &str) -> Option<&'static str> {
+    MESSAGES
+        .iter()
+        .find(|(zh, _)| *zh == text && !zh.contains("{}"))
+        .map(|(_, en)| *en)
 }

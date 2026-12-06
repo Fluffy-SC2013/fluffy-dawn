@@ -295,7 +295,7 @@ pub fn tr(text: &str) -> &str {
         "运行时模组" => "Runtime mod",
         "道路" => "Road",
         "建筑" => "Building",
-        "这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；相同目录会共享存档。" => {
+        "这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；同一目录的不同身份分别浏览。" => {
             "This registers paths without copying files. The save folder is used for browsing in Dawn and does not change where the game saves. Instances using the same folder share saves."
         }
         "安装到当前实例" => "Install to selected instance",
@@ -385,7 +385,7 @@ pub fn tr(text: &str) -> &str {
         "人口" => "Population",
         "市长支持率" => "Mayor rating",
         "继续城市" => "Continue city",
-        "已接入 openscp-sdk 0.3.0：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
+        "已接入 openscp-sdk 0.3.3：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
             "OpenSCP SDK 0.2.1 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
         }
         "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64" => {
@@ -621,7 +621,7 @@ pub fn tr(text: &str) -> &str {
         "默认主题色来自 OpenSCP #0878FE；强调色切换参考 Horizon。" => {
             "The default accent is OpenSCP #0878FE; accent switching is inspired by Horizon."
         }
-        _ => text,
+        _ => messages::static_translation(text).unwrap_or(text),
     }
 }
 
@@ -672,7 +672,18 @@ pub fn message(text: &str) -> String {
     if translated != text {
         return translated.to_owned();
     }
-    messages::translate(text).unwrap_or_else(|| text.to_owned())
+    if let Some(translated) = messages::translate(text) {
+        return translated;
+    }
+    // Notification bodies append opaque Mod/instance names on following lines.
+    // Translate the launcher error heading without rewriting that appended content.
+    if let Some((heading, content)) = text.split_once('\n') {
+        let translated = message(heading);
+        if translated != heading {
+            return format!("{translated}\n{content}");
+        }
+    }
+    text.to_owned()
 }
 pub fn collection_name(name: &str, builtin: bool) -> String {
     if builtin && name == "原版体验" {
@@ -876,3 +887,7 @@ pub fn theme_name(name: &str) -> &str {
         _ => name,
     }
 }
+
+#[cfg(test)]
+#[path = "i18n/audit.rs"]
+mod audit;
