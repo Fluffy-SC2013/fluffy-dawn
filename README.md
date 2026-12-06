@@ -1,4 +1,6 @@
 <p align="center">
+
+当前预发布版本：**0.2.0-beta.1**。
   <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
 </p>
 
@@ -56,7 +58,7 @@
 
 ## MSI 安装包
 
-在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.1.0-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
+在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.0-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
 
 ## 运行
 

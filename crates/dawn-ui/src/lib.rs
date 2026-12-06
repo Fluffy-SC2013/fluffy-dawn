@@ -2312,7 +2312,11 @@ impl DawnAppView {
                         div()
                             .text_size(px(tk::text::SMALL))
                             .text_color(rgb(t.text_muted))
-                            .child(tr("fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64")),
+                            .child(format!(
+                                "fluffy-dawn v{} · {} · Windows x64",
+                                env!("CARGO_PKG_VERSION"),
+                                self.state.sdk.summary()
+                            )),
                     )
                     .child(
                         div()

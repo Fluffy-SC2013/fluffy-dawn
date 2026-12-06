@@ -1,4 +1,6 @@
 <p align="center">
+
+Current prerelease: **0.2.0-beta.1**.
   <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
 </p>
 

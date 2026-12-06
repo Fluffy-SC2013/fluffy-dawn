@@ -42,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1 -Culture en-US
 仅当需要静默安装时，可以由用户手动执行：
 
 ```powershell
-msiexec /i "DAWN-0.1.0-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
+msiexec /i "DAWN-0.2.0-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
 ```
 
 `INSTALLFOLDER` 是安装包公开的目录属性。若使用系统账户或其他管理员账户集中部署，需由部署管理员核对最终使用者对 data 的权限。
@@ -54,3 +54,7 @@ msiexec /i "DAWN-0.1.0-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v inst
 参考：[Microsoft FormattedSDDLText](https://learn.microsoft.com/en-us/windows/win32/msi/formattedsddltext)。
 
 修复包验收：重新下载文件名带 `permissions-fix` 的 MSI，选择普通测试目录安装，确认不再报 1943/安全描述符错误；再以普通权限启动 Dawn，验证 data 中主题和语言配置可写、重启后保留。
+
+## 首个 Beta 版本
+
+0.2.0-beta.1 的应用版本与 MSI 文件名保留完整预发布标识；Windows Installer ProductVersion 为 0.2.0，高于旧开发包0.1.0。安装器显示名称包含完整版本。应用关于信息从 Cargo 版本和 SDK 门面读取，避免硬编码。脚本仅清理当前语言的旧安装包，不删除另一语言的安装包。后续同一数字版本的 Beta 包沿用现有同版本覆盖升级策略。

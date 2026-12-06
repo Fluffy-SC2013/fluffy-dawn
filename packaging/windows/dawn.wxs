@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="DAWN" Manufacturer="FluffyCHi Xing"
+  <Product Id="*" Name="DAWN $(var.ReleaseVersion)" Manufacturer="FluffyCHi Xing"
            Language="$(var.ProductLanguage)" Codepage="$(var.ProductCodepage)"
            Version="$(var.ProductVersion)" UpgradeCode="399C29DE-68D4-4E6D-B4C8-2797A22C1D14">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
-             Description="DAWN SimCity launcher" />
+             Description="DAWN SimCity launcher $(var.ReleaseVersion)" />
     <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
                   DowngradeErrorMessage="!(loc.DowngradeError)" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <Property Id="DAWNRELEASEVERSION" Value="$(var.ReleaseVersion)" />
     <Property Id="ARPPRODUCTICON" Value="DawnIcon" />
     <Icon Id="DawnIcon" SourceFile="$(var.ProjectRoot)\apps\dawn\assets\dawn.ico" />
     <Property Id="WINDOWSBUILD">

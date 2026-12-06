@@ -1217,7 +1217,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "dawn"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "dawn-ui",
  "embed-resource",
@@ -1227,7 +1227,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-app"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "dawn-domain",
  "dawn-platform",
@@ -1244,14 +1244,14 @@ dependencies = [
 
 [[package]]
 name = "dawn-domain"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "dawn-platform"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "chrono",
  "dawn-domain",
@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-scp"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1274,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-sdk"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "image",
  "openscp-sdk",
@@ -1286,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-store"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "dawn-theme",
  "serde",
@@ -1295,14 +1295,14 @@ dependencies = [
 
 [[package]]
 name = "dawn-theme"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "dawn-ui"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 dependencies = [
  "dawn-app",
  "dawn-domain",
