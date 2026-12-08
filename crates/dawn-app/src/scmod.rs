@@ -3,6 +3,7 @@ use super::*;
 /// These declarations request installer adapters, not separately installed mods.
 pub fn installer_capability(id: &str) -> Option<&'static str> {
     match id {
+        "org.openscp.bundled-runtime" => Some("预编译运行环境"),
         "org.openscp.map-runtime" => Some("地图运行环境适配"),
         "org.openscp.map-ui" => Some("共享地图 UI 合并"),
         "org.openscp.panel-runtime" => Some("面板运行环境适配"),
@@ -271,7 +272,11 @@ impl DawnState {
             let plan = context
                 .launch_city(&handle, Default::default())
                 .map_err(|e| format!("{}: {e}", e.code()))?;
-            let mut child = plan.spawn().map_err(|e| e.to_string())?;
+            let mut command = std::process::Command::new(&executable);
+            command
+                .current_dir(executable.parent().ok_or("Missing executable directory")?)
+                .args(plan.args());
+            let mut child = command.spawn().map_err(|e| e.to_string())?;
             let pid = child.id();
             std::thread::spawn(move || {
                 let _ = child.wait();
@@ -306,6 +311,18 @@ impl DawnState {
         }
         if !package.has_save_payloads && package.files.is_empty() {
             return Err("No installable payloads".into());
+        }
+        if !package
+            .extensions
+            .contains_key("org.openscp.bundled-runtime")
+            && package.requires.iter().any(|r| {
+                matches!(
+                    r.id.as_str(),
+                    "org.openscp.map-runtime" | "org.openscp.map-ui" | "org.openscp.panel-runtime"
+                )
+            })
+        {
+            return Err("Runtime dependencies missing / 缺少预编译运行依赖，请使用 OpenSCP 重新打包 SCMOD。".into());
         }
         for file in &package.files {
             dawn_sdk::install_name(&file.digest, &file.naming)?;
@@ -458,6 +475,11 @@ impl DawnState {
                 .clone();
             let path = target.join(&name);
             if (path.exists()
+                && !installed.iter().any(|m| {
+                    m.files
+                        .iter()
+                        .any(|f| root.join(&f.install_path) == path && f.sha256 == payload.digest)
+                })
                 && !previous
                     .as_ref()
                     .is_some_and(|m| m.files.iter().any(|f| root.join(&f.install_path) == path)))
@@ -477,6 +499,31 @@ impl DawnState {
                 role: payload.role.clone(),
             });
         }
+        let runtime_files = bundled_runtime_files(&package)?;
+        for dependency in &runtime_files {
+            // Older Dawn inventories did not record runtime ownership. Keep their
+            // existing bytes until those SCMODs have been reinstalled.
+            let legacy_owner = installed
+                .iter()
+                .any(|m| m.origin == dawn_scp::ModOrigin::Scmod && m.runtime_files.is_empty());
+            let destination = root.join(&dependency.install_path);
+            if legacy_owner
+                && destination.exists()
+                && dawn_sdk::hash_file(&destination)? != dependency.sha256
+            {
+                return Err("Legacy runtime ownership is unknown; reinstall existing SCMODs before upgrading shared dependencies".into());
+            }
+            if installed
+                .iter()
+                .flat_map(|m| &m.runtime_files)
+                .any(|other| {
+                    other.install_path == dependency.install_path
+                        && other.sha256 != dependency.sha256
+                })
+            {
+                return Err("Shared runtime upgrade conflicts with another installed mod; repack with OpenSCP / 共享运行库升级冲突，请使用 OpenSCP 重新打包。".into());
+            }
+        }
         installed.push(dawn_scp::InstalledMod {
             id: package.id.clone(),
             version: package.version.clone(),
@@ -489,6 +536,7 @@ impl DawnState {
                 conflicts: requirements(&package.conflicts),
             },
             files: files.clone(),
+            runtime_files,
             playsets: previous
                 .as_ref()
                 .map(|m| m.playsets.clone())
@@ -994,5 +1042,152 @@ mod tests {
         fs::remove_file(&destination).unwrap();
         publish_staged(&stage, &target, &files, || Ok(())).unwrap();
         assert_eq!(fs::read(&destination).unwrap(), b"synthetic package");
+    }
+}
+
+/// Keep dependency ownership separate from user-toggleable package files.
+fn bundled_runtime_files(
+    package: &dawn_sdk::ImportedMod,
+) -> Result<Vec<dawn_scp::ScpFile>, String> {
+    let Some(bundle) = package.extensions.get("org.openscp.bundled-runtime") else {
+        return Ok(vec![]);
+    };
+    let mut files = Vec::new();
+    let mut add = |row: &serde_json::Value, path: String| -> Result<(), String> {
+        let hash = row["sha256"]
+            .as_str()
+            .ok_or("Missing bundled runtime hash")?;
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Invalid bundled runtime hash".into());
+        }
+        files.push(dawn_scp::ScpFile {
+            release_path: row["candidate"].as_str().unwrap_or_default().into(),
+            install_name: path.rsplit('/').next().unwrap().into(),
+            install_path: path,
+            sha256: hash.into(),
+            size: 0,
+            kind: "bundled-runtime".into(),
+            role: "shared-runtime".into(),
+        });
+        Ok(())
+    };
+    for row in bundle["ui"].as_array().into_iter().flatten() {
+        let name = row["name"].as_str().ok_or("Missing bundled UI name")?;
+        if ![
+            "000_LauncherTweak.package",
+            "openscp-panel-runtime-v1.package",
+        ]
+        .contains(&name)
+        {
+            return Err("Invalid shared UI target".into());
+        }
+        add(row, format!("SimCityData/{name}"))?;
+    }
+    if !bundle["runtime"].is_null() {
+        add(
+            &bundle["runtime"],
+            "SimCity/SimCity-HalfCoast-8192-Frontage.exe".into(),
+        )?;
+    }
+    Ok(files)
+}
+
+#[cfg(test)]
+mod runtime_lifecycle_tests {
+    use super::*;
+    #[test]
+    fn shared_runtime_uninstall_preserves_other_owner_then_removes_last_reference() {
+        let root = std::env::temp_dir().join(format!(
+            "dawn-runtime-{}-{}",
+            std::process::id(),
+            platform::format::now_ms()
+        ));
+        let game = root.join("game");
+        let data = game.join("SimCityData");
+        let saves = root.join("saves");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&saves).unwrap();
+        let runtime = data.join("openscp-panel-runtime-v1.package");
+        fs::write(&runtime, b"synthetic runtime").unwrap();
+        let hash = dawn_sdk::hash_file(&runtime).unwrap();
+        let package: dawn_sdk::ImportedMod=serde_json::from_value(serde_json::json!({
+            "id":"org.dawn.a","version":"1.0.0","name":{},"kinds":["building"],"archive_hash":"a".repeat(64),
+            "files":[],"presentation":{"description":{},"authors":[],"license":null,"avatar":null,"gallery":[]},"requires":[],"optional":[],"conflicts":[],"platforms":["windows-x86"],
+            "build_ids":[],"products":[],"has_save_payloads":false,
+            "extensions":{"org.openscp.bundled-runtime":{"version":1,"runtime":null,
+                "ui":[{"name":"openscp-panel-runtime-v1.package","sha256":hash,"candidate":"payload/runtime/panel"}]}}
+        })).unwrap();
+        let mut refs = bundled_runtime_files(&package).unwrap();
+        let exe = game.join("SimCity/SimCity-HalfCoast-8192-Frontage.exe");
+        fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        fs::write(&exe, b"synthetic runtime").unwrap();
+        let receipt = game.join(".openscp-map-runtime.json");
+        fs::write(&receipt, b"synthetic receipt").unwrap();
+        let mut executable = refs[0].clone();
+        executable.install_name = "SimCity-HalfCoast-8192-Frontage.exe".into();
+        executable.install_path = "SimCity/SimCity-HalfCoast-8192-Frontage.exe".into();
+        refs.push(executable);
+        let modules=["org.dawn.a","org.dawn.b"].into_iter().map(|id|
+            serde_json::from_value(serde_json::json!({"id":id,"version":"1.0.0","origin":"scmod","runtime_files":refs})).unwrap()
+        ).collect();
+        let snapshot = dawn_scp::ScpSnapshot {
+            generated_at_ms: 0,
+            game: dawn_scp::ScpGame {
+                id: "simcity-2013".into(),
+                data_dir: "SimCityData".into(),
+                build_id: None,
+                products: vec![],
+            },
+            active_playset: None,
+            package_set_hash: dawn_scp::empty_package_set_hash(),
+            installed: modules,
+            playsets: vec![],
+        };
+        dawn_scp::write(&game, &snapshot).unwrap();
+        let settings = Settings {
+            instances: vec![GameInstance {
+                id: "test".into(),
+                name: "Test".into(),
+                game_root: game.to_string_lossy().into(),
+                save_root: saves.to_string_lossy().into(),
+                version_label: String::new(),
+                icon: 0,
+                custom_icon: None,
+                save_identity: None,
+            }],
+            active_instance: Some("test".into()),
+            ..Default::default()
+        };
+        let store = SettingsStore::new(root.join("settings.json"));
+        let mut state = DawnState {
+            page: Page::Mods,
+            theme: Theme::resolve(settings.look, settings.accent),
+            scan: instances::scan_selected(&settings),
+            settings,
+            data_dir: root.join("data"),
+            settings_path: store.path().to_path_buf(),
+            sdk: Sdk,
+            status: String::new(),
+            playset: Default::default(),
+            playsets: vec![],
+            scp: ScpUiStatus::Missing,
+            native_mods: vec![],
+            installed: vec![],
+            library: vec![],
+            presentations: vec![],
+            toast: None,
+            notifications: Default::default(),
+            store,
+        };
+        state.uninstall_mod("org.dawn.a").unwrap();
+        assert!(runtime.is_file());
+        let remaining = dawn_scp::read(&game).unwrap();
+        assert_eq!(remaining.installed.len(), 1);
+        assert_eq!(remaining.installed[0].runtime_files.len(), 2);
+        assert!(exe.is_file() && receipt.is_file());
+        state.uninstall_mod("org.dawn.b").unwrap();
+        assert!(!runtime.exists());
+        assert!(!exe.exists() && !receipt.exists());
+        assert!(dawn_scp::read(&game).unwrap().installed.is_empty());
     }
 }

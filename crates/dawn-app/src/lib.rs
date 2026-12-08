@@ -646,6 +646,7 @@ impl DawnState {
             .unwrap_or_else(|| file_name.clone());
         let install_path = relative_install_path(&root_canon, &final_path)?;
         installed.push(dawn_scp::InstalledMod {
+            runtime_files: vec![],
             id: local_id.clone(),
             version: "0.0.0-local".to_string(),
             origin: dawn_scp::ModOrigin::NativePackage,
@@ -778,7 +779,7 @@ impl DawnState {
             std::process::id()
         ));
         let mut paths = Vec::new();
-        for file in &module.files {
+        for file in module.files.iter().chain(&module.runtime_files) {
             let path = root_canon.join(&file.install_path);
             if path.exists() {
                 let path = path.canonicalize().map_err(|e| e.to_string())?;
@@ -790,14 +791,32 @@ impl DawnState {
                 }
                 if read.installed.iter().any(|other| {
                     other.id != id
-                        && other
-                            .files
-                            .iter()
-                            .any(|f| f.install_path == file.install_path)
+                        && ((file.role == "shared-runtime"
+                            && other.origin == dawn_scp::ModOrigin::Scmod
+                            && other.runtime_files.is_empty())
+                            || other
+                                .files
+                                .iter()
+                                .chain(&other.runtime_files)
+                                .any(|f| f.install_path == file.install_path))
                 }) {
-                    return Err("其他 Mod 也在使用该文件，无法卸载".into());
+                    continue;
                 }
                 paths.push(path);
+            }
+        }
+        // Remove the map receipt along with its last owned executable.
+        if paths.iter().any(|p| {
+            p.file_name()
+                .is_some_and(|n| n == "SimCity-HalfCoast-8192-Frontage.exe")
+        }) {
+            let receipt = root_canon.join(".openscp-map-runtime.json");
+            if receipt.exists() {
+                let canonical = receipt.canonicalize().map_err(|e| e.to_string())?;
+                if !canonical.starts_with(&root_canon) || !canonical.is_file() {
+                    return Err("Runtime receipt must remain inside the game root".into());
+                }
+                paths.push(canonical);
             }
         }
         if module.origin == dawn_scp::ModOrigin::Scmod {

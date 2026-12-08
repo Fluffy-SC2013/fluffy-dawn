@@ -121,6 +121,9 @@ pub struct InstalledMod {
     pub dependencies: ScpDependencies,
     #[serde(default)]
     pub files: Vec<ScpFile>,
+    /// Shared prebuilt dependencies, excluded from playset toggling.
+    #[serde(default)]
+    pub runtime_files: Vec<ScpFile>,
     /// Playsets that currently reference this mod (denormalized hint).
     #[serde(default)]
     pub playsets: Vec<String>,
@@ -542,13 +545,13 @@ fn validate_mods(mods: &[InstalledMod]) -> Result<()> {
                 module.id
             )));
         }
-        if module.files.is_empty() {
+        if module.files.is_empty() && module.runtime_files.is_empty() {
             return Err(ScpError::InvalidLayout(format!(
                 "mod {} has no files",
                 module.id
             )));
         }
-        for file in &module.files {
+        for file in module.files.iter().chain(&module.runtime_files) {
             if !valid_rel_path(&file.release_path)
                 || !valid_rel_path(&file.install_path)
                 || file.install_name.contains('/')
@@ -751,6 +754,7 @@ mod tests {
                 content_kinds: vec!["building".into()],
                 dependencies: ScpDependencies::default(),
                 files: vec![file],
+                runtime_files: vec![],
                 playsets: vec!["default".into()],
             }],
             playsets: vec![Playset {

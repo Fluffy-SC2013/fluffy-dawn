@@ -169,6 +169,13 @@ pub fn tr(text: &str) -> &str {
             "The previous installation was interrupted. Try again."
         }
 
+        "预编译运行环境" => "Prebuilt runtime",
+        "Runtime dependencies missing / 缺少预编译运行依赖，请使用 OpenSCP 重新打包 SCMOD。" => {
+            "Runtime dependencies are missing. Repack this SCMOD with OpenSCP."
+        }
+        "Shared runtime upgrade conflicts with another installed mod; repack with OpenSCP / 共享运行库升级冲突，请使用 OpenSCP 重新打包。" => {
+            "The shared runtime upgrade conflicts with another installed mod. Repack with OpenSCP."
+        }
         "地图运行环境适配" => "Map runtime adaptation",
         "共享地图 UI 合并" => "Shared map UI merging",
         "面板运行环境适配" => "Panel runtime adaptation",

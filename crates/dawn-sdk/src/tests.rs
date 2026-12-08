@@ -431,3 +431,128 @@ fn sdk_installation_guard_separates_roots_and_includes_renamed_runtimes() {
             .is_err()
     );
 }
+
+#[test]
+fn bundled_ui_clean_install_reuse_conflict_and_rollback() {
+    let root = root("bundled-ui");
+    let original = fixture(&root, false);
+    let mut source = codec::verify(
+        fs::File::open(original).unwrap(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    let mut manifest = source.manifest().clone();
+    let mut native = Vec::new();
+    source
+        .copy_file(&manifest.files[0].path, &mut native, &Default::default())
+        .unwrap();
+    let ui = openscp_sdk::package::write_uncompressed_overlay(&[]).unwrap();
+    let ui_path = "payload/runtime/panel.package";
+    let hash = Sha256Digest::of(&ui);
+    manifest.files.push(
+        serde_json::from_value(serde_json::json!({
+            "path":ui_path,"sha256":hash,"size":ui.len(),"kind":"opaque",
+            "role":"bundled-runtime","target":"none"
+        }))
+        .unwrap(),
+    );
+    manifest.extensions.insert(
+        "org.openscp.bundled-runtime".into(),
+        serde_json::json!({
+            "version":1,"runtime":null,"ui":[{"name":"openscp-panel-runtime-v1.package",
+            "candidate":ui_path,"sha256":hash}]
+        }),
+    );
+    let mut sources = Sources(BTreeMap::from([
+        (manifest.files[0].path.clone(), native),
+        (ui_path.into(), ui.clone()),
+    ]));
+    let game = root.join("game/SimCityData");
+    let saves = root.join("saves");
+    fs::create_dir_all(&game).unwrap();
+    fs::create_dir_all(&saves).unwrap();
+    let targets = InstallTargets {
+        game_data: game.clone(),
+        saves,
+        updates: Default::default(),
+    };
+    for (index, id) in [
+        "org.dawn.first",
+        "org.dawn.first",
+        "org.dawn.second",
+        "org.dawn.second",
+    ]
+    .iter()
+    .enumerate()
+    {
+        manifest.id = (*id).into();
+        if index == 3 {
+            manifest.version = "1.2.4".into();
+        }
+        let (bytes, _) = codec::write(
+            Cursor::new(Vec::new()),
+            &manifest,
+            &mut sources,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        let archive = root.join(format!("{index}.scmod"));
+        fs::write(&archive, bytes.into_inner()).unwrap();
+        let stage = root.join(format!("stage{index}"));
+        fs::create_dir_all(&stage).unwrap();
+        let plan = prepare_archive(
+            &archive,
+            &targets,
+            &stage,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        install_archive_with_event(&plan, &stage, |_, _| Ok(())).unwrap();
+        assert_eq!(
+            fs::read(game.join("openscp-panel-runtime-v1.package")).unwrap(),
+            ui
+        );
+    }
+    // A host commit failure must preserve both shared bytes and the old receipt.
+    let receipt = installed_receipt(&game, "org.dawn.second");
+    let old = fs::read(&receipt).unwrap();
+    let stage = root.join("rollback");
+    fs::create_dir_all(&stage).unwrap();
+    let plan = prepare_archive(
+        &root.join("3.scmod"),
+        &targets,
+        &stage,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(
+        install_archive_with_event(&plan, &stage, |_, _| Err::<(), _>("host failure".into()))
+            .is_err()
+    );
+    assert_eq!(fs::read(receipt).unwrap(), old);
+    fs::write(
+        game.join("openscp-panel-runtime-v1.package"),
+        b"foreign runtime",
+    )
+    .unwrap();
+    let stage = root.join("conflict");
+    fs::create_dir_all(&stage).unwrap();
+    assert!(
+        prepare_archive(
+            &root.join("3.scmod"),
+            &targets,
+            &stage,
+            &Default::default(),
+            &Default::default()
+        )
+        .is_err()
+    );
+    assert_eq!(
+        fs::read(game.join("openscp-panel-runtime-v1.package")).unwrap(),
+        b"foreign runtime"
+    );
+}

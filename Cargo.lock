@@ -1217,7 +1217,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "dawn"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "dawn-ui",
  "embed-resource",
@@ -1227,7 +1227,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-app"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "dawn-domain",
  "dawn-platform",
@@ -1244,14 +1244,14 @@ dependencies = [
 
 [[package]]
 name = "dawn-domain"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "dawn-platform"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "chrono",
  "dawn-domain",
@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-scp"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1274,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-sdk"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "image",
  "openscp-sdk",
@@ -1286,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "dawn-store"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "dawn-theme",
  "serde",
@@ -1295,14 +1295,14 @@ dependencies = [
 
 [[package]]
 name = "dawn-theme"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "dawn-ui"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 dependencies = [
  "dawn-app",
  "dawn-domain",
@@ -1622,7 +1622,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2795,7 +2795,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -4311,9 +4311,9 @@ dependencies = [
 
 [[package]]
 name = "openscp-sdk"
-version = "0.3.3"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b02b053a42a4961b9e98226a4ac20a28da151067885c2742cf8f7a59831ee73"
+checksum = "cfb536446878d8c49a6b35b8238d4c09cf52a187c2dfaf10f8ca43894588f4f4"
 dependencies = [
  "dbpf",
  "sc-format",
@@ -5123,7 +5123,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5248,9 +5248,9 @@ dependencies = [
 
 [[package]]
 name = "scmod-install"
-version = "0.2.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80b28218e6728374fc2eb9ed007327db9826af7c432a210627591abdb41e27e7"
+checksum = "979b0a930f1427e65eade77fe5aeb0da2ba1e69cf35413a6e3ebf74f0d6b2d72"
 dependencies = [
  "chrono",
  "dbpf",
@@ -5882,7 +5882,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6819,7 +6819,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7358,7 +7358,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
