@@ -1259,6 +1259,7 @@ dependencies = [
  "dirs 7.0.0",
  "serde_json",
  "walkdir",
+ "windows-sys 0.61.2",
  "winreg",
 ]
 
@@ -1306,6 +1307,7 @@ version = "0.2.1-beta.1"
 dependencies = [
  "dawn-app",
  "dawn-domain",
+ "dawn-platform",
  "dawn-sdk",
  "dawn-theme",
  "gpui-ce",

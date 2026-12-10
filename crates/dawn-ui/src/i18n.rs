@@ -169,6 +169,19 @@ pub fn tr(text: &str) -> &str {
             "The previous installation was interrupted. Try again."
         }
 
+        "将请求 Windows 授权以启动正版游戏。取消授权不会启动游戏。" => {
+            "Windows will request permission to start the retail game. Cancelling will not start the game."
+        }
+        "继续启动" => "Continue launch",
+        "需要管理员权限" => "Administrator permission required",
+        "正版游戏需要管理员权限。是否继续并请求 Windows 授权？取消此对话框或系统授权都不会启动游戏。" => {
+            "The retail game needs administrator permission. Continue to Windows authorization? Cancelling either dialog will not start the game."
+        }
+        "游戏期间" => "While playing",
+        "自动收起到托盘" => "Automatically hide to tray",
+        "游戏运行后收起到托盘，退出后恢复 Dawn。可随时点击托盘图标返回。" => {
+            "Hide Dawn after the game starts and restore it after exit. Click the tray icon to return at any time."
+        }
         "预编译运行环境" => "Prebuilt runtime",
         "Runtime dependencies missing / 缺少预编译运行依赖，请使用 OpenSCP 重新打包 SCMOD。" => {
             "Runtime dependencies are missing. Repack this SCMOD with OpenSCP."

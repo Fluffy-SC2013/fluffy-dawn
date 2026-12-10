@@ -186,3 +186,164 @@ impl DawnAppView {
         ))
     }
 }
+
+pub(super) struct LaunchConfirmation {
+    box_id: Option<u64>,
+    instance: Option<String>,
+    root: String,
+    cancel: gpui::FocusHandle,
+    approve: gpui::FocusHandle,
+}
+impl DawnAppView {
+    pub(super) fn launch_tracked_game(
+        &mut self,
+        box_id: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.launch_confirmation.is_some() || self.modal_closing {
+            return;
+        }
+        match self.state.launch_requires_elevation() {
+            Ok(false) => self.launch_tracked_game_authorized(box_id, false, cx),
+            Ok(true) => {
+                self.return_focus = window.focused(cx);
+                let cancel = cx.focus_handle();
+                window.focus(&cancel, cx);
+                self.launch_confirmation = Some(LaunchConfirmation {
+                    box_id,
+                    instance: self.state.settings.active_instance.clone(),
+                    root: self
+                        .state
+                        .game()
+                        .map(|g| g.root.clone())
+                        .unwrap_or_default(),
+                    cancel,
+                    approve: cx.focus_handle(),
+                });
+                cx.notify();
+            }
+            Err(error) => {
+                self.state
+                    .set_toast(ToastLevel::Error, "Game launch unavailable", error);
+                cx.notify();
+            }
+        }
+    }
+    fn approve_launch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal_closing {
+            return;
+        }
+        let Some(form) = self.launch_confirmation.as_ref() else {
+            return;
+        };
+        let valid = form.instance == self.state.settings.active_instance
+            && self.state.game().is_some_and(|g| g.root == form.root);
+        let box_id = form.box_id;
+        self.close_modal(window, cx);
+        if valid {
+            self.launch_tracked_game_authorized(box_id, true, cx);
+        }
+    }
+    pub(super) fn launch_confirmation_dialog(&self, cx: &mut Context<Self>) -> Div {
+        let form = self
+            .launch_confirmation
+            .as_ref()
+            .expect("launch confirmation");
+        let t = self.state.theme.tokens;
+        gallery::modal_backdrop().occlude().child(motion::popup(
+            div()
+                .id("launch-authorization")
+                .role(gpui::Role::Dialog)
+                .aria_label(tr("需要管理员权限"))
+                .track_focus(&self.modal_focus)
+                .w(px(480.))
+                .max_w_full()
+                .p(px(24.))
+                .rounded_xl()
+                .bg(rgb(t.surface))
+                .border_1()
+                .border_color(rgb(t.border))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap(px(18.))
+                .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    match event.keystroke.key.as_str() {
+                        "escape" => this.close_modal(window, cx),
+                        "tab" => {
+                            if let Some(form) = &this.launch_confirmation {
+                                window.focus(
+                                    if form.cancel.is_focused(window) {
+                                        &form.approve
+                                    } else {
+                                        &form.cancel
+                                    },
+                                    cx,
+                                );
+                            }
+                        }
+                        "enter" | "space" => {
+                            if this
+                                .launch_confirmation
+                                .as_ref()
+                                .is_some_and(|f| f.approve.is_focused(window))
+                            {
+                                this.approve_launch(window, cx);
+                            } else {
+                                this.close_modal(window, cx);
+                            }
+                        }
+                        _ => return,
+                    }
+                    cx.stop_propagation();
+                }))
+                .child(
+                    div()
+                        .text_size(px(24.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(tr("需要管理员权限")),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .line_height(relative(1.6))
+                        .text_color(rgb(t.text_muted))
+                        .child(tr(
+                            "将请求 Windows 授权以启动正版游戏。取消授权不会启动游戏。",
+                        )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(px(8.))
+                        .child(
+                            secondary_button(&self.state.theme, tr("取消"))
+                                .id("launch-cancel")
+                                .role(gpui::Role::Button)
+                                .track_focus(&form.cancel)
+                                .tab_stop(true)
+                                .focus_visible(move |s| s.border_color(rgb(t.ring)))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
+                                ),
+                        )
+                        .child(
+                            secondary_button(&self.state.theme, tr("继续启动"))
+                                .id("launch-approve")
+                                .role(gpui::Role::Button)
+                                .track_focus(&form.approve)
+                                .tab_stop(true)
+                                .focus_visible(move |s| s.border_color(rgb(t.ring)))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.approve_launch(window, cx)
+                                })),
+                        ),
+                ),
+            "launch-authorization-popup",
+            self.modal_closing,
+            &self.state.theme,
+        ))
+    }
+}

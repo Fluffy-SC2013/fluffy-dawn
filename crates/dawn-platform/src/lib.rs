@@ -68,3 +68,6 @@ pub fn scan_with_identity(
         scanned_at_ms: format::now_ms(),
     }
 }
+
+#[cfg(windows)]
+pub mod launcher;

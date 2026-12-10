@@ -139,6 +139,7 @@ impl DawnAppView {
         self.notifications_open = false;
         self.gallery = None;
         self.uninstall_confirmation = None;
+        self.launch_confirmation = None;
         self.instance_form = None;
         self.playset_form = None;
         self.modal_closing = false;

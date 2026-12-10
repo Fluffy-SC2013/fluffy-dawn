@@ -221,8 +221,8 @@ impl DawnAppView {
                 secondary_button(&self.state.theme, tr("继续城市"))
                     .id(("launch-city", index))
                     .press_feedback()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.launch_tracked_game(box_id, cx);
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.launch_tracked_game(box_id, window, cx);
                         cx.notify();
                     })),
             );

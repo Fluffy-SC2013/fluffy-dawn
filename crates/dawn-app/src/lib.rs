@@ -346,6 +346,10 @@ impl DawnState {
         }
     }
 
+    pub fn set_auto_tray(&mut self, enabled: bool) {
+        self.settings.auto_tray = enabled;
+        self.persist_settings();
+    }
     fn persist_settings(&mut self) {
         if let Err(error) = self.store.save(&self.settings) {
             self.status = error;

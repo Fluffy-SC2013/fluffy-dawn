@@ -56,6 +56,23 @@ impl DawnAppView {
                                 result.as_ref().ok().map(|s| s.state), elapsed);
                             let name = this.state.settings.instances.iter().find(|i| i.id == id)
                                 .map(|i| i.name.clone()).unwrap_or_else(|| id.clone());
+                            #[cfg(windows)]
+                            match event {
+                                dawn_app::launch_status::LaunchEvent::Running if this.state.settings.auto_tray => {
+                                    if !this.tray_sessions.contains(&id) {
+                                        match dawn_platform::launcher::hide_to_tray() {
+                                            Ok(()) => { this.tray_sessions.insert(id.clone()); }
+                                            Err(error) => this.state.set_toast(ToastLevel::Warning, "Tray unavailable", error),
+                                        }
+                                    }
+                                }
+                                dawn_app::launch_status::LaunchEvent::Exited => {
+                                    if this.tray_sessions.remove(&id) && this.tray_sessions.is_empty() {
+                                        dawn_platform::launcher::restore();
+                                    }
+                                }
+                                _ => {}
+                            }
                             match event {
                                 dawn_app::launch_status::LaunchEvent::Exited => {
                                     this.state.notify_event_for_instance(
@@ -83,7 +100,12 @@ impl DawnAppView {
         })
         .detach();
     }
-    pub(super) fn launch_tracked_game(&mut self, box_id: Option<u64>, cx: &mut Context<Self>) {
+    pub(super) fn launch_tracked_game_authorized(
+        &mut self,
+        box_id: Option<u64>,
+        authorized: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(id) = self.state.settings.active_instance.clone() else {
             return;
         };
@@ -110,7 +132,7 @@ impl DawnAppView {
             .min(u64::MAX as u128) as u64;
         let task = cx
             .background_executor()
-            .spawn(async move { snapshot.execute_launch(box_id) });
+            .spawn(async move { snapshot.execute_launch_authorized(box_id, authorized) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
@@ -165,15 +187,15 @@ impl DawnAppView {
             .role(gpui::Role::Button)
             .focusable()
             .tab_stop(true)
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                    this.launch_tracked_game(None, cx);
+                    this.launch_tracked_game(None, window, cx);
                     cx.stop_propagation();
                     cx.notify();
                 }
             }))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.launch_tracked_game(None, cx);
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.launch_tracked_game(None, window, cx);
                 cx.notify();
             }))
             .into_any_element()

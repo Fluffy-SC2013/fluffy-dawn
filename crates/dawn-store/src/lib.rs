@@ -55,6 +55,7 @@ pub struct Settings {
     pub palette_accents: std::collections::BTreeMap<String, AccentPreset>,
     pub glow: bool,
     pub motion: bool,
+    pub auto_tray: bool,
     pub gradients: bool,
 }
 
@@ -73,6 +74,7 @@ impl Default for Settings {
             palette_accents: Default::default(),
             glow: true,
             motion: true,
+            auto_tray: false,
             gradients: true,
             look: Look::Dark,
             accent: AccentPreset::OpenScpBlue,
@@ -322,5 +324,22 @@ mod save_identity_policy_tests {
         instance.version_label = "自定义未知版本".into();
         instance.name = "正版游戏".into();
         assert_eq!(instance.effective_save_identity(), None);
+    }
+}
+
+#[cfg(test)]
+mod auto_tray_tests {
+    use super::*;
+    #[test]
+    fn old_settings_default_off_and_enabled_setting_round_trips() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!old.auto_tray);
+        let enabled = Settings {
+            auto_tray: true,
+            ..old
+        };
+        let restored: Settings =
+            serde_json::from_str(&serde_json::to_string(&enabled).unwrap()).unwrap();
+        assert!(restored.auto_tray);
     }
 }

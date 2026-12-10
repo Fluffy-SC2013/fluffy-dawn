@@ -34,6 +34,7 @@ pub struct DawnAppView {
     modal_closing: bool,
     launching: std::collections::BTreeSet<String>,
     launch_status: dawn_app::launch_status::LaunchStatus,
+    tray_sessions: std::collections::BTreeSet<String>,
     playtime: dawn_app::playtime::Playtime,
     onboarding_locale: String,
     onboarding_accent: AccentPreset,
@@ -47,6 +48,7 @@ pub struct DawnAppView {
     content_busy: bool,
     content_cache: std::cell::RefCell<content_cache::ContentCache>,
     uninstall_confirmation: Option<confirmations::UninstallConfirmation>,
+    launch_confirmation: Option<confirmations::LaunchConfirmation>,
     dependency_retry: Option<(String, Option<String>)>,
     notifications_open: bool,
     notification_category: usize,
@@ -112,6 +114,7 @@ impl DawnAppView {
             modal_closing: false,
             launching: Default::default(),
             launch_status: Default::default(),
+            tray_sessions: Default::default(),
             content_category: Category::All,
             content_list_height: 360.,
             content_page: 0,
@@ -126,6 +129,7 @@ impl DawnAppView {
             notification_result: 0,
             gallery: None,
             uninstall_confirmation: None,
+            launch_confirmation: None,
             save_previews: Default::default(),
             expanded_cities: Default::default(),
             instance_form: None,
@@ -1702,18 +1706,17 @@ impl DawnAppView {
                 .flex()
                 .flex_col()
                 .gap(px(tk::space::SM))
-                .child(section_title(&self.state.theme, tr("备份与恢复")))
+                .child(div().flex().items_center().gap(px(16.))
+                    .child(section_title(&self.state.theme, tr("备份与恢复")))
+                    .child(disabled_secondary_button(&self.state.theme, tr("备份选中区域（下一阶段）"))
+                        .flex_none()))
                 .child(
                     div()
                         .text_size(px(tk::text::CAPTION))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
                         .child(tr("区域级备份、恢复与导入导出将在下一阶段接入；当前先保证扫描与目录定位可用。")),
-                )
-                .child(disabled_secondary_button(
-                    &self.state.theme,
-                    tr("备份选中区域（下一阶段）"),
-                )),
+                ),
         ))
     }
 
@@ -1849,6 +1852,51 @@ impl DawnAppView {
             card(&self.state.theme)
                 .child(section_title(&self.state.theme, tr("主题")))
                 .child(presets),
+        );
+        root = root.child(
+            card(&self.state.theme)
+                .child(section_title(&self.state.theme, tr("游戏期间")))
+                .child(div().text_sm().text_color(rgb(t.text_muted)).child(tr(
+                    "游戏运行后收起到托盘，退出后恢复 Dawn。可随时点击托盘图标返回。",
+                )))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(tr("自动收起到托盘"))
+                        .child(
+                            tray_switch(&self.state.theme, self.state.settings.auto_tray)
+                                .id("auto-tray")
+                                .focusable()
+                                .tab_stop(true)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.set_auto_tray(!this.state.settings.auto_tray);
+                                    if !this.state.settings.auto_tray {
+                                        #[cfg(windows)]
+                                        dawn_platform::launcher::restore();
+                                        this.tray_sessions.clear();
+                                    }
+                                    cx.notify();
+                                }))
+                                .on_key_down(cx.listener(
+                                    |this, event: &gpui::KeyDownEvent, _, cx| {
+                                        if matches!(event.keystroke.key.as_str(), "enter" | "space")
+                                        {
+                                            this.state
+                                                .set_auto_tray(!this.state.settings.auto_tray);
+                                            if !this.state.settings.auto_tray {
+                                                #[cfg(windows)]
+                                                dawn_platform::launcher::restore();
+                                                this.tray_sessions.clear();
+                                            }
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }
+                                    },
+                                )),
+                        ),
+                ),
         );
         root = root.child(
             card(&self.state.theme)
@@ -2655,6 +2703,13 @@ impl Render for DawnAppView {
                 self.modal_closing,
             ));
         }
+        if self.launch_confirmation.is_some() {
+            root = root.child(motion::modal_layer(
+                self.launch_confirmation_dialog(cx),
+                "launch-confirmation-modal",
+                self.modal_closing,
+            ));
+        }
         if self.uninstall_confirmation.is_some() {
             root = root.child(motion::modal_layer(
                 self.uninstall_confirmation_dialog(window, cx),
@@ -3206,4 +3261,36 @@ fn breakable_content_text(text: &str) -> String {
         }
     }
     result
+}
+
+fn tray_switch(theme: &Theme, enabled: bool) -> gpui::Stateful<Div> {
+    let t = theme.tokens;
+    div()
+        .id("tray-switch")
+        .role(gpui::Role::Switch)
+        .aria_label(tr("自动收起到托盘"))
+        .aria_toggled(if enabled {
+            gpui::Toggled::True
+        } else {
+            gpui::Toggled::False
+        })
+        .flex_none()
+        .w(px(44.))
+        .h(px(26.))
+        .px(px(3.))
+        .rounded_full()
+        .bg(rgb(if enabled { t.primary } else { t.surface_hover }))
+        .border_1()
+        .border_color(rgb(if enabled { t.primary } else { t.border_strong }))
+        .flex()
+        .items_center()
+        .when(enabled, |s| s.justify_end())
+        .cursor_pointer()
+        .focus_visible(move |s| s.border_2().border_color(rgb(t.ring)))
+        .hover(move |s| s.border_color(rgb(t.primary_hover)))
+        .child(div().size(px(18.)).rounded_full().bg(rgb(if enabled {
+            t.primary_foreground
+        } else {
+            t.text_muted
+        })))
 }

@@ -188,7 +188,27 @@ impl DawnState {
             }
         }
     }
+    pub fn launch_requires_elevation(&self) -> Result<bool, String> {
+        let stock = self
+            .game()
+            .and_then(|g| g.exe.as_deref())
+            .ok_or("Game executable missing")?;
+        #[cfg(windows)]
+        return platform::launcher::is_1911(Path::new(stock)).map(|offline| !offline);
+        #[cfg(not(windows))]
+        {
+            let _ = stock;
+            Ok(false)
+        }
+    }
     pub fn execute_launch(&self, box_id: Option<u64>) -> Result<StartedGame, String> {
+        self.execute_launch_authorized(box_id, false)
+    }
+    pub fn execute_launch_authorized(
+        &self,
+        box_id: Option<u64>,
+        authorized: bool,
+    ) -> Result<StartedGame, String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
@@ -252,6 +272,13 @@ impl DawnState {
             environment,
             &map_environments,
         )?;
+        #[cfg(windows)]
+        let elevated = !platform::launcher::is_1911(Path::new(stock))?;
+        #[cfg(not(windows))]
+        let elevated = false;
+        if elevated && !authorized {
+            return Err("Game launch requires confirmation in Dawn".into());
+        }
         let pid = if let Some(box_id) = box_id {
             let context = self.selected_save_context()?;
             let (region, city) = self
@@ -273,6 +300,15 @@ impl DawnState {
             let plan = context
                 .launch_city(&handle, Default::default())
                 .map_err(|e| format!("{}: {e}", e.code()))?;
+            #[cfg(windows)]
+            if elevated {
+                let args = plan
+                    .args()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect::<Vec<_>>();
+                let pid = platform::launcher::elevate(&executable, &args)?;
+                return Ok(StartedGame { pid, executable });
+            }
             let mut command = std::process::Command::new(&executable);
             command
                 .current_dir(executable.parent().ok_or("Missing executable directory")?)
@@ -284,6 +320,12 @@ impl DawnState {
             });
             pid
         } else {
+            #[cfg(windows)]
+            if elevated {
+                let args = dawn_sdk::launch_arguments(Path::new(stock), None)?;
+                let pid = platform::launcher::elevate(&executable, &args)?;
+                return Ok(StartedGame { pid, executable });
+            }
             dawn_sdk::launch_game(&executable, None)?
         };
         Ok(StartedGame { pid, executable })
