@@ -30,3 +30,7 @@ walkdir = "2.5"
 winreg = "0.56"
 sha2 = "0.10"
 thiserror = "2"
+
+# Local compatibility patch for per-payload SCMOD runtime selection.
+[patch.crates-io]
+scmod-install = { path = "vendor/scmod-install" }

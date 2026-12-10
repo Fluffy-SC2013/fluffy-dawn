@@ -780,6 +780,18 @@ impl DawnState {
         ));
         let mut paths = Vec::new();
         for file in module.files.iter().chain(&module.runtime_files) {
+            if (file.kind == "bundled-runtime" && file.role == "external-runtime")
+                || read.installed.iter().any(|other| {
+                    other.id != id
+                        && other
+                            .files
+                            .iter()
+                            .chain(&other.runtime_files)
+                            .any(|f| f.install_path == file.install_path)
+                })
+            {
+                continue;
+            }
             let path = root_canon.join(&file.install_path);
             if path.exists() {
                 let path = path.canonicalize().map_err(|e| e.to_string())?;
@@ -788,19 +800,6 @@ impl DawnState {
                 }
                 if sha256_file(&path)? != file.sha256 {
                     return Err("Mod 文件已被修改，无法安全卸载".into());
-                }
-                if read.installed.iter().any(|other| {
-                    other.id != id
-                        && ((file.role == "shared-runtime"
-                            && other.origin == dawn_scp::ModOrigin::Scmod
-                            && other.runtime_files.is_empty())
-                            || other
-                                .files
-                                .iter()
-                                .chain(&other.runtime_files)
-                                .any(|f| f.install_path == file.install_path))
-                }) {
-                    continue;
                 }
                 paths.push(path);
             }
@@ -1014,7 +1013,7 @@ impl DawnState {
         items.push(DiagnosticItem {
             level: DiagnosticLevel::Ok,
             title: "OpenSCP SDK".to_string(),
-            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.3.3 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.3.3：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
+            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.3.7 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.3.7：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
                 .to_string(),
         });
 

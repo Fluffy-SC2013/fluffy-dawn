@@ -8,8 +8,9 @@ mod saves;
 pub use distribution::*;
 pub use game::*;
 pub use openscp_sdk::distribution::install::{
-    InstallPlan, capability_version as installer_capability_version, effective_executable,
-    install_name, prepare as prepare_install, transaction as install_transaction,
+    InstallPlan, bundled::PROVIDERS, capability_version as installer_capability_version,
+    effective_executable, install_name, prepare as prepare_install,
+    transaction as install_transaction,
 };
 pub use process::*;
 pub use saves::*;
@@ -45,13 +46,13 @@ impl Sdk {
         }
     }
     pub fn summary(&self) -> &'static str {
-        "openscp-sdk 0.3.4"
+        "openscp-sdk 0.3.7"
     }
 }
 
 pub use openscp_sdk::distribution::install::archive_install::{
     Targets as InstallTargets, install_archive, install_archive_with_event, installed_receipt,
-    is_installed as sdk_archive_installed, prepare_archive,
+    is_installed as sdk_archive_installed, prepare_archive, prepare_archive_with_providers,
 };
 
 pub use openscp_sdk::distribution::update::{ModChange, ModInstallEvent};

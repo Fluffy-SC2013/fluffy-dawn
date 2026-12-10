@@ -477,6 +477,47 @@ fn bundled_ui_clean_install_reuse_conflict_and_rollback() {
         saves,
         updates: Default::default(),
     };
+    // A candidate in the container (even with an optional requirement) must
+    // not make an ordinary asset take ownership of an existing panel.
+    let panel = game.join("openscp-panel-runtime-v1.package");
+    let optional = codec::manifest::Dependency {
+        id: "org.openscp.panel-runtime".into(),
+        version: ">=1.0.0 <2.0.0".into(),
+    };
+    manifest.runtime.optional.push(optional.clone());
+    let (bytes, _) = codec::write(
+        Cursor::new(Vec::new()),
+        &manifest,
+        &mut sources,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    let plain = root.join("ordinary.scmod");
+    fs::write(&plain, bytes.into_inner()).unwrap();
+    let isolated = root.join("ordinary/SimCityData");
+    fs::create_dir_all(&isolated).unwrap();
+    let existing = isolated.join(panel.file_name().unwrap());
+    fs::write(&existing, b"another mod's panel").unwrap();
+    let staging = root.join("ordinary-stage");
+    let plan = prepare_archive(
+        &plain,
+        &InstallTargets {
+            game_data: isolated,
+            saves: root.join("saves"),
+            updates: Default::default(),
+        },
+        &staging,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(plan.shared_ui().as_array().unwrap().is_empty());
+    assert!(plan.runtime().is_null());
+    install_archive_with_event(&plan, &staging, |_, _| Ok(())).unwrap();
+    assert_eq!(fs::read(existing).unwrap(), b"another mod's panel");
+    manifest.runtime.optional.clear();
+    manifest.runtime.requires.push(optional);
     for (index, id) in [
         "org.dawn.first",
         "org.dawn.first",
@@ -510,7 +551,11 @@ fn bundled_ui_clean_install_reuse_conflict_and_rollback() {
             &Default::default(),
         )
         .unwrap();
+        let modified = fs::metadata(&panel).and_then(|m| m.modified()).ok();
         install_archive_with_event(&plan, &stage, |_, _| Ok(())).unwrap();
+        if let Some(before) = modified {
+            assert_eq!(fs::metadata(&panel).unwrap().modified().unwrap(), before);
+        }
         assert_eq!(
             fs::read(game.join("openscp-panel-runtime-v1.package")).unwrap(),
             ui

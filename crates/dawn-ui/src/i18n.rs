@@ -179,6 +179,15 @@ pub fn tr(text: &str) -> &str {
         "地图运行环境适配" => "Map runtime adaptation",
         "共享地图 UI 合并" => "Shared map UI merging",
         "面板运行环境适配" => "Panel runtime adaptation",
+        "游戏构建兼容性未验证" => "Game build compatibility unverified",
+        "当前 SDK 不支持此版本" => "This SDK does not support the required version",
+        "安装时检查依赖与冲突" => {
+            "Dependencies and conflicts are checked during installation"
+        }
+        "已支持" => "Supported",
+        "登记版本" => "Registered version",
+        "Mod 依赖" => "Mod dependencies",
+        "原生 8K 适配" => "Native 8K support",
         "安装器能力" => "Installer capability",
         "共享 SDK 已接入，安装时会校验并适配" => {
             "Shared SDK adapter is available; installation verifies and applies it"
@@ -392,8 +401,8 @@ pub fn tr(text: &str) -> &str {
         "人口" => "Population",
         "市长支持率" => "Mayor rating",
         "继续城市" => "Continue city",
-        "已接入 openscp-sdk 0.3.3：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
-            "OpenSCP SDK 0.2.1 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
+        "已接入 openscp-sdk 0.3.7：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
+            "OpenSCP SDK 0.3.7 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
         }
         "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64" => {
             "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64"

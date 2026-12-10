@@ -104,6 +104,35 @@ fn valid_image(path: &Path) -> bool {
         w > 0 && h > 0 && w <= 8192 && h <= 8192 && u64::from(w) * u64::from(h) <= 32_000_000
     })
 }
+/// Cached metadata is only an index. The installer verifies each selected archive.
+pub fn provider_archives(
+    package: &ImportedMod,
+    library: &[ImportedMod],
+    root: &Path,
+) -> Vec<PathBuf> {
+    use scmod::install::{bundled, panel};
+    if !package.requires.iter().any(|d| d.id == panel::EXTENSION)
+        || package
+            .extensions
+            .get(bundled::EXTENSION)
+            .and_then(bundled::panel_candidate)
+            .is_some()
+    {
+        return Vec::new();
+    }
+    library
+        .iter()
+        .filter(|p| safe_hash(&p.archive_hash) && p.archive_hash != package.archive_hash)
+        .filter(|p| {
+            p.extensions
+                .get(bundled::EXTENSION)
+                .and_then(bundled::panel_candidate)
+                .is_some()
+        })
+        .map(|p| root.join(&p.archive_hash).join("content.scmod"))
+        .collect()
+}
+
 pub fn load_library(root: &Path) -> Vec<ImportedMod> {
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();

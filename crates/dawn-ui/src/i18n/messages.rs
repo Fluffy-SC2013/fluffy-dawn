@@ -384,8 +384,8 @@ const MESSAGES: &[(&str, &str)] = &[
     ("可更新", "Update available"),
     ("存档身份", "Save identity"),
     (
-        "容器内 package：{} 份 · 一起安装，统一登记为一个 Mod",
-        "Bundled packages: {} · Installed and registered as one mod",
+        "{} 个内容包 · 统一登记为 1 个 Mod",
+        "Packages: {} · Registered as one mod",
     ),
     (
         "将此未安装内容从当前实例的列表中移除？之后仍可重新导入并安装。",
@@ -425,8 +425,8 @@ const MESSAGES: &[(&str, &str)] = &[
         "Dawn paused installation because declared mod dependencies or installer capabilities could not be verified. This is not an SDK compatibility verdict. Details follow.",
     ),
     (
-        "已接入 OpenSCP SDK 0.3.3：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
-        "OpenSCP SDK 0.3.3 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
+        "已接入 OpenSCP SDK 0.3.7：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
+        "OpenSCP SDK 0.3.7 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
     ),
     ("游戏目录不可用", "Game folder unavailable"),
     ("游戏程序不存在", "Game executable not found"),

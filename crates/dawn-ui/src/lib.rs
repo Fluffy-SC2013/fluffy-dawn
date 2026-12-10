@@ -1274,89 +1274,74 @@ impl DawnAppView {
                         t.danger,
                     ));
                 }
-                detail = detail.child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(rgb(t.warning))
-                        .child(tr("游戏构建兼容性未验证。安装会检查声明的依赖与冲突。")),
-                );
+                let mut summary = install_group();
+                let mut capabilities = Vec::new();
+                let mut dependencies = Vec::new();
+                if let Some(instance) = self.state.active_instance() {
+                    summary = summary.child(install_heading(format!(
+                        "{} · {}",
+                        tr("安装目标"),
+                        instance.name
+                    )));
+                }
+                summary = summary.child(install_note(tr("游戏构建兼容性未验证"), t.warning));
                 if let Some(package) = self.state.library.iter().find(|p| &p.archive_hash == hash) {
-                    detail = detail.child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(t.text_subtle))
-                            .child(format!(
-                                "{}: {}",
-                                tr("目标构建"),
-                                package.build_ids.join(", ")
-                            )),
-                    );
-                    detail=detail.child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(if i18n::is_english() {format!("Bundled packages: {} · Installed and registered together as one mod",package.files.len())} else {format!("容器内 package：{} 份 · 一起安装，统一登记为一个 Mod",package.files.len())}));
-                    for dependency in &package.requires {
-                        if let Some(capability) = dawn_app::installer_capability(&dependency.id) {
-                            let supported = dawn_app::installer_capability_supported(
-                                &dependency.id,
-                                &dependency.version,
-                            );
-                            detail = detail.child(
-                                div()
-                                    .text_size(px(11.))
-                                    .line_height(relative(1.5))
-                                    .text_color(rgb(if supported {
-                                        t.text_muted
-                                    } else {
-                                        t.warning
-                                    }))
-                                    .child(format!(
-                                        "{}: {} · {} {} · {}",
-                                        tr("安装器能力"),
-                                        tr(capability),
-                                        dependency.id,
-                                        dependency.version,
-                                        tr(
-                                            if dawn_app::installer_capability_supported(
-                                                &dependency.id,
-                                                &dependency.version
-                                            ) {
-                                                "共享 SDK 已接入，安装时会校验并适配"
-                                            } else {
-                                                "当前 SDK 不支持此安装器能力版本"
-                                            }
-                                        )
+                    if !package.build_ids.is_empty() {
+                        summary = summary.child(install_note(
+                            format!("{} · {}", tr("目标构建"), package.build_ids.join(", ")),
+                            t.text_muted,
+                        ));
+                    }
+                    let count = package.files.len();
+                    summary = summary.child(install_note(
+                        i18n::message(&format!("{count} 个内容包 · 统一登记为 1 个 Mod")),
+                        t.text_muted,
+                    ));
+                    for dep in &package.requires {
+                        if let Some(name) = dawn_app::installer_capability(&dep.id) {
+                            let supported =
+                                dawn_app::installer_capability_supported(&dep.id, &dep.version);
+                            let status = if supported {
+                                tr("已支持")
+                            } else {
+                                summary = summary.child(install_note(
+                                    format!("{} · {}", tr(name), tr("当前 SDK 不支持此版本")),
+                                    t.warning,
+                                ));
+                                tr("版本不支持")
+                            };
+                            capabilities.push(
+                                install_group()
+                                    .child(install_note(
+                                        format!("{} · {status}", tr(name)),
+                                        if supported { t.text_muted } else { t.warning },
+                                    ))
+                                    .child(install_note(
+                                        format!("{} {}", dep.id, dep.version),
+                                        t.text_subtle,
                                     )),
                             );
-                            continue;
+                        } else {
+                            let registered = self
+                                .state
+                                .installed
+                                .iter()
+                                .find(|m| m.id == dep.id)
+                                .map(|m| format!("{} · {}", tr("登记版本"), m.version))
+                                .unwrap_or_else(|| tr("Dawn 未登记").to_owned());
+                            dependencies.push(
+                                install_group()
+                                    .child(install_note(
+                                        format!("{} {}", dep.id, dep.version),
+                                        t.text_muted,
+                                    ))
+                                    .child(install_note(registered, t.text_subtle)),
+                            );
                         }
-                        let registered = self
-                            .state
-                            .installed
-                            .iter()
-                            .find(|m| m.id == dependency.id)
-                            .map(|m| m.version.as_str())
-                            .unwrap_or(tr("Dawn 未登记"));
-                        detail = detail.child(
-                            div()
-                                .text_size(px(11.))
-                                .line_height(relative(1.5))
-                                .text_color(rgb(t.text_muted))
-                                .child(format!(
-                                    "{}: {} {} · {}",
-                                    tr("声明依赖"),
-                                    dependency.id,
-                                    dependency.version,
-                                    registered
-                                )),
-                        );
                     }
                 }
-                if let Some(instance) = self.state.active_instance() {
-                    detail = detail.child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(t.accent_foreground))
-                            .child(format!("{}: {}", tr("安装目标"), instance.name)),
-                    );
-                }
+                summary = summary.child(install_note(tr("安装时检查依赖与冲突"), t.text_subtle));
+                detail = detail.child(summary);
                 if self.state.active_instance().is_some()
                     && (!item.managed || !self.cached_archive_deployed(hash))
                 {
@@ -1398,6 +1383,17 @@ impl DawnAppView {
                             this.start_scmod_install(hash.clone(), false, cx);
                         })),
                     );
+                }
+                for (title, rows) in [("安装器能力", capabilities), ("Mod 依赖", dependencies)]
+                {
+                    if !rows.is_empty() {
+                        detail = detail.child(
+                            install_group()
+                                .gap(px(9.))
+                                .child(install_heading(tr(title)))
+                                .children(rows),
+                        );
+                    }
                 }
             }
             let gallery = item
@@ -2267,7 +2263,7 @@ impl DawnAppView {
                         .text_size(px(tk::text::SMALL))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("已接入 openscp-sdk 0.3.3：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
+                        .child(tr("已接入 openscp-sdk 0.3.7：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
                 )
                 .child(
                     div()
@@ -2705,6 +2701,25 @@ fn card(theme: &Theme) -> Div {
         .flex()
         .flex_col()
         .gap(px(tk::space::MD))
+}
+
+fn install_group() -> Div {
+    div().flex().flex_col().gap(px(4.)).min_w_0()
+}
+
+fn install_heading(label: impl Into<String>) -> Div {
+    div()
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(label.into())
+}
+
+fn install_note(label: impl Into<String>, color: u32) -> Div {
+    div()
+        .text_size(px(11.))
+        .line_height(relative(1.45))
+        .text_color(rgb(color))
+        .child(label.into())
 }
 
 fn section_title(theme: &Theme, label: impl Into<String>) -> Div {
