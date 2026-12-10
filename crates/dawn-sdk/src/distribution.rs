@@ -457,12 +457,29 @@ pub fn resolve_install(
         let archive = path(&item.archive_hash);
         (item.id, item.archive_hash, archive, panel)
     });
-    catalog.resolve_cached(
+    let mut graph = catalog.resolve_cached(
         request,
         targets,
         environment,
         &limits(),
         &Default::default(),
         index,
-    )
+    )?;
+    // An explicit host-controlled trust file can authorize later compatible
+    // releases without taking executable trust from a mod or game receipt.
+    if let (Some(releases), Some(path)) = (
+        graph.native_releases(),
+        std::env::var_os("DAWN_NATIVE_8K_TRUST"),
+    ) {
+        let path = PathBuf::from(path);
+        if !path.is_absolute() || fs::metadata(&path).map_err(error)?.len() > 65536 {
+            return Err("Invalid DAWN_NATIVE_8K_TRUST file".into());
+        }
+        let pins: BTreeMap<String, String> =
+            serde_json::from_slice(&fs::read(path).map_err(error)?).map_err(error)?;
+        for (contract, sha256) in pins {
+            releases.trust_release(&contract, &sha256)?;
+        }
+    }
+    Ok(graph)
 }

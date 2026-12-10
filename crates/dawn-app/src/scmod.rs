@@ -838,6 +838,112 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires DAWN_UPGRADE_SOURCE with historical receipts, OPENSCP_STOCK_EXE and OPENSCP_LIBRARY"]
+    fn real_shared_runtime_upgrade() -> Result<(), String> {
+        let (mut state, game, target, data_dir) = fixture_state();
+        let source = PathBuf::from(std::env::var_os("DAWN_UPGRADE_SOURCE").unwrap())
+            .canonicalize()
+            .unwrap();
+        let library = PathBuf::from(std::env::var_os("OPENSCP_LIBRARY").unwrap());
+        let game = game.canonicalize().unwrap();
+        let copy = |relative: &Path| {
+            assert!(
+                relative
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+            );
+            let dst = game.join(relative);
+            fs::create_dir_all(dst.parent().unwrap()).unwrap();
+            fs::copy(source.join(relative), dst).unwrap();
+        };
+        for name in [
+            ".scp/installed.json",
+            ".scp/manifest.json",
+            ".scp/playsets/default.json",
+            "SimCityData/version_data.txt",
+            "SimCityData/000_LauncherTweak.package",
+            "SimCityData/000_00000_000_000_OpenSCP_MapUI.package",
+            "SimCityData/openscp-panel-runtime-v1.package",
+            "SimCityData/SimCity_Game.package",
+            "SimCityData/SimCity_App.package",
+        ] {
+            copy(Path::new(name));
+        }
+        fs::create_dir_all(game.join(".openscp/scmod")).unwrap();
+        let mut stale = 0;
+        for entry in fs::read_dir(source.join(".openscp/scmod")).unwrap() {
+            let entry = entry.unwrap();
+            let mut row: serde_json::Value =
+                serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+            for file in row["files"].as_array_mut().unwrap() {
+                let rel = Path::new(file["destination"].as_str().unwrap())
+                    .strip_prefix(&source)
+                    .unwrap()
+                    .to_owned();
+                copy(&rel);
+                let dst = game.join(rel);
+                if file["target"] == "none" && file["sha256"] != dawn_sdk::hash_file(&dst)? {
+                    stale += 1;
+                }
+                file["destination"] = serde_json::json!(dst);
+            }
+            fs::write(
+                game.join(".openscp/scmod").join(entry.file_name()),
+                serde_json::to_vec(&row).unwrap(),
+            )
+            .unwrap();
+        }
+        assert!(stale >= 3);
+        let dll = game.join("SimCity/d3d9.dll");
+        let r6 = dawn_sdk::hash_file(&dll)?;
+        assert_eq!(
+            r6,
+            "d86c17de31f0c8db54900eb7721e0e34b52ba7d42ec7e8817182515db6a390af"
+        );
+        let panel = target.join("openscp-panel-runtime-v1.package");
+        let before = dawn_sdk::hash_file(&panel)?;
+        let index = dawn_sdk::load_library(&library);
+        let count = dawn_scp::read(&game).unwrap().installed.len();
+        for prefix in ["72f0b4c7", "2522ca8", "72f0b4c7"] {
+            let item = index
+                .iter()
+                .find(|p| p.archive_hash.starts_with(prefix))
+                .unwrap();
+            let pkg = dawn_sdk::import_archive(
+                &library.join(&item.archive_hash).join("content.scmod"),
+                &data_dir.join("scmod"),
+            )?;
+            eprintln!("updating {prefix} with {stale} original stale entries");
+            let event = state.install_scmod_event(&pkg.archive_hash)?;
+            if prefix == "72f0b4c7" && stale > 0 {
+                assert!(matches!(event.change, dawn_sdk::ModChange::Update { .. }));
+            }
+            stale = 0;
+            assert_eq!(dawn_sdk::hash_file(&dll)?, r6);
+            assert_eq!(dawn_sdk::hash_file(&panel)?, before);
+            assert_eq!(dawn_scp::read(&game).unwrap().installed.len(), count);
+            let receipt = dawn_sdk::installed_receipt(&target, &pkg.id);
+            let row: serde_json::Value =
+                serde_json::from_slice(&fs::read(receipt).unwrap()).unwrap();
+            assert_eq!(row["sharedCapabilities"][0], "org.openscp.native-8k");
+            assert!(
+                row["files"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|f| f["target"] == "game-data")
+            );
+            assert!(dawn_sdk::sdk_archive_installed(
+                &target,
+                &pkg.id,
+                &pkg.archive_hash
+            ));
+        }
+        fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE and OPENSCP_LIBRARY"]
     fn real_asset_map_graph() -> Result<(), String> {
         check_real_install(

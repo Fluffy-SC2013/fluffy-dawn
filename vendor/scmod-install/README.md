@@ -50,9 +50,11 @@ All installer code is Rust. No Python executable, host-side map adapter or
 editor frontend is required. Native game deployment is tested on Windows.
 Upstream 0.2.6 requires prebuilt runtime dependencies. This local patch retains
 the existing SDK adapters for legacy declarations without a bundle. Native 8K
-maps still require their pinned DLL and configuration. When switching the
-shared map configuration, the transaction verifies previous owners and updates
-their receipts together. Identical DLL bytes are left in place.
+maps still require their pinned DLL and configuration. Map receipts own package bytes and reference the shared native capability.
+The reader treats the two fixed native paths in older receipts as shared
+references. On update, the new receipt drops their historical file hashes.
+The transaction still checks the actual DLL and INI before deployment.
+Identical DLL bytes are left in place.
 `effective_executable` selects the prepared executable from its hash-checked
 receipt; it never launches a game.
 
@@ -149,7 +151,7 @@ OpenSCP SDK 0.3.5 / scmod-install 0.2.3 advertises bundled-runtime capability 1.
 Use the archive installer with the selected SimCityData. The native 8K capability
 1.0.0 resolves only SimCity/d3d9.dll and SimCity/OpenSCP-map-runtime.ini under the
 same game root. The DLL is pinned by SHA-256 and the configuration is bound to
-the packaged city. Both join the archive transaction and installation receipt.
+the packaged city. Both join the archive transaction and are shared by the instance.
 Old R5 declarations without explicit destinations use the same fixed pair.
 R6 discovers installed 8K maps at startup and switches terrain sampling when
 the active city changes. Installation upgrades the pinned R5 DLL to R6 and
@@ -157,3 +159,17 @@ keeps R6 when adding an older map. Unknown DLLs and unrelated configuration
 are never replaced. The installer merges city cards into both UI scripts,
 including installations with the OpenSCP picture filter or legacy launcher.
 Hosts own uninstall and must not delete a shared runtime on removal of one map.
+
+## Compatible native runtime releases
+
+Dawn knows the R5 and R6 hashes. When the native ABI, fixed paths and INI
+schema stay compatible, the higher trusted revision wins regardless of
+installation order. Unknown libraries are never overwritten. Ordinary mods
+do not require native runtime approval.
+
+A release administrator can extend the trusted set without recompiling Dawn.
+Set DAWN_NATIVE_8K_TRUST to the absolute path of a protected JSON file outside
+the game and mod directories. The file maps exact contract names such as
+openscp.native-8k/2027-01-01-r7 to independently verified lowercase SHA-256
+digests of compatible DLLs. Do not use an archive-supplied trust file.
+Each revision must have a unique hash. An incompatible ABI needs a new adapter.

@@ -37,6 +37,7 @@ struct Candidate {
     total_bytes: u64,
     file_count: usize,
     panel: bool,
+    native_8k: bool,
 }
 /// Verified local registry. HTTP/authentication/cache fetching can supply files here.
 #[derive(Default)]
@@ -171,6 +172,9 @@ impl Catalog {
                 archive: Some(path.canonicalize().map_err(error)?),
                 total_bytes: manifest.files.iter().map(|f| f.size).sum(),
                 file_count: manifest.files.len(),
+                native_8k: manifest
+                    .extensions
+                    .contains_key(crate::native_8k::EXTENSION),
                 panel: manifest
                     .extensions
                     .get(crate::bundled::EXTENSION)
@@ -181,6 +185,7 @@ impl Catalog {
     }
 }
 pub struct Resolution {
+    native_releases: crate::native_8k::RuntimeCatalog,
     lock: PackageLock,
     order: Vec<Candidate>,
     providers: Vec<(PathBuf, String)>,
@@ -223,6 +228,14 @@ pub fn read_lock(targets: &Targets) -> Result<Option<PackageLock>, String> {
     Ok(Some(lock))
 }
 impl Resolution {
+    /// Consult the host trust policy only when deploying a native runtime.
+    pub fn native_releases(&mut self) -> Option<&mut crate::native_8k::RuntimeCatalog> {
+        self.order
+            .iter()
+            .any(|c| c.native_8k)
+            .then_some(&mut self.native_releases)
+    }
+
     /// Only archives selected for deployment need host inventory metadata.
     pub fn deployments(&self) -> impl Iterator<Item = (&str, &str)> {
         self.order.iter().map(|c| (c.id.as_str(), c.hash.as_str()))
@@ -295,6 +308,7 @@ fn installed(
                 total_bytes: 0,
                 file_count: 0,
                 panel: false,
+                native_8k: false,
             },
         );
     }
@@ -519,6 +533,7 @@ pub fn resolve(
         visit(id, &selected, &mut BTreeSet::new(), &mut done, &mut order)?;
     }
     Ok(Resolution {
+        native_releases: Default::default(),
         lock,
         providers: catalog
             .candidates
@@ -626,6 +641,7 @@ pub fn install<T>(
             context,
             true,
             &resolution.providers,
+            &resolution.native_releases,
         )?;
         if plan.archive_sha256 != candidate.hash {
             return Err("archive_changed".into());

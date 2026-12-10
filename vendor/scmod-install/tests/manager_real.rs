@@ -40,7 +40,8 @@ fn real_map_uses_manager_entry_and_inventory_failure_restores_all_target_bytes()
     for path in [&targets.game_data, &targets.saves, &root.join("SimCity")] {
         fs::create_dir_all(path).unwrap();
     }
-    let source = PathBuf::from(std::env::var_os("OPENSCP_ARCHIVE").ok_or("Missing OPENSCP_ARCHIVE")?);
+    let source =
+        PathBuf::from(std::env::var_os("OPENSCP_ARCHIVE").ok_or("Missing OPENSCP_ARCHIVE")?);
     let mut before = Vec::new();
     for (name, source_name) in [
         (
@@ -96,5 +97,33 @@ fn real_map_uses_manager_entry_and_inventory_failure_restores_all_target_bytes()
     let dll = fs::read(root.join("SimCity/d3d9.dll")).unwrap();
     assert_eq!(scmod_install::digest(&dll), expected_dll);
     assert!(root.join(".openscp/mod-lock.json").is_file());
+    // A later host-approved provider must survive reinstalling an older
+    // archive. Use inert bytes to exercise policy without loading any code.
+    let path = root.join("SimCity/d3d9.dll");
+    let marker = b"synthetic compatible release r9";
+    fs::write(&path, marker).unwrap();
+    let mut plan = resolve(&catalog, &roots, &targets, None)?;
+    let deploy = |graph: &Resolution, name: &str| {
+        install(
+            graph,
+            &targets,
+            &root.join(name),
+            &Default::default(),
+            &Default::default(),
+            |_, _, _| Ok(()),
+        )
+    };
+    assert!(
+        deploy(&plan, "untrusted")
+            .unwrap_err()
+            .contains("Unrecognized SimCity/d3d9.dll")
+    );
+    assert_eq!(fs::read(&path).unwrap(), marker);
+    plan.native_releases().unwrap().trust_release(
+        "openscp.native-8k/2027-01-01-r9",
+        &scmod_install::digest(marker),
+    )?;
+    deploy(&plan, "trusted")?;
+    assert_eq!(fs::read(&path).unwrap(), marker);
     Ok(())
 }

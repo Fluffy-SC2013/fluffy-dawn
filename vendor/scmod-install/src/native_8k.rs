@@ -9,11 +9,74 @@ pub const VERSION: &str = "1.0.0";
 pub const DLL: &str = "payload/runtime/d3d9.dll";
 pub const CONFIG: &str = "payload/runtime/OpenSCP-map-runtime.ini";
 pub const DLL_SHA256: &str = "d86c17de31f0c8db54900eb7721e0e34b52ba7d42ec7e8817182515db6a390af";
-pub(crate) const SINGLE_MAP_SHA256: &str = "efbb0bd22e2fc1eec9a5d55648b078ba52fd398d40a2f9b43a84310eb763e8c0";
+pub(crate) const SINGLE_MAP_SHA256: &str =
+    "efbb0bd22e2fc1eec9a5d55648b078ba52fd398d40a2f9b43a84310eb763e8c0";
 pub(crate) const MEMBERS: [(&str, &str); 2] = [
     (DLL, "SimCity/d3d9.dll"),
     (CONFIG, "SimCity/OpenSCP-map-runtime.ini"),
 ];
+
+/// Ordered releases of the same backwards-compatible native ABI. Only the
+/// host may extend this catalog. An SCMOD cannot authorize its own DLL.
+#[derive(Clone, Debug)]
+pub struct RuntimeCatalog(Vec<(u32, String, String)>);
+
+impl Default for RuntimeCatalog {
+    fn default() -> Self {
+        Self(vec![
+            (
+                5,
+                "openscp.native-8k/2026-12-10-r5".into(),
+                SINGLE_MAP_SHA256.into(),
+            ),
+            (
+                6,
+                "openscp.native-8k/2026-12-10-r6".into(),
+                DLL_SHA256.into(),
+            ),
+        ])
+    }
+}
+
+impl RuntimeCatalog {
+    pub fn trust_release(&mut self, contract: &str, sha256: &str) -> Result<(), String> {
+        let rev = contract
+            .strip_prefix("openscp.native-8k/")
+            .and_then(|s| s.rsplit_once("-r"))
+            .and_then(|(_, n)| n.parse::<u32>().ok())
+            .ok_or("Invalid native 8K release")?;
+        scmod::Sha256Digest::try_from(sha256.to_owned())?;
+        if self.0.iter().any(|(_, c, h)| c == contract && h == sha256) {
+            return Ok(());
+        }
+        if rev <= 6 || self.0.iter().any(|(r, _, h)| *r == rev || h == sha256) {
+            return Err("Conflicting native 8K release".into());
+        }
+        self.0.push((rev, contract.into(), sha256.into()));
+        Ok(())
+    }
+
+    fn pin(&self, contract: &str) -> Result<&str, String> {
+        self.0
+            .iter()
+            .find(|(_, c, _)| c == contract)
+            .map(|(_, _, h)| h.as_str())
+            .ok_or_else(|| format!("Untrusted native 8K release: {contract}"))
+    }
+
+    pub(crate) fn keep_installed(&self, installed: &str, incoming: &str) -> Result<bool, String> {
+        let revision = |hash: &str| {
+            self.0
+                .iter()
+                .find(|(_, _, h)| h == hash)
+                .map(|(r, _, _)| *r)
+                .ok_or_else(|| {
+                    format!("Unrecognized SimCity/d3d9.dll (SHA-256 {hash}). File preserved.")
+                })
+        };
+        Ok(revision(installed)? >= revision(incoming)?)
+    }
+}
 
 pub fn declaration(contract: &str, environment: u32) -> Value {
     json!({"contract":contract,"environment":environment,"dll":DLL,"config":CONFIG,
@@ -27,6 +90,14 @@ fn ini(env: u32) -> String {
 /// Used by both the publisher and the consumer. Legacy R5 archives specified
 /// the directory and member names but omitted the explicit destination pair.
 pub fn validate(m: &Manifest, cities: &[City]) -> Result<(), String> {
+    validate_with(m, cities, &RuntimeCatalog::default())
+}
+
+pub(crate) fn validate_with(
+    m: &Manifest,
+    cities: &[City],
+    releases: &RuntimeCatalog,
+) -> Result<(), String> {
     let Some(ext) = m.extensions.get(EXTENSION) else {
         if m.runtime.requires.iter().any(|r| r.id == EXTENSION)
             || m.files.iter().any(|f| f.path == DLL || f.path == CONFIG)
@@ -59,11 +130,11 @@ pub fn validate(m: &Manifest, cities: &[City]) -> Result<(), String> {
         return Err("Missing native 8K installer capability".into());
     }
     let config_hash = digest(ini(env).as_bytes());
-    let hash = match ext["contract"].as_str() {
-        Some("openscp.native-8k/2026-12-10-r6") => DLL_SHA256,
-        Some("openscp.native-8k/2026-12-10-r5") => SINGLE_MAP_SHA256,
-        _ => return Err("Unsupported native 8K contract".into()),
-    };
+    let hash = releases.pin(
+        ext["contract"]
+            .as_str()
+            .ok_or("Missing native 8K contract")?,
+    )?;
     for (name, hash) in [(DLL, hash), (CONFIG, config_hash.as_str())] {
         if !m.files.iter().any(|f| {
             f.path == name
@@ -113,6 +184,28 @@ pub(crate) fn switch_config(old: &[u8], new: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn newer_trusted_releases_are_reused_without_pairwise_upgrade_rules() {
+        let mut releases = RuntimeCatalog::default();
+        let mut last = DLL_SHA256.to_owned();
+        for n in [7, 8, 9, 10] {
+            let contract = format!("openscp.native-8k/2027-01-01-r{n}");
+            let hash = digest(contract.as_bytes());
+            assert!(releases.keep_installed(&hash, &last).is_err());
+            assert!(releases.pin(&contract).is_err());
+            releases.trust_release(&contract, &hash).unwrap();
+            assert_eq!(releases.pin(&contract).unwrap(), hash);
+            assert!(releases.keep_installed(&hash, &last).unwrap());
+            assert!(!releases.keep_installed(&last, &hash).unwrap());
+            assert!(releases.keep_installed(&hash, SINGLE_MAP_SHA256).unwrap());
+            assert!(
+                releases
+                    .trust_release(&contract, &digest(b"other"))
+                    .is_err()
+            );
+            last = hash;
+        }
+    }
     #[test]
     fn switching_keeps_local_logging_and_rejects_unknown_ini() {
         let log = "[runtime]\r\nlog=D:\\logs\\map.log\r\n";

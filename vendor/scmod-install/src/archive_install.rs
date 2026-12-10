@@ -121,13 +121,14 @@ pub fn prepare_archive(
     limits: &Limits,
     context: &OperationContext,
 ) -> Result<ArchivePlan, String> {
-    prepare_archive_graph(archive, targets, staging, limits, context, false, &[])
+    prepare_archive_graph(archive, targets, staging, limits, context, false, &[], &Default::default())
 }
 
 // Only the manager may substitute a fully verified final dependency graph.
 pub(crate) fn prepare_archive_graph(
     archive: &Path, targets: &Targets, staging: &Path, limits: &Limits,
     context: &OperationContext, resolved: bool, providers: &[(PathBuf,String)],
+    releases: &crate::native_8k::RuntimeCatalog,
 ) -> Result<ArchivePlan, String> {
     let mut archive =
         scmod::verify(fs::File::open(archive).map_err(error)?, limits, context).map_err(error)?;
@@ -357,7 +358,7 @@ pub(crate) fn prepare_archive_graph(
             }
         }
         cities.sort();cities.dedup();
-        crate::native_8k::validate(&manifest,&cities)?;
+        crate::native_8k::validate_with(&manifest,&cities,releases)?;
         // Geometry alone is not an executable dependency. Validate EXE requirements
         // only when an archive explicitly declares that optional runtime contract.
         if let Some(declared) = selected.get(crate::map_runtime::EXTENSION) {
@@ -433,10 +434,8 @@ pub(crate) fn prepare_archive_graph(
                 let old = fs::read(&destination).map_err(error)?;
                 if old != bytes {
                     if member == crate::native_8k::DLL {
-                        match (digest(&old).as_str(), digest(&bytes).as_str()) {
-                            (crate::native_8k::SINGLE_MAP_SHA256, crate::native_8k::DLL_SHA256) => (),
-                            (crate::native_8k::DLL_SHA256, crate::native_8k::SINGLE_MAP_SHA256) => bytes = old.clone(),
-                            _ => return Err("Existing SimCity/d3d9.dll belongs to a different runtime".into()),
+                        if releases.keep_installed(&digest(&old), &digest(&bytes))? {
+                            bytes = old.clone();
                         }
                     } else {
                         bytes = crate::native_8k::switch_config(&old, &bytes)?;
@@ -480,32 +479,18 @@ pub(crate) fn prepare_archive_graph(
             obsolete.push((path, bytes));
         }
     }
-    // The native map switch changes the shared configuration for all maps.
-    // Update verified co-owners in the same rollback boundary as the switch.
-    if files.iter().any(|f| f.target == Target::None) {
-        for (path, old, mut row) in lifecycle::records(receipt.parent().ok_or("Missing registry")?)? {
-            if path == receipt { continue; }
-            let mut changed = false;
-            for member in row["files"].as_array_mut().ok_or("Invalid receipt")? {
-                if member["target"] != "none" { continue; }
-                let dest = Path::new(member["destination"].as_str().ok_or("Missing destination")?);
-                if let Some(f) = files.iter().find(|f| f.target == Target::None && f.destination == dest && member["sha256"] != f.sha256) {
-                    member["sha256"] = serde_json::json!(f.sha256);
-                    member["size"] = serde_json::json!(f.size);
-                    changed = true;
-                }
-            }
-            if changed {
-                crate::security::receipt(&game, row["id"].as_str().ok_or("Missing id")?)?;
-                let data = serde_json::to_vec_pretty(&row).map_err(error)?;
-                let source = staging.join(format!("shared-{}.json", staged.len()));
-                fs::write(&source, &data).map_err(error)?;
-                backups.push(backup(path, Some(&digest(&old)), &digest(&data))?);
-                staged.push(source);
-            }
-        }
+    // Shared members participate in staging, rollback and the deployment
+    // callback. Persist only a capability reference, never a per-map byte pin.
+    let owned: Vec<_> = files.iter().filter(|f| f.target != Target::None).collect();
+    let mut record = serde_json::json!({
+        "format":"openscp.installed-scmod/1", "id":manifest.id, "version":manifest.version,
+        "runtime":manifest.runtime, "security":&security, "archiveSha256":hash,
+        "revision":lifecycle.event.current, "files":owned
+    });
+    if owned.len() != files.len() {
+        record["sharedCapabilities"] = serde_json::json!([crate::native_8k::EXTENSION]);
     }
-    let bytes=serde_json::to_vec_pretty(&serde_json::json!({"format":"openscp.installed-scmod/1","id":manifest.id,"version":manifest.version,"runtime":manifest.runtime,"security":&security,"archiveSha256":hash,"revision":lifecycle.event.current,"files":files})).map_err(error)?;
+    let bytes = serde_json::to_vec_pretty(&record).map_err(error)?;
     let source = staging.join("installation-receipt.json");
     fs::write(&source, &bytes).map_err(error)?;
     safe_destination(game.parent().ok_or("Missing game root")?, &receipt)?;

@@ -14,7 +14,7 @@ pub(super) struct PreparedUpdate {
     fingerprint: String,
 }
 
-pub(super) fn records(registry: &Path) -> Result<Vec<(PathBuf, Vec<u8>, serde_json::Value)>, String> {
+fn records(registry: &Path) -> Result<Vec<(PathBuf, Vec<u8>, serde_json::Value)>, String> {
     for ancestor in registry.ancestors() {
         check_file(ancestor)?;
     }
