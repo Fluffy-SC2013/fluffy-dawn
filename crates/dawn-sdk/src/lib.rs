@@ -41,18 +41,19 @@ impl Sdk {
     pub fn capabilities(&self) -> Capabilities {
         Capabilities {
             scmod_install: true,
+            dependency_resolve: true,
             save_read: true,
             ..Capabilities::default()
         }
     }
     pub fn summary(&self) -> &'static str {
-        "openscp-sdk 0.3.7"
+        "openscp-sdk 0.3.8"
     }
 }
 
 pub use openscp_sdk::distribution::install::archive_install::{
     Targets as InstallTargets, install_archive, install_archive_with_event, installed_receipt,
-    is_installed as sdk_archive_installed, prepare_archive, prepare_archive_with_providers,
+    is_installed as sdk_archive_installed, prepare_archive,
 };
 
 pub use openscp_sdk::distribution::update::{ModChange, ModInstallEvent};
@@ -60,3 +61,5 @@ pub use openscp_sdk::distribution::update::{ModChange, ModInstallEvent};
 pub use openscp_sdk::save_context;
 mod save_identity;
 pub use save_identity::*;
+
+pub use openscp_sdk::distribution::{install::manager, manifest::Dependency};

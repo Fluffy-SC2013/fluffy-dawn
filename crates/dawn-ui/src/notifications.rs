@@ -73,17 +73,11 @@ impl DawnAppView {
         .detach();
         cx.notify();
     }
-    pub(super) fn start_scmod_install(
-        &mut self,
-        hash: String,
-        allow_unverified: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn start_scmod_install(&mut self, hash: String, cx: &mut Context<Self>) {
         if self.content_busy {
             return;
         }
         self.content_busy = true;
-        self.dependency_retry = None;
         if let Some(instance) = self.state.settings.active_instance.clone() {
             self.state.record_install_attempt(
                 &instance,
@@ -109,7 +103,7 @@ impl DawnAppView {
             .unwrap_or_else(|| hash.clone());
         let retry_hash = hash.clone();
         let task = cx.background_executor().spawn(async move {
-            let result = snapshot.install_scmod_with_options(&hash, allow_unverified);
+            let result = snapshot.install_scmod_event(&hash);
             (snapshot, result)
         });
         cx.spawn(async move |this, cx| {
@@ -143,14 +137,6 @@ impl DawnAppView {
                     this.state.playset = snapshot.playset;
                 }
                 let (level, title, detail) = match result {
-                    Ok(_) if allow_unverified => (
-                        ToastLevel::Warning,
-                        "SCMOD 已安装，仍有未验证项",
-                        format!(
-                            "{name} · {target}\n{}",
-                            tr("已按你的选择完成安装，部分 Mod 依赖仍未核实。")
-                        ),
-                    ),
                     Ok(event) => (
                         ToastLevel::Success,
                         match event.change {
@@ -160,16 +146,11 @@ impl DawnAppView {
                         },
                         format!("{name} · {target}"),
                     ),
-                    Err(error) => {
-                        if error.starts_with("dependency_unverified:") {
-                            this.dependency_retry = Some((retry_hash, instance));
-                        }
-                        (
-                            ToastLevel::Error,
-                            "SCMOD 安装失败",
-                            format!("{error}\n{name} · {target}"),
-                        )
-                    }
+                    Err(error) => (
+                        ToastLevel::Error,
+                        "SCMOD 安装失败",
+                        format!("{error}\n{name} · {target}"),
+                    ),
                 };
                 this.state.status = detail.clone();
                 this.state.notify_event_for_instance(

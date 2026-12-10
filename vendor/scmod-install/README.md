@@ -2,9 +2,9 @@
 
 ## Dawn compatibility patch
 
-This directory vendors the MIT-licensed crates.io release of scmod-install 0.2.5
-at commit 6cff796f9f854d567d0c2e9b5eb4355593d3c58f. Cargo applies it locally
-under openscp-sdk 0.3.7. The upstream package remains unchanged.
+This directory vendors the MIT-licensed crates.io release of scmod-install 0.2.6
+at commit fc653c53cc50324a8d8c455aa7a17f3586359acf. Cargo applies it locally
+under openscp-sdk 0.3.8. The upstream package remains unchanged.
 
 Archive installation selects launcher cards, panel overlays and executable
 contracts independently from required capabilities. The native 8K extension
@@ -24,11 +24,15 @@ The runtime and shared UI implementations were migrated from OpenSCP's
 and archive tools. Executable recognition, the 16 native gates, existing map
 cards, unrelated package resources, and the archive ledger remain intact.
 
-Hosts verify the archive and declared dependency versions, stage all native
-payloads, then use `prepare_archive` and `install_archive`. The commit callback publishes
-payloads and inventory together. Any failure restores the prior executable,
-shared UI providers and runtime receipt. Hosts retain ownership of their own
-inventory formats and package-file rollback. Presentation images stay outside
+Dawn supplies the selected archive, observed game environment and local cache
+index to the SDK manager. It pins the requested hash and uses
+Catalog::resolve_cached to try installed dependencies before opening additional
+archives. The manager validates the graph, stages files, records receipts and
+writes the instance lock. Dawn publishes its inventory in the final callback
+so a failure rolls back all packages in the graph. The security policy checks
+install paths and content. It does not sandbox code loaded by the game.
+
+Presentation images stay outside
 GameData. `native_install_name` preserves native load order for content-addressed,
 map-priority and picture-filter-priority payloads. Filters use
 `openscp.picture-filter-priority-v1` so the installed name retains
@@ -38,16 +42,17 @@ priority name, allowing reinstall to migrate an old content-addressed file.
 
 The installer capabilities include `org.openscp.bundled-runtime`, `org.openscp.map-runtime` and
 `org.openscp.map-ui` and `org.openscp.panel-runtime`, version 1.0.0. They are adapters, not separately installed
-mods. Other dependencies still require verification by the host. No content
+mods. The SDK resolves other required mods from installed receipts and verified archives. No content
 category is used as an installation allowlist. Save-family targets use the same archive installer and are routed exclusively
 to the supplied save root; they must never be copied into SimCityData.
 
 All installer code is Rust. No Python executable, host-side map adapter or
 editor frontend is required. Native game deployment is tested on Windows.
-Runtime-bearing SCMOD archives must contain prebuilt dependencies; installation
-never reconstructs or compiles an executable or UI runtime. Old archives without
-these artifacts fail with `mapEditor.runtimeBundleRequired` before target writes.
-The low-level `prepare` API remains available to OpenSCP's build pipeline only.
+Upstream 0.2.6 requires prebuilt runtime dependencies. This local patch retains
+the existing SDK adapters for legacy declarations without a bundle. Native 8K
+maps still require their pinned DLL and configuration. When switching the
+shared map configuration, the transaction verifies previous owners and updates
+their receipts together. Identical DLL bytes are left in place.
 `effective_executable` selects the prepared executable from its hash-checked
 receipt; it never launches a game.
 

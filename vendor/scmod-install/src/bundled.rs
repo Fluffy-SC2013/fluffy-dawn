@@ -16,6 +16,7 @@ pub fn panel_candidate(bundle: &Value) -> Option<&Value> {
 
 pub(crate) fn extract_panel(
     path: &Path,
+    expected: &str,
     staging: &Path,
     limits: &scmod::Limits,
     context: &scmod::OperationContext,
@@ -23,6 +24,8 @@ pub(crate) fn extract_panel(
 ) -> Result<Value, String> {
     check_file(path)?;
     let mut archive = scmod::verify(fs::File::open(path).map_err(error)?, limits, context).map_err(error)?;
+    if archive.report().archive_sha256.as_str() != expected { return Err("archive_changed".into()); }
+    crate::security::inspect(archive.manifest(), archive.report().archive_sha256.as_str())?;
     let manifest = archive.manifest();
     let bundle = manifest.extensions.get(EXTENSION).ok_or("Missing provider")?;
     let mut row = panel_candidate(bundle).ok_or("Missing panel candidate")?.clone();

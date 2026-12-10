@@ -49,7 +49,6 @@ pub struct DawnAppView {
     content_cache: std::cell::RefCell<content_cache::ContentCache>,
     uninstall_confirmation: Option<confirmations::UninstallConfirmation>,
     launch_confirmation: Option<confirmations::LaunchConfirmation>,
-    dependency_retry: Option<(String, Option<String>)>,
     notifications_open: bool,
     notification_category: usize,
     notification_result: usize,
@@ -123,7 +122,6 @@ impl DawnAppView {
             content_selected: None,
             content_busy: false,
             content_cache: Default::default(),
-            dependency_retry: None,
             notifications_open: false,
             notification_category: 0,
             notification_result: 0,
@@ -1384,7 +1382,7 @@ impl DawnAppView {
                         .id("scmod-install")
                         .press_feedback()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.start_scmod_install(hash.clone(), false, cx);
+                            this.start_scmod_install(hash.clone(), cx);
                         })),
                     );
                 }
@@ -2311,7 +2309,7 @@ impl DawnAppView {
                         .text_size(px(tk::text::SMALL))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("已接入 openscp-sdk 0.3.7：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
+                        .child(tr("已接入 openscp-sdk 0.3.8：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
                 )
                 .child(
                     div()
@@ -2642,32 +2640,6 @@ impl Render for DawnAppView {
                             .line_height(relative(1.55))
                             .text_color(rgb(t.text_muted))
                             .child(i18n::message(&toast.detail)),
-                    )
-                    .when(
-                        self.dependency_retry.is_some()
-                            && toast.detail.starts_with("dependency_unverified:"),
-                        |panel| {
-                            panel.child(
-                                secondary_button(&self.state.theme, tr("仍然安装（跳过未验证项）"))
-                                    .id("scmod-dependency-override")
-                                    .press_feedback()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if let Some((hash, instance)) = this.dependency_retry.take()
-                                        {
-                                            if instance == this.state.settings.active_instance {
-                                                this.start_scmod_install(hash, true, cx);
-                                            } else {
-                                                this.state.set_toast(
-                                                    ToastLevel::Error,
-                                                    "安装目标已改变",
-                                                    "请重新选择当前实例中的模组再安装。",
-                                                );
-                                                cx.notify();
-                                            }
-                                        }
-                                    })),
-                            )
-                        },
                     ),
             );
         }

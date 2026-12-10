@@ -3,6 +3,10 @@ use scmod_install::archive_install::*;
 use std::{collections::BTreeMap, fs, io::Cursor, path::PathBuf};
 #[path = "support/update_cases.rs"]
 mod update_cases;
+#[path = "support/manager_cases.rs"]
+mod manager_cases;
+#[path = "support/security_cases.rs"]
+mod security_cases;
 struct Sources(BTreeMap<String, Vec<u8>>);
 impl ArtifactSource for Sources {
     fn open(&mut self, path: &str) -> Result<Box<dyn std::io::Read + '_>> {
@@ -531,14 +535,21 @@ fn hundred_assets_share_one_provider_from_a_peer_archive() {
     let mut first = None;
     for (i, path) in paths.iter().enumerate() {
         let staging = root.join(format!("stage{i}"));
-        let plan = prepare_archive_with_providers(path, &targets, &staging,
-            &Default::default(), &Default::default(), &paths[99..]).unwrap();
-        writes += plan.shared_ui().as_array().map_or(0, Vec::len);
-        assert!(plan.runtime().is_null());
-        if i != 80 {
-            assert!(!staging.join("payload/runtime").exists());
+        use scmod_install::manager::*;
+        let env = Environment { platform: "windows-x86".into(), build_id: "test".into(), products: ["base".into()].into() };
+        let mut catalog = Catalog::default();
+        catalog.add(path, &env, &Default::default(), &Default::default()).unwrap();
+        if i == 80 {
+            catalog.add(&paths[99], &env, &Default::default(), &Default::default()).unwrap();
         }
-        install_archive(&plan, &staging, |_| Ok(())).unwrap();
+        let request = Dependency { id: format!("org.example.asset{i}"), version: "=1.0.0".into() };
+        let graph = resolve(&catalog, &[request], &targets, None).unwrap();
+        let existed = provider.exists();
+        install(&graph, &targets, &staging, &Default::default(), &Default::default(), |_, events, _| {
+            assert_eq!(events.len(), 1);
+            Ok(())
+        }).unwrap();
+        writes += usize::from(!existed && provider.exists());
         assert_eq!(provider.exists(), i >= 80);
         if i >= 80 {
             let stamp = fs::metadata(&provider).unwrap().modified().unwrap();

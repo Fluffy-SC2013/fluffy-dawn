@@ -64,7 +64,7 @@ pub fn localized<'a>(values: &'a BTreeMap<String, String>, locale: &str) -> &'a 
         .map(String::as_str)
         .unwrap_or("")
 }
-fn limits() -> scmod::Limits {
+pub fn limits() -> scmod::Limits {
     scmod::Limits {
         max_archive_bytes: 2 << 30,
         max_total_bytes: 4 << 30,
@@ -104,35 +104,6 @@ fn valid_image(path: &Path) -> bool {
         w > 0 && h > 0 && w <= 8192 && h <= 8192 && u64::from(w) * u64::from(h) <= 32_000_000
     })
 }
-/// Cached metadata is only an index. The installer verifies each selected archive.
-pub fn provider_archives(
-    package: &ImportedMod,
-    library: &[ImportedMod],
-    root: &Path,
-) -> Vec<PathBuf> {
-    use scmod::install::{bundled, panel};
-    if !package.requires.iter().any(|d| d.id == panel::EXTENSION)
-        || package
-            .extensions
-            .get(bundled::EXTENSION)
-            .and_then(bundled::panel_candidate)
-            .is_some()
-    {
-        return Vec::new();
-    }
-    library
-        .iter()
-        .filter(|p| safe_hash(&p.archive_hash) && p.archive_hash != package.archive_hash)
-        .filter(|p| {
-            p.extensions
-                .get(bundled::EXTENSION)
-                .and_then(bundled::panel_candidate)
-                .is_some()
-        })
-        .map(|p| root.join(&p.archive_hash).join("content.scmod"))
-        .collect()
-}
-
 pub fn load_library(root: &Path) -> Vec<ImportedMod> {
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
@@ -200,6 +171,7 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
         .map_err(error)?;
         let m = archive.manifest().clone();
         let hash = archive.report().archive_sha256.as_str().to_owned();
+        scmod::install::security::inspect(&m, &hash)?;
         let kinds = m
             .content_kinds
             .iter()
@@ -452,4 +424,45 @@ pub fn hash_file(path: &Path) -> Result<String> {
         hash.update(&buffer[..n]);
     }
     Ok(format!("{:x}", hash.finalize()))
+}
+
+/// The cache is a discovery index only. The SDK verifies candidates and owns
+/// version selection, conflict checks, installed receipts and deployment order.
+pub fn resolve_install(
+    root: &Path,
+    package: &ImportedMod,
+    environment: &crate::manager::Environment,
+    targets: &crate::InstallTargets,
+) -> Result<crate::manager::Resolution> {
+    use crate::manager;
+    let mut catalog = manager::Catalog::default();
+    let path = |hash: &str| root.join(hash).join("content.scmod");
+    catalog.add(
+        &path(&package.archive_hash),
+        environment,
+        &limits(),
+        &Default::default(),
+    )?;
+    catalog.pin(&package.id, &package.archive_hash)?;
+    let request = crate::Dependency {
+        id: package.id.clone(),
+        version: format!("={}", package.version),
+    };
+    let index = load_library(root).into_iter().map(|item| {
+        let panel = item
+            .extensions
+            .get(scmod::install::bundled::EXTENSION)
+            .and_then(scmod::install::bundled::panel_candidate)
+            .is_some();
+        let archive = path(&item.archive_hash);
+        (item.id, item.archive_hash, archive, panel)
+    });
+    catalog.resolve_cached(
+        request,
+        targets,
+        environment,
+        &limits(),
+        &Default::default(),
+        index,
+    )
 }
