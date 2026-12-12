@@ -466,7 +466,7 @@ impl DawnAppView {
 }
 
 // Paint the disclosure icon directly: fallback fonts may not contain U+2303/2304.
-fn disclosure_chevron(expanded: bool, color: u32) -> impl IntoElement {
+pub(super) fn disclosure_chevron(expanded: bool, color: u32) -> impl IntoElement {
     gpui::canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {

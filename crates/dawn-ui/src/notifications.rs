@@ -395,118 +395,238 @@ impl DawnAppView {
     }
     pub(super) fn notification_panel(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.state.theme.tokens;
-        let mut categories = div().flex().flex_wrap().gap(px(6.));
-        for (index, label) in ["全部", "模组", "游戏", "系统"].into_iter().enumerate() {
-            categories = categories.child(
-                segment_button(
-                    &self.state.theme,
-                    tr(label),
-                    self.notification_category == index,
-                )
-                .id(("notification-category", index))
-                .press_feedback()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.notification_category = index;
-                    cx.notify();
-                })),
-            );
-        }
-        let mut results = div().flex().flex_wrap().gap(px(6.));
-        for (index, label) in ["全部状态", "成功", "失败", "提示"].into_iter().enumerate()
+
+        // Dawn · warm minimal desktop panel. Underlined sources, compact status filters,
+        // then a dated log with a fixed time column instead of stacked cards.
+        let status = |level| match level {
+            ToastLevel::Success => (tr("成功"), t.success),
+            ToastLevel::Error => (tr("失败"), t.danger),
+            ToastLevel::Warning => (tr("警告"), t.warning),
+            ToastLevel::Info => (tr("提示"), t.info),
+        };
+        let dot = |color| div().flex_none().size(px(7.)).rounded_full().bg(rgb(color));
+        let mut categories = div()
+            .flex_none()
+            .flex()
+            .gap(px(8.))
+            .border_b_1()
+            .border_color(rgb(t.border));
+        for (index, (category, label)) in [
+            (None, tr("全部")),
+            (Some(NotificationCategory::Mods), tr("模组")),
+            (Some(NotificationCategory::Game), tr("游戏")),
+            (Some(NotificationCategory::System), tr("系统")),
+        ]
+        .into_iter()
+        .enumerate()
         {
-            results = results.child(
-                segment_button(
-                    &self.state.theme,
-                    tr(label),
-                    self.notification_result == index,
-                )
-                .id(("notification-result", index))
-                .press_feedback()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.notification_result = index;
-                    cx.notify();
-                })),
+            let selected = self.notification_category == category;
+            categories = categories.child(
+                div()
+                    .id(("notification-category", index))
+                    .role(gpui::Role::Button)
+                    .aria_selected(selected)
+                    .aria_label(label)
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .press_feedback()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(36.))
+                    .px(px(14.))
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(if selected {
+                        t.accent_foreground
+                    } else {
+                        t.text_muted
+                    }))
+                    .border_b_2()
+                    .border_color(rgb(if selected {
+                        t.accent_foreground
+                    } else {
+                        t.surface
+                    }))
+                    .hover(move |s| s.bg(rgb(t.surface_hover)).text_color(rgb(t.text)))
+                    .focus(move |s| s.bg(rgb(t.surface_hover)).border_color(rgb(t.ring)))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.notification_category = category;
+                        this.scrollers.borrow_mut().remove("notification-history");
+                        cx.notify();
+                    })),
             );
         }
-        let mut messages = div().flex().flex_col().gap(px(10.));
-        let mut count = 0;
+        let mut results = div()
+            .flex_none()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(t.text_muted))
+                    .mr(px(6.))
+                    .child(tr("状态")),
+            );
+        for (index, level) in [
+            None,
+            Some(ToastLevel::Success),
+            Some(ToastLevel::Error),
+            Some(ToastLevel::Warning),
+            Some(ToastLevel::Info),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let selected = self.notification_result == level;
+            let label = level.map_or(tr("全部"), |v| status(v).0);
+            results = results.child(
+                div()
+                    .id(("notification-result", index))
+                    .role(gpui::Role::Button)
+                    .aria_selected(selected)
+                    .aria_label(format!("{} · {}", tr("状态"), label))
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .press_feedback()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(30.))
+                    .px(px(10.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(t.surface))
+                    .bg(rgb(t.surface))
+                    .text_size(px(13.))
+                    .text_color(rgb(t.text_muted))
+                    .when(selected, |s| {
+                        s.bg(rgb(t.accent_weak))
+                            .text_color(rgb(t.accent_foreground))
+                            .font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .hover(move |s| s.bg(rgb(t.surface_hover)).text_color(rgb(t.text)))
+                    .focus(move |s| s.border_color(rgb(t.ring)))
+                    .when_some(level, |s, v| s.child(dot(status(v).1)))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.notification_result = level;
+                        this.scrollers.borrow_mut().remove("notification-history");
+                        cx.notify();
+                    })),
+            );
+        }
+        let mut messages = div().flex().flex_col().pr(px(6.));
+        let mut last_date = String::new();
         for item in &self.state.notifications.items {
-            let category = match item.category {
-                NotificationCategory::Mods => 1,
-                NotificationCategory::Game => 2,
-                NotificationCategory::System => 3,
-            };
-            let result = match item.level {
-                ToastLevel::Success => 1,
-                ToastLevel::Error => 2,
-                _ => 3,
-            };
-            if self.notification_category != 0 && self.notification_category != category {
+            if self
+                .notification_category
+                .is_some_and(|c| c != item.category)
+                || self.notification_result.is_some_and(|r| r != item.level)
+            {
                 continue;
             }
-            if self.notification_result != 0 && self.notification_result != result {
-                continue;
+            let stamp = format_ms(Some(item.time_ms));
+            let (date, time) = stamp.split_once(' ').unwrap_or((tr("未知"), ""));
+            if last_date != date {
+                messages = messages.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .when(!last_date.is_empty(), |s| s.mt(px(10.)))
+                        .py(px(4.))
+                        .text_size(px(12.))
+                        .text_color(rgb(t.text_muted))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(date.to_owned())
+                        .child(div().flex_1().h(px(1.)).bg(rgb(t.border))),
+                );
+                last_date = date.to_owned();
             }
-            count += 1;
-            let color = match item.level {
-                ToastLevel::Success => t.success,
-                ToastLevel::Error => t.danger,
-                ToastLevel::Warning => t.warning,
-                _ => t.info,
-            };
-            let label = match item.level {
-                ToastLevel::Success => "成功",
-                ToastLevel::Error => "失败",
-                ToastLevel::Warning => "警告",
-                _ => "提示",
-            };
+            let (label, color) = status(item.level);
+            let detail = i18n::message(&item.detail);
             messages = messages.child(
                 div()
                     .flex_none()
-                    .p(px(14.))
-                    .rounded_lg()
-                    .bg(rgb(t.surface_elevated))
                     .flex()
-                    .flex_col()
-                    .gap(px(8.))
+                    .items_start()
+                    .gap(px(12.))
+                    .py(px(10.))
                     .child(
                         div()
+                            .flex_none()
+                            .w(px(42.))
+                            .text_size(px(13.))
+                            .text_color(rgb(t.text_muted))
+                            .child(time.to_owned()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
                             .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(10.))
+                            .flex_col()
+                            .gap(px(4.))
                             .child(
                                 div()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(i18n::message(&item.title)),
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .text_size(px(14.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(breakable_content_text(&i18n::message(
+                                                &item.title,
+                                            ))),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(6.))
+                                            .text_size(px(12.))
+                                            .text_color(rgb(t.text))
+                                            .child(dot(color))
+                                            .child(label),
+                                    ),
                             )
-                            .child(chip(
-                                &self.state.theme,
-                                tr(label),
-                                color,
-                                mix(color, t.surface, 0.12),
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .line_height(relative(1.5))
-                            .child(breakable_content_text(&i18n::message(&item.detail))),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(t.text_muted))
-                            .child(format!(
-                                "{} · {}",
-                                format_ms(Some(item.time_ms)),
-                                item.instance.as_deref().unwrap_or(tr("系统"))
-                            )),
+                            .when(!detail.is_empty(), |s| {
+                                s.child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .line_height(relative(1.5))
+                                        .text_color(rgb(t.text_muted))
+                                        .child(breakable_content_text(&detail)),
+                                )
+                            })
+                            .when_some(
+                                item.instance.as_ref().filter(|name| {
+                                    !name.is_empty() && !detail.contains(name.as_str())
+                                }),
+                                |s, name| {
+                                    s.child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .text_color(rgb(t.text_muted))
+                                            .child(breakable_content_text(name)),
+                                    )
+                                },
+                            ),
                     ),
             );
         }
-        if count == 0 {
+        if last_date.is_empty() {
             messages = messages.child(
                 div()
                     .p(px(28.))
@@ -552,8 +672,13 @@ impl DawnAppView {
                             .child(tr("通知中心")),
                     )
                     .child(
-                        text_button(&self.state.theme, tr("关闭"))
+                        secondary_button(&self.state.theme, tr("关闭"))
+                            .h(px(32.))
                             .id("notifications-close")
+                            .role(gpui::Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .focus(move |s| s.border_color(rgb(t.ring)))
                             .press_feedback()
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.close_modal(window, cx)),
@@ -583,15 +708,22 @@ impl DawnAppView {
                             .text_color(rgb(t.text_muted))
                             .child(tr("本地保留最近 200 条消息")),
                     )
-                    .child(
-                        text_button(&self.state.theme, tr("清空历史"))
-                            .id("notifications-clear")
-                            .press_feedback()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.clear_notifications();
-                                cx.notify();
-                            })),
-                    ),
+                    .when(!self.state.notifications.items.is_empty(), |s| {
+                        s.child(
+                            secondary_button(&self.state.theme, tr("清空历史"))
+                                .h(px(32.))
+                                .id("notifications-clear")
+                                .role(gpui::Role::Button)
+                                .focusable()
+                                .tab_stop(true)
+                                .focus(move |s| s.border_color(rgb(t.ring)))
+                                .press_feedback()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.clear_notifications();
+                                    cx.notify();
+                                })),
+                        )
+                    }),
             );
         div()
             .absolute()

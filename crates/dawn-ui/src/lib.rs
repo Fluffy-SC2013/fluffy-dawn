@@ -58,14 +58,16 @@ pub struct DawnAppView {
     uninstall_confirmation: Option<confirmations::UninstallConfirmation>,
     launch_confirmation: Option<confirmations::LaunchConfirmation>,
     notifications_open: bool,
-    notification_category: usize,
-    notification_result: usize,
+    notification_category: Option<dawn_app::NotificationCategory>,
+    notification_result: Option<ToastLevel>,
     gallery: Option<gallery::Viewer>,
     save_previews: std::collections::BTreeMap<String, saves::PreviewState>,
     expanded_cities: std::collections::BTreeSet<String>,
     instance_form: Option<instances::InstanceForm>,
     playset_form: Option<playsets::PlaysetForm>,
     playset_menu: Option<playsets::PlaysetMenu>,
+    rail_hovered: bool,
+    rail_focus: gpui::FocusHandle,
     modal_focus: gpui::FocusHandle,
     return_focus: Option<gpui::FocusHandle>,
     logo: std::sync::Arc<gpui::Image>,
@@ -138,8 +140,8 @@ impl DawnAppView {
             save_details: false,
             content_cache: Default::default(),
             notifications_open: false,
-            notification_category: 0,
-            notification_result: 0,
+            notification_category: None,
+            notification_result: None,
             gallery: None,
             uninstall_confirmation: None,
             launch_confirmation: None,
@@ -148,6 +150,8 @@ impl DawnAppView {
             instance_form: None,
             playset_form: None,
             playset_menu: None,
+            rail_hovered: false,
+            rail_focus: cx.focus_handle(),
             modal_focus: cx.focus_handle(),
             return_focus: None,
             logo: std::sync::Arc::new(gpui::Image::from_bytes(
@@ -414,7 +418,8 @@ impl DawnAppView {
         }
         div()
             .h(px(88.))
-            .px(px(28.))
+            .pl(px(instances::RAIL_OFFSET + 12.))
+            .pr(px(28.))
             .flex()
             .items_center()
             .justify_between()
@@ -1482,6 +1487,8 @@ impl DawnAppView {
                     div()
                         .flex()
                         .flex_col()
+                        .flex_1()
+                        .min_w_0()
                         .gap(px(tk::space::XS))
                         .child(section_title(
                             &self.state.theme,
@@ -1509,9 +1516,10 @@ impl DawnAppView {
                 .child(
                     div()
                         .flex()
+                        .flex_none()
                         .gap(px(tk::space::SM))
                         .child(
-                            text_button(
+                            secondary_button(
                                 &self.state.theme,
                                 if self.save_details {
                                     tr("收起详情")
@@ -1519,7 +1527,14 @@ impl DawnAppView {
                                     tr("更多详情")
                                 },
                             )
+                            .gap(px(6.))
+                            .child(saves::disclosure_chevron(self.save_details, t.text))
                             .id("save-details")
+                            .role(gpui::Role::Button)
+                            .aria_expanded(self.save_details)
+                            .focusable()
+                            .tab_stop(true)
+                            .focus(move |s| s.border_color(rgb(t.ring)))
                             .press_feedback()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.save_details = !this.save_details;
@@ -2523,7 +2538,8 @@ impl Render for DawnAppView {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(self.instance_sidebar(cx))
+                    .relative()
+                    .pl(px(instances::RAIL_OFFSET))
                     .child(
                         div().flex_1().min_w_0().min_h_0().flex().flex_col().child(
                             div()
@@ -2553,7 +2569,8 @@ impl Render for DawnAppView {
                                 .py(px(tk::space::XXL))
                                 .child(div().w_full().flex().justify_center().child(page)),
                         ),
-                    ),
+                    )
+                    .child(self.instance_sidebar(window, cx)),
             );
 
         if let Some((popup_id, started, toast)) = toast {

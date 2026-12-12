@@ -531,7 +531,9 @@ impl DawnAppView {
                     .on_click(cx.listener(|this,_,window,cx|this.open_playset(EditorMode::New,window,cx)))))
             .child(banner(&self.state.theme,tr("保存配方，准备下一次游玩"),tr("查看详情、编辑成员与启用标记，或删除播放集。保存修改只更新配方，实际文件部署尚未开放。"),t.info));
         // Match the sidebar and page margins; keep four equal columns on wide windows.
-        let available = f32::from(window.viewport_size().width) - 190. - 2. * tk::space::SECTION;
+        let available = f32::from(window.viewport_size().width)
+            - instances::RAIL_OFFSET
+            - 2. * tk::space::SECTION;
         let columns = ((available + 16.) / 296.).floor().clamp(1., 4.) as u16;
         let mut list = div()
             .w_full()

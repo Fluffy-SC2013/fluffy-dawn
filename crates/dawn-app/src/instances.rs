@@ -88,11 +88,11 @@ impl DawnState {
         }
         let mut next = self.settings.clone();
         if let Some(old) = next.instances.iter_mut().find(|i| i.id == instance.id) {
-            *old = instance.clone();
+            *old = instance;
         } else {
-            next.instances.push(instance.clone());
+            next.active_instance = Some(instance.id.clone());
+            next.instances.push(instance);
         }
-        next.active_instance = Some(instance.id);
         next.sync_instance_paths();
         self.store.save(&next)?;
         self.settings = next;
@@ -190,6 +190,14 @@ mod tests {
             notifications: Default::default(),
             store,
         };
+        assert_eq!(state.scan.packages[0].name, "A.package");
+        let mut other = state.settings.instances[1].clone();
+        other.name = "B edited".into();
+        state.save_instance(other).unwrap();
+        let saved = state.store.load();
+        assert_eq!(saved.instances[1].name, "B edited");
+        assert_eq!(saved.active_instance.as_deref(), Some("A"));
+        assert!(saved.save_root.unwrap().ends_with("saves-A"));
         assert_eq!(state.scan.packages[0].name, "A.package");
         state.select_instance("B").unwrap();
         assert_eq!(state.scan.packages[0].name, "B.package");
