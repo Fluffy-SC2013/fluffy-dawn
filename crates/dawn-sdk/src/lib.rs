@@ -47,7 +47,7 @@ impl Sdk {
         }
     }
     pub fn summary(&self) -> &'static str {
-        "openscp-sdk 0.3.8"
+        "openscp-sdk 0.3.9"
     }
 }
 

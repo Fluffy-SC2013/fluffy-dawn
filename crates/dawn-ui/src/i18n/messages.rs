@@ -421,8 +421,8 @@ const MESSAGES: &[(&str, &str)] = &[
         "Uninstalling may affect saves using this mod, causing missing content or loading failures. It will be removed from all collections. You can install it again.",
     ),
     (
-        "已接入 OpenSCP SDK 0.3.8：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
-        "OpenSCP SDK 0.3.8 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
+        "已接入 OpenSCP SDK 0.3.9：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
+        "OpenSCP SDK 0.3.9 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
     ),
     ("游戏目录不可用", "Game folder unavailable"),
     ("游戏程序不存在", "Game executable not found"),

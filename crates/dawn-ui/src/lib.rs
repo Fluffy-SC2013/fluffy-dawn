@@ -2302,7 +2302,7 @@ impl DawnAppView {
                         .text_size(px(tk::text::SMALL))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("已接入 openscp-sdk 0.3.8：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
+                        .child(tr("已接入 openscp-sdk 0.3.9：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
                 )
                 .child(
                     div()

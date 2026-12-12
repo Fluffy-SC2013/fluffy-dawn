@@ -8,6 +8,7 @@ pub const EXTENSION: &str = "org.openscp.native-8k";
 pub const VERSION: &str = "1.0.0";
 pub const DLL: &str = "payload/runtime/d3d9.dll";
 pub const CONFIG: &str = "payload/runtime/OpenSCP-map-runtime.ini";
+pub const R7_DLL_SHA256: &str = "7a2ae9ba8bf00904e1f0827b915114887aba535afd55cf75be02ee067e3bdc9a";
 pub const DLL_SHA256: &str = "d86c17de31f0c8db54900eb7721e0e34b52ba7d42ec7e8817182515db6a390af";
 pub(crate) const SINGLE_MAP_SHA256: &str =
     "efbb0bd22e2fc1eec9a5d55648b078ba52fd398d40a2f9b43a84310eb763e8c0";
@@ -24,6 +25,11 @@ pub struct RuntimeCatalog(Vec<(u32, String, String)>);
 impl Default for RuntimeCatalog {
     fn default() -> Self {
         Self(vec![
+            (
+                7,
+                "openscp.native-8k/2026-12-11-r7".into(),
+                R7_DLL_SHA256.into(),
+            ),
             (
                 5,
                 "openscp.native-8k/2026-12-10-r5".into(),
@@ -49,7 +55,7 @@ impl RuntimeCatalog {
         if self.0.iter().any(|(_, c, h)| c == contract && h == sha256) {
             return Ok(());
         }
-        if rev <= 6 || self.0.iter().any(|(r, _, h)| *r == rev || h == sha256) {
+        if rev <= 7 || self.0.iter().any(|(r, _, h)| *r == rev || h == sha256) {
             return Err("Conflicting native 8K release".into());
         }
         self.0.push((rev, contract.into(), sha256.into()));
@@ -187,8 +193,8 @@ mod tests {
     #[test]
     fn newer_trusted_releases_are_reused_without_pairwise_upgrade_rules() {
         let mut releases = RuntimeCatalog::default();
-        let mut last = DLL_SHA256.to_owned();
-        for n in [7, 8, 9, 10] {
+        let mut last = R7_DLL_SHA256.to_owned();
+        for n in [8, 9, 10, 11] {
             let contract = format!("openscp.native-8k/2027-01-01-r{n}");
             let hash = digest(contract.as_bytes());
             assert!(releases.keep_installed(&hash, &last).is_err());
@@ -232,5 +238,72 @@ mod tests {
             "SimCity/OpenSCP-map-runtime.ini"
         );
         assert_eq!(crate::capability_version(EXTENSION), Some("1.0.0"));
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn keep_existing_runtime(old: &str, incoming: &str) -> Result<bool, String> {
+    RuntimeCatalog::default().keep_installed(old, incoming)
+}
+#[cfg(test)]
+mod contract_tests {
+    use super::*;
+
+    #[test]
+    fn runtime_upgrades_never_downgrade_and_unknown_dlls_fail() {
+        let hashes = [SINGLE_MAP_SHA256, DLL_SHA256, R7_DLL_SHA256];
+        for (old, a) in hashes.iter().enumerate() {
+            for (new, b) in hashes.iter().enumerate() {
+                assert_eq!(keep_existing_runtime(a, b).unwrap(), old >= new);
+            }
+            assert!(keep_existing_runtime("unknown", a).is_err());
+            assert!(keep_existing_runtime(a, "unknown").is_err());
+        }
+    }
+
+    #[test]
+    fn contracts_pin_each_runtime_and_reject_cross_version_or_unknown_dlls() {
+        let city = City {
+            environment: 1,
+            width: 8192,
+            height: 8192,
+        };
+        for (contract, hash) in [
+            ("openscp.native-8k/2026-12-10-r5", SINGLE_MAP_SHA256),
+            ("openscp.native-8k/2026-12-10-r6", DLL_SHA256),
+            ("openscp.native-8k/2026-12-11-r7", R7_DLL_SHA256),
+        ] {
+            let mut manifest: Manifest = serde_json::from_value(json!({
+                "format":"openscp.distribution", "format_version":1,
+                "id":"org.example.native", "version":"1.0.0", "name":{},
+                "content_kinds":["map"],
+                "runtime":{"game":{"id":"simcity-2013","platforms":["windows-x86"],"build_ids":[],"required_products":["base"]},
+                    "requires":[{"id":EXTENSION,"version":">=1.0.0 <2.0.0"}]},
+                "files":[
+                    {"path":DLL,"sha256":hash,"size":1,"kind":"opaque","target":"none","role":"bundled-runtime"},
+                    {"path":CONFIG,"sha256":digest(ini(1).as_bytes()),"size":1,"kind":"opaque","target":"none","role":"bundled-runtime"}
+                ],
+                "extensions":{EXTENSION:declaration(contract,1),crate::bundled::EXTENSION:{"runtime":null}}
+            })).unwrap();
+            assert!(
+                validate(&manifest, std::slice::from_ref(&city)).is_ok(),
+                "{contract}"
+            );
+            for wrong in [
+                DLL_SHA256,
+                SINGLE_MAP_SHA256,
+                R7_DLL_SHA256,
+                &"0".repeat(64),
+            ] {
+                if wrong == hash {
+                    continue;
+                }
+                manifest.files[0].sha256 = wrong.to_owned().try_into().unwrap();
+                assert!(validate(&manifest, std::slice::from_ref(&city)).is_err());
+            }
+            manifest.files[0].sha256 = hash.to_owned().try_into().unwrap();
+            manifest.extensions.get_mut(EXTENSION).unwrap()["contract"] = json!("unknown");
+            assert!(validate(&manifest, std::slice::from_ref(&city)).is_err());
+        }
     }
 }

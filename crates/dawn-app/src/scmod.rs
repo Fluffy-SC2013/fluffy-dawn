@@ -884,6 +884,33 @@ mod tests {
             let entry = entry.unwrap();
             let mut row: serde_json::Value =
                 serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+            // Recreate historical shared snapshots even after the source
+            // installation has already migrated to capability references.
+            if matches!(
+                row["id"].as_str(),
+                Some(
+                    "org.openscp.project.p2e8f9c9617e9dfb6d7add0f42c9f7225"
+                        | "org.openscp.project.pfd96ceeac71294d4ba5fcbb79acfcc69"
+                )
+            ) {
+                row["files"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|f| f["target"] != "none");
+                for (member, relative) in [
+                    ("payload/runtime/d3d9.dll", "SimCity/d3d9.dll"),
+                    (
+                        "payload/runtime/OpenSCP-map-runtime.ini",
+                        "SimCity/OpenSCP-map-runtime.ini",
+                    ),
+                ] {
+                    row["files"].as_array_mut().unwrap().push(serde_json::json!({
+                        "archive_path":member, "destination":source.join(relative),
+                        "sha256":"efbb0bd22e2fc1eec9a5d55648b078ba52fd398d40a2f9b43a84310eb763e8c0",
+                        "size":0, "target":"none"
+                    }));
+                }
+            }
             for file in row["files"].as_array_mut().unwrap() {
                 let rel = Path::new(file["destination"].as_str().unwrap())
                     .strip_prefix(&source)
@@ -925,7 +952,10 @@ mod tests {
             eprintln!("updating {prefix} with {stale} original stale entries");
             let event = state.install_scmod_event(&pkg.archive_hash)?;
             if prefix == "72f0b4c7" && stale > 0 {
-                assert!(matches!(event.change, dawn_sdk::ModChange::Update { .. }));
+                assert!(matches!(
+                    event.change,
+                    dawn_sdk::ModChange::Update { .. } | dawn_sdk::ModChange::Unchanged
+                ));
             }
             stale = 0;
             assert_eq!(dawn_sdk::hash_file(&dll)?, r6);

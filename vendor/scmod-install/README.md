@@ -2,9 +2,9 @@
 
 ## Dawn compatibility patch
 
-This directory vendors the MIT-licensed crates.io release of scmod-install 0.2.6
-at commit fc653c53cc50324a8d8c455aa7a17f3586359acf. Cargo applies it locally
-under openscp-sdk 0.3.8. The upstream package remains unchanged.
+This directory vendors the MIT-licensed crates.io release of scmod-install 0.2.7
+at commit e98825f5235ec37d8c0bcced495cabd8fec7de56. Cargo applies it locally
+under openscp-sdk 0.3.9. The upstream package remains unchanged.
 
 Archive installation selects launcher cards, panel overlays and executable
 contracts independently from required capabilities. The native 8K extension
@@ -48,7 +48,7 @@ to the supplied save root; they must never be copied into SimCityData.
 
 All installer code is Rust. No Python executable, host-side map adapter or
 editor frontend is required. Native game deployment is tested on Windows.
-Upstream 0.2.6 requires prebuilt runtime dependencies. This local patch retains
+Upstream 0.2.7 requires prebuilt runtime dependencies. This local patch retains
 the existing SDK adapters for legacy declarations without a bundle. Native 8K
 maps still require their pinned DLL and configuration. Map receipts own package bytes and reference the shared native capability.
 The reader treats the two fixed native paths in older receipts as shared
@@ -162,7 +162,7 @@ Hosts own uninstall and must not delete a shared runtime on removal of one map.
 
 ## Compatible native runtime releases
 
-Dawn knows the R5 and R6 hashes. When the native ABI, fixed paths and INI
+Dawn knows the R5, R6 and R7 hashes. When the native ABI, fixed paths and INI
 schema stay compatible, the higher trusted revision wins regardless of
 installation order. Unknown libraries are never overwritten. Ordinary mods
 do not require native runtime approval.
@@ -170,6 +170,6 @@ do not require native runtime approval.
 A release administrator can extend the trusted set without recompiling Dawn.
 Set DAWN_NATIVE_8K_TRUST to the absolute path of a protected JSON file outside
 the game and mod directories. The file maps exact contract names such as
-openscp.native-8k/2027-01-01-r7 to independently verified lowercase SHA-256
+openscp.native-8k/2027-01-01-r8 to independently verified lowercase SHA-256
 digests of compatible DLLs. Do not use an archive-supplied trust file.
 Each revision must have a unique hash. An incompatible ABI needs a new adapter.

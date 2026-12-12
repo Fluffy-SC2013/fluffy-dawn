@@ -1,6 +1,6 @@
 {
   "git": {
-    "sha1": "fc653c53cc50324a8d8c455aa7a17f3586359acf"
+    "sha1": "e98825f5235ec37d8c0bcced495cabd8fec7de56"
   },
   "path_in_vcs": "crates/scmod-install"
 }
