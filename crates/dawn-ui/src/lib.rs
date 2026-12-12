@@ -2,11 +2,14 @@ use dawn_app::catalog::{self, Category};
 mod confirmations;
 mod content_cache;
 mod gallery;
+mod loading;
 mod motion;
+pub use loading::Launcher;
 use motion::{PressFeedback, SmoothScroll};
 mod i18n;
 mod instances;
 mod notifications;
+use notifications::ImportSource;
 mod playsets;
 mod playtime;
 mod saves;
@@ -46,6 +49,11 @@ pub struct DawnAppView {
     content_sort: usize,
     content_selected: Option<String>,
     content_busy: bool,
+    expanded_mod: Option<String>,
+    pending_catalog: Option<String>,
+    entering_page: Option<usize>,
+    visible_regions: usize,
+    save_details: bool,
     content_cache: std::cell::RefCell<content_cache::ContentCache>,
     uninstall_confirmation: Option<confirmations::UninstallConfirmation>,
     launch_confirmation: Option<confirmations::LaunchConfirmation>,
@@ -65,11 +73,13 @@ pub struct DawnAppView {
 }
 
 impl DawnAppView {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: DawnState,
+        playtime: dawn_app::playtime::Playtime,
+        cx: &mut Context<Self>,
+    ) -> Self {
         use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
         cx.bind_keys(default_bindings().as_keybindings(Some(DEFAULT_INPUT_CONTEXT)));
-        let state = DawnState::bootstrap();
-        let playtime = dawn_app::playtime::Playtime::load(&state.data_dir);
         Self::start_process_polling(cx);
         let onboarding_locale = state.settings.locale.clone();
         let onboarding_accent = state.settings.accent;
@@ -121,6 +131,11 @@ impl DawnAppView {
             content_sort: 0,
             content_selected: None,
             content_busy: false,
+            expanded_mod: None,
+            pending_catalog: None,
+            entering_page: None,
+            visible_regions: 4,
+            save_details: false,
             content_cache: Default::default(),
             notifications_open: false,
             notification_category: 0,
@@ -322,7 +337,7 @@ impl DawnAppView {
             .flex()
             .items_center()
             .bg(motion::glass_background(&self.state.theme, true))
-            .backdrop_blur(px(8.))
+            .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(8.)))
             .child(
                 div()
                     .id("window-drag")
@@ -385,7 +400,7 @@ impl DawnAppView {
             .p(px(6.))
             .rounded_xl()
             .bg(motion::glass_background(&self.state.theme, true))
-            .backdrop_blur(px(8.));
+            .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(8.)));
         for (index, page) in Page::ALL.into_iter().enumerate() {
             nav = nav.child(
                 segment_button(&self.state.theme, tr(page.title()), self.state.page == page)
@@ -393,9 +408,7 @@ impl DawnAppView {
                     .press_feedback()
                     .active(|s| s.opacity(0.84))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.page_generation += 1;
-                        this.state.set_page(page);
-                        cx.notify();
+                        this.navigate(page, cx);
                     })),
             );
         }
@@ -483,7 +496,7 @@ impl DawnAppView {
                     .inset_0()
                     .rounded_xl()
                     .size_full()
-                    .backdrop_blur(px(2.))
+                    .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(2.)))
                     .bg(gpui::rgba((t.surface << 8) | 0x30)),
             )
             .child(
@@ -599,9 +612,7 @@ impl DawnAppView {
                         .press_feedback()
                         .active(|s| s.opacity(0.84))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.set_page(Page::Saves);
-                            this.page_generation += 1;
-                            cx.notify();
+                            this.navigate(Page::Saves, cx);
                         })),
                 ),
         );
@@ -637,9 +648,7 @@ impl DawnAppView {
                     .press_feedback()
                     .active(|s| s.opacity(0.84))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.set_page(Page::Mods);
-                        this.page_generation += 1;
-                        cx.notify();
+                        this.navigate(Page::Mods, cx);
                     })),
             );
         div()
@@ -688,7 +697,7 @@ impl DawnAppView {
     fn page_mods(&self, cx: &mut Context<Self>) -> Div {
         let theme = &self.state.theme;
         let t = theme.tokens;
-        let all = self.cached_content_catalog();
+        let all = self.content_cache.borrow().items.clone();
         let mut items: Vec<_> = all
             .iter()
             .filter(|i| i.matches(self.content_category))
@@ -752,8 +761,8 @@ impl DawnAppView {
                             .text_size(px(12.))
                             .text_color(rgb(t.text_muted))
                             .child(localized_format!(
-                                "{} 项内容 · {}",
-                                "{} items · {}",
+                                "{} 项内容 · {}　可拖入 .scmod 或 .package",
+                                "{} items · {}　Drop .scmod or .package files here",
                                 all.len(),
                                 format_bytes(all.iter().map(|i| i.size).sum())
                             )),
@@ -775,76 +784,7 @@ impl DawnAppView {
                         .id("content-import-scmod")
                         .press_feedback()
                         .on_click(cx.listener(|this, _, window, cx| {
-                            if this.content_busy {
-                                return;
-                            }
-                            let picker = this.state.scmod_dialog().set_parent(window);
-                            let root = this.state.data_dir.join("scmod");
-                            this.content_busy = true;
-                            let executor = cx.background_executor().clone();
-                            cx.spawn(async move |this, cx| {
-                                let Some(source) = picker.pick_file().await else {
-                                    let _ = this.update(cx, |this, cx| {
-                                        this.content_busy = false;
-                                        cx.notify();
-                                    });
-                                    return;
-                                };
-                                let source = source.path().to_path_buf();
-                                let result = executor
-                                    .spawn(async move { dawn_app::import_archive(&source, &root) })
-                                    .await;
-                                let _ = this.update(cx, |this, cx| {
-                                    this.content_busy = false;
-                                    match result {
-                                        Ok(package) => {
-                                            this.content_cache.replace(Default::default());
-                                            this.state.library = dawn_app::load_library(
-                                                &this.state.data_dir.join("scmod"),
-                                            );
-                                            this.content_category = Category::All;
-                                            this.content_page = 0;
-                                            this.content_sort = 0;
-                                            this.state.restore_imported_mod(&package.id);
-                                            let catalog = this.state.content_catalog();
-                                            let selected = catalog.iter().find(|i| {
-                                                i.archive_hash.as_deref()
-                                                    == Some(&package.archive_hash)
-                                            });
-                                            this.content_selected = selected.map(|i| i.id.clone());
-                                            this.content_page = catalog
-                                                .iter()
-                                                .position(|i| {
-                                                    Some(&i.id) == this.content_selected.as_ref()
-                                                })
-                                                .unwrap_or(0)
-                                                / this.content_page_size;
-                                            this.state.status =
-                                                tr("导入完成，请查看详情后安装。").into();
-                                            let name =
-                                                this.state.content_text(&package.name).to_string();
-                                            this.state.notify_event(
-                                                dawn_app::NotificationCategory::Mods,
-                                                ToastLevel::Success,
-                                                "SCMOD 导入成功",
-                                                name,
-                                            );
-                                        }
-                                        Err(error) => {
-                                            this.state.status = error.clone();
-                                            this.state.notify_event(
-                                                dawn_app::NotificationCategory::Mods,
-                                                ToastLevel::Error,
-                                                "SCMOD 导入失败",
-                                                error,
-                                            );
-                                        }
-                                    }
-                                    cx.notify();
-                                });
-                            })
-                            .detach();
-                            cx.notify();
+                            this.start_import(ImportSource::Archive, window, cx);
                         })),
                     )
                     .child(
@@ -852,7 +792,7 @@ impl DawnAppView {
                             .id("content-install")
                             .press_feedback()
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.start_native_package_install(window, cx);
+                                this.start_import(ImportSource::Package, window, cx);
                             })),
                     )
                     .child(
@@ -1207,32 +1147,7 @@ impl DawnAppView {
                                 .collect::<Vec<_>>()
                                 .join(" · "),
                         ),
-                )
-                .child(div().text_size(px(12.)).child(format_bytes(item.size)))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(rgb(t.text_muted))
-                        .child(if item.managed {
-                            tr("类型来源：.scp 元数据")
-                        } else if item.archive_hash.is_some() {
-                            tr("类型来源：SCMOD 清单")
-                        } else {
-                            tr("未记录具体类型，归入原版。")
-                        }),
                 );
-            if item.managed
-                && !item.native
-                && item.archive_hash.is_none()
-                && item.media_root.is_none()
-            {
-                detail = detail.child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(rgb(t.text_muted))
-                        .child(tr("仅有安装记录；重新导入原始 SCMOD 可补全展示资料。")),
-                );
-            }
             if !item.presentation.authors.is_empty() {
                 detail = detail.child(
                     div()
@@ -1261,142 +1176,6 @@ impl DawnAppView {
                         .line_height(relative(1.6))
                         .child(description.to_string()),
                 );
-            }
-            if let Some(hash) = &item.archive_hash {
-                if !item.managed
-                    && let Some(attempt) = self
-                        .state
-                        .install_attempt(hash)
-                        .filter(|a| a.phase == dawn_app::InstallPhase::Failed)
-                {
-                    detail = detail.child(banner(
-                        theme,
-                        tr("安装失败"),
-                        &i18n::message(&attempt.detail),
-                        t.danger,
-                    ));
-                }
-                let mut summary = install_group();
-                let mut capabilities = Vec::new();
-                let mut dependencies = Vec::new();
-                if let Some(instance) = self.state.active_instance() {
-                    summary = summary.child(install_heading(format!(
-                        "{} · {}",
-                        tr("安装目标"),
-                        instance.name
-                    )));
-                }
-                summary = summary.child(install_note(tr("游戏构建兼容性未验证"), t.warning));
-                if let Some(package) = self.state.library.iter().find(|p| &p.archive_hash == hash) {
-                    if !package.build_ids.is_empty() {
-                        summary = summary.child(install_note(
-                            format!("{} · {}", tr("目标构建"), package.build_ids.join(", ")),
-                            t.text_muted,
-                        ));
-                    }
-                    let count = package.files.len();
-                    summary = summary.child(install_note(
-                        i18n::message(&format!("{count} 个内容包 · 统一登记为 1 个 Mod")),
-                        t.text_muted,
-                    ));
-                    for dep in &package.requires {
-                        if let Some(name) = dawn_app::installer_capability(&dep.id) {
-                            let supported =
-                                dawn_app::installer_capability_supported(&dep.id, &dep.version);
-                            let status = if supported {
-                                tr("已支持")
-                            } else {
-                                summary = summary.child(install_note(
-                                    format!("{} · {}", tr(name), tr("当前 SDK 不支持此版本")),
-                                    t.warning,
-                                ));
-                                tr("版本不支持")
-                            };
-                            capabilities.push(
-                                install_group()
-                                    .child(install_note(
-                                        format!("{} · {status}", tr(name)),
-                                        if supported { t.text_muted } else { t.warning },
-                                    ))
-                                    .child(install_note(
-                                        format!("{} {}", dep.id, dep.version),
-                                        t.text_subtle,
-                                    )),
-                            );
-                        } else {
-                            let registered = self
-                                .state
-                                .installed
-                                .iter()
-                                .find(|m| m.id == dep.id)
-                                .map(|m| format!("{} · {}", tr("登记版本"), m.version))
-                                .unwrap_or_else(|| tr("Dawn 未登记").to_owned());
-                            dependencies.push(
-                                install_group()
-                                    .child(install_note(
-                                        format!("{} {}", dep.id, dep.version),
-                                        t.text_muted,
-                                    ))
-                                    .child(install_note(registered, t.text_subtle)),
-                            );
-                        }
-                    }
-                }
-                summary = summary.child(install_note(tr("安装时检查依赖与冲突"), t.text_subtle));
-                detail = detail.child(summary);
-                if self.state.active_instance().is_some()
-                    && (!item.managed || !self.cached_archive_deployed(hash))
-                {
-                    let hash = hash.clone();
-                    detail = detail.child(
-                        primary_button(
-                            theme,
-                            if self.content_busy {
-                                tr("正在校验并安装…")
-                            } else if self
-                                .state
-                                .install_attempt(&hash)
-                                .is_some_and(|a| a.phase == dawn_app::InstallPhase::Failed)
-                            {
-                                tr("重新安装")
-                            } else {
-                                if self
-                                    .state
-                                    .library
-                                    .iter()
-                                    .find(|p| p.archive_hash == hash)
-                                    .is_some_and(|p| {
-                                        self.state.installed.iter().any(|m| m.id == p.id)
-                                    })
-                                {
-                                    if i18n::is_english() {
-                                        "Update in current instance"
-                                    } else {
-                                        "更新到当前实例"
-                                    }
-                                } else {
-                                    tr("安装到当前实例")
-                                }
-                            },
-                        )
-                        .id("scmod-install")
-                        .press_feedback()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.start_scmod_install(hash.clone(), cx);
-                        })),
-                    );
-                }
-                for (title, rows) in [("安装器能力", capabilities), ("Mod 依赖", dependencies)]
-                {
-                    if !rows.is_empty() {
-                        detail = detail.child(
-                            install_group()
-                                .gap(px(9.))
-                                .child(install_heading(tr(title)))
-                                .children(rows),
-                        );
-                    }
-                }
             }
             let gallery = item
                 .presentation
@@ -1451,31 +1230,218 @@ impl DawnAppView {
                     version
                 )));
             }
-            for (index, path) in item.paths.iter().enumerate() {
-                detail = detail
-                    .child(
+
+            detail = detail.child(div().text_size(px(12.)).child(format_bytes(item.size)));
+            let expanded = self.expanded_mod.as_ref() == Some(&item.id);
+            let id = item.id.clone();
+            detail = detail.child(
+                secondary_button(
+                    theme,
+                    if expanded {
+                        tr("收起详情")
+                    } else {
+                        tr("更多详情")
+                    },
+                )
+                .id("more-mod-details")
+                .press_feedback()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.expanded_mod = (!expanded).then(|| id.clone());
+                    cx.notify();
+                })),
+            );
+            if expanded {
+                detail = detail.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(t.text_muted))
+                        .child(if item.managed {
+                            tr("类型来源：.scp 元数据")
+                        } else if item.archive_hash.is_some() {
+                            tr("类型来源：SCMOD 清单")
+                        } else {
+                            tr("未记录具体类型，归入原版。")
+                        }),
+                );
+                if item.managed
+                    && !item.native
+                    && item.archive_hash.is_none()
+                    && item.media_root.is_none()
+                {
+                    detail = detail.child(
                         div()
-                            .text_size(px(11.))
-                            .text_color(rgb(t.text_subtle))
-                            .w_full()
-                            .child(breakable_content_text(path)),
-                    )
-                    .child(
-                        secondary_button(theme, tr("打开位置"))
-                            .id(("content-open", index))
-                            .press_feedback()
-                            .on_click(cx.listener({
-                                let path = path.clone();
-                                move |this, _, _, cx| {
-                                    this.state.status = this
-                                        .state
-                                        .open_content_location(&path)
-                                        .err()
-                                        .unwrap_or_else(|| tr("已打开位置").into());
-                                    cx.notify();
-                                }
-                            })),
+                            .text_size(px(12.))
+                            .text_color(rgb(t.text_muted))
+                            .child(tr("仅有安装记录；重新导入原始 SCMOD 可补全展示资料。")),
                     );
+                }
+                for (index, path) in item.paths.iter().enumerate() {
+                    detail = detail
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(t.text_subtle))
+                                .w_full()
+                                .child(breakable_content_text(path)),
+                        )
+                        .child(
+                            secondary_button(theme, tr("打开位置"))
+                                .id(("content-open", index))
+                                .press_feedback()
+                                .on_click(cx.listener({
+                                    let path = path.clone();
+                                    move |this, _, _, cx| {
+                                        this.state.status = this
+                                            .state
+                                            .open_content_location(&path)
+                                            .err()
+                                            .unwrap_or_else(|| tr("已打开位置").into());
+                                        cx.notify();
+                                    }
+                                })),
+                        );
+                }
+                if let Some(hash) = &item.archive_hash {
+                    let mut summary = install_group();
+                    let mut capabilities = Vec::new();
+                    let mut dependencies = Vec::new();
+                    if let Some(instance) = self.state.active_instance() {
+                        summary = summary.child(install_heading(format!(
+                            "{} · {}",
+                            tr("安装目标"),
+                            instance.name
+                        )));
+                    }
+                    summary = summary.child(install_note(tr("游戏构建兼容性未验证"), t.warning));
+                    if let Some(package) =
+                        self.state.library.iter().find(|p| &p.archive_hash == hash)
+                    {
+                        if !package.build_ids.is_empty() {
+                            summary = summary.child(install_note(
+                                format!("{} · {}", tr("目标构建"), package.build_ids.join(", ")),
+                                t.text_muted,
+                            ));
+                        }
+                        let count = package.files.len();
+                        summary = summary.child(install_note(
+                            i18n::message(&format!("{count} 个内容包 · 统一登记为 1 个 Mod")),
+                            t.text_muted,
+                        ));
+                        for dep in &package.requires {
+                            if let Some(name) = dawn_app::installer_capability(&dep.id) {
+                                let supported =
+                                    dawn_app::installer_capability_supported(&dep.id, &dep.version);
+                                let status = if supported {
+                                    tr("已支持")
+                                } else {
+                                    summary = summary.child(install_note(
+                                        format!("{} · {}", tr(name), tr("当前 SDK 不支持此版本")),
+                                        t.warning,
+                                    ));
+                                    tr("版本不支持")
+                                };
+                                capabilities.push(
+                                    install_group()
+                                        .child(install_note(
+                                            format!("{} · {status}", tr(name)),
+                                            if supported { t.text_muted } else { t.warning },
+                                        ))
+                                        .child(install_note(
+                                            format!("{} {}", dep.id, dep.version),
+                                            t.text_subtle,
+                                        )),
+                                );
+                            } else {
+                                let registered = self
+                                    .state
+                                    .installed
+                                    .iter()
+                                    .find(|m| m.id == dep.id)
+                                    .map(|m| format!("{} · {}", tr("登记版本"), m.version))
+                                    .unwrap_or_else(|| tr("Dawn 未登记").to_owned());
+                                dependencies.push(
+                                    install_group()
+                                        .child(install_note(
+                                            format!("{} {}", dep.id, dep.version),
+                                            t.text_muted,
+                                        ))
+                                        .child(install_note(registered, t.text_subtle)),
+                                );
+                            }
+                        }
+                    }
+                    summary =
+                        summary.child(install_note(tr("安装时检查依赖与冲突"), t.text_subtle));
+                    detail = detail.child(summary);
+                    for (title, rows) in [("安装器能力", capabilities), ("Mod 依赖", dependencies)]
+                    {
+                        if !rows.is_empty() {
+                            detail = detail.child(
+                                install_group()
+                                    .gap(px(9.))
+                                    .child(install_heading(tr(title)))
+                                    .children(rows),
+                            );
+                        }
+                    }
+                }
+            }
+            if let Some(hash) = &item.archive_hash {
+                if !item.managed
+                    && let Some(attempt) = self
+                        .state
+                        .install_attempt(hash)
+                        .filter(|a| a.phase == dawn_app::InstallPhase::Failed)
+                {
+                    detail = detail.child(banner(
+                        theme,
+                        tr("安装失败"),
+                        &i18n::message(&attempt.detail),
+                        t.danger,
+                    ));
+                }
+                if self.state.active_instance().is_some()
+                    && (!item.managed || !self.cached_archive_deployed(hash))
+                {
+                    let hash = hash.clone();
+                    detail = detail.child(
+                        primary_button(
+                            theme,
+                            if self.content_busy {
+                                tr("正在校验并安装…")
+                            } else if self
+                                .state
+                                .install_attempt(&hash)
+                                .is_some_and(|a| a.phase == dawn_app::InstallPhase::Failed)
+                            {
+                                tr("重新安装")
+                            } else {
+                                if self
+                                    .state
+                                    .library
+                                    .iter()
+                                    .find(|p| p.archive_hash == hash)
+                                    .is_some_and(|p| {
+                                        self.state.installed.iter().any(|m| m.id == p.id)
+                                    })
+                                {
+                                    if i18n::is_english() {
+                                        "Update in current instance"
+                                    } else {
+                                        "更新到当前实例"
+                                    }
+                                } else {
+                                    tr("安装到当前实例")
+                                }
+                            },
+                        )
+                        .id("scmod-install")
+                        .press_feedback()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.start_scmod_install(hash.clone(), cx);
+                        })),
+                    );
+                }
             }
         } else {
             detail = detail.child(
@@ -1523,23 +1489,41 @@ impl DawnAppView {
                                 self.state.scan.saves.len()
                             ),
                         ))
-                        .child(
-                            div()
-                                .font_family(tk::FONT_MONO)
-                                .text_size(px(10.5))
-                                .text_color(rgb(t.text_subtle))
-                                .truncate()
-                                .child(localized_format!(
-                                    "扫描根：{}",
-                                    "Save folder: {}",
-                                    self.state.scan.save_root
-                                )),
-                        ),
+                        .when(self.save_details, |el| {
+                            el.child(
+                                div()
+                                    .font_family(tk::FONT_MONO)
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(t.text_subtle))
+                                    .truncate()
+                                    .child(localized_format!(
+                                        "扫描根：{}",
+                                        "Save folder: {}",
+                                        self.state.scan.save_root
+                                    )),
+                            )
+                        }),
                 )
                 .child(
                     div()
                         .flex()
                         .gap(px(tk::space::SM))
+                        .child(
+                            text_button(
+                                &self.state.theme,
+                                if self.save_details {
+                                    tr("收起详情")
+                                } else {
+                                    tr("更多详情")
+                                },
+                            )
+                            .id("save-details")
+                            .press_feedback()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.save_details = !this.save_details;
+                                cx.notify();
+                            })),
+                        )
                         .child(
                             secondary_button(&self.state.theme, tr("打开存档目录"))
                                 .id("saves-open-root")
@@ -1576,7 +1560,14 @@ impl DawnAppView {
             return root;
         }
 
-        for (index, region) in self.state.scan.saves.iter().enumerate() {
+        for (index, region) in self
+            .state
+            .scan
+            .saves
+            .iter()
+            .take(self.visible_regions)
+            .enumerate()
+        {
             let mut region_card = card(&self.state.theme)
                 .p(px(tk::space::XXL))
                 .gap(px(tk::space::LG));
@@ -1604,13 +1595,18 @@ impl DawnAppView {
                                             .unwrap_or_else(|| tr("未识别区域").to_string()),
                                     ),
                             )
-                            .child(
-                                div()
-                                    .font_family(tk::FONT_MONO)
-                                    .text_size(px(10.5))
-                                    .text_color(rgb(t.text_subtle))
-                                    .child(format!("{} / {}", region.region_guid, region.box_id)),
-                            ),
+                            .when(self.save_details, |el| {
+                                el.child(
+                                    div()
+                                        .font_family(tk::FONT_MONO)
+                                        .text_size(px(10.5))
+                                        .text_color(rgb(t.text_subtle))
+                                        .child(format!(
+                                            "{} / {}",
+                                            region.region_guid, region.box_id
+                                        )),
+                                )
+                            }),
                     )
                     .child(
                         div()
@@ -1648,18 +1644,20 @@ impl DawnAppView {
                         t.text_muted,
                         t.surface_hover,
                     ))
-                    .child(chip(
-                        &self.state.theme,
-                        format_bytes(region.bytes),
-                        t.text_muted,
-                        t.surface_hover,
-                    ))
-                    .child(chip(
-                        &self.state.theme,
-                        localized_format!("{} 个文件", "{} files", region.file_count),
-                        t.text_muted,
-                        t.surface_hover,
-                    ))
+                    .when(self.save_details, |row| {
+                        row.child(chip(
+                            &self.state.theme,
+                            format_bytes(region.bytes),
+                            t.text_muted,
+                            t.surface_hover,
+                        ))
+                        .child(chip(
+                            &self.state.theme,
+                            localized_format!("{} 个文件", "{} files", region.file_count),
+                            t.text_muted,
+                            t.surface_hover,
+                        ))
+                    })
                     .child(chip(
                         &self.state.theme,
                         localized_format!("更新 {}", "Updated {}", format_ms(region.updated_ms)),
@@ -1699,23 +1697,18 @@ impl DawnAppView {
             root = root.child(region_card);
         }
 
-        root.child(card(&self.state.theme).child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(tk::space::SM))
-                .child(div().flex().items_center().gap(px(16.))
-                    .child(section_title(&self.state.theme, tr("备份与恢复")))
-                    .child(disabled_secondary_button(&self.state.theme, tr("备份选中区域（下一阶段）"))
-                        .flex_none()))
-                .child(
-                    div()
-                        .text_size(px(tk::text::CAPTION))
-                        .line_height(relative(1.55))
-                        .text_color(rgb(t.text_muted))
-                        .child(tr("区域级备份、恢复与导入导出将在下一阶段接入；当前先保证扫描与目录定位可用。")),
-                ),
-        ))
+        if self.visible_regions < self.state.scan.saves.len() {
+            root = root.child(
+                secondary_button(&self.state.theme, tr("显示更多区域"))
+                    .id("more-regions")
+                    .press_feedback()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.visible_regions += 4;
+                        cx.notify();
+                    })),
+            );
+        }
+        root
     }
 
     fn page_diagnostics(&self) -> Div {
@@ -2475,8 +2468,24 @@ impl Render for DawnAppView {
                     ),
             );
         }
-        let page = content.child(self.page(window, cx)).with_animation(
-            ("page", self.page_generation),
+        let waiting = self.state.page == Page::Mods && !self.prepare_catalog(cx);
+        let loading = waiting || self.entering_page == Some(self.page_generation);
+        let page = if loading {
+            div()
+                .w_full()
+                .h(px(
+                    (f32::from(window.viewport_size().height) - 220.).max(200.)
+                ))
+                .child(loading::wordmark(
+                    &self.state.theme,
+                    self.state.settings.motion,
+                    loading::PAGE_MS,
+                ))
+        } else {
+            content.child(self.page(window, cx))
+        };
+        let page = page.with_animation(
+            ("page", self.page_generation * 2 + usize::from(loading)),
             Animation::new(millis(120)).with_easing(ease_out_quint()),
             |element, delta| element.opacity(delta),
         );
@@ -2517,6 +2526,21 @@ impl Render for DawnAppView {
                         div().flex_1().min_w_0().min_h_0().flex().flex_col().child(
                             div()
                                 .id("page-scroll")
+                                .when(self.state.page == Page::Mods, |page| {
+                                    let color = self.state.theme.tokens.surface_elevated;
+                                    page.drag_over::<gpui::ExternalPaths>(move |style, _, _, _| {
+                                        style.bg(rgb(color))
+                                    })
+                                    .on_drop(cx.listener(
+                                        |this, files: &gpui::ExternalPaths, window, cx| {
+                                            this.start_import(
+                                                ImportSource::Drop(files.paths().to_vec()),
+                                                window,
+                                                cx,
+                                            )
+                                        },
+                                    ))
+                                })
                                 .flex_1()
                                 .w_full()
                                 .min_w_0()
@@ -2550,7 +2574,7 @@ impl Render for DawnAppView {
                         .h(px(64.))
                         .rounded_lg()
                         .bg(motion::glass_background(&self.state.theme, true))
-                        .backdrop_blur(px(8.))
+                        .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(8.)))
                         .border_1()
                         .border_color(rgb(t.border))
                         .shadow_md(),
@@ -2578,7 +2602,7 @@ impl Render for DawnAppView {
                     .p(px(tk::space::LG))
                     .rounded_lg()
                     .bg(motion::glass_background(&self.state.theme, true))
-                    .backdrop_blur(px(8.))
+                    .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(8.)))
                     .border_1()
                     .border_color(rgb(color))
                     .shadow_md()
@@ -2639,7 +2663,7 @@ impl Render for DawnAppView {
                             .text_size(px(tk::text::CAPTION))
                             .line_height(relative(1.55))
                             .text_color(rgb(t.text_muted))
-                            .child(i18n::message(&toast.detail)),
+                            .child(breakable_content_text(&i18n::message(&toast.detail))),
                     ),
             );
         }

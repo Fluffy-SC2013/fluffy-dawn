@@ -1,41 +1,150 @@
 use super::*;
 use dawn_app::NotificationCategory;
 
+use std::path::PathBuf;
+
+pub(super) enum ImportSource {
+    Archive,
+    Package,
+    Drop(Vec<PathBuf>),
+}
+
+#[derive(Default)]
+struct ImportBatch {
+    archives: Vec<PathBuf>,
+    packages: Vec<PathBuf>,
+    unsupported: Vec<PathBuf>,
+}
+impl ImportBatch {
+    fn classify(paths: Vec<PathBuf>) -> Self {
+        let mut batch = Self::default();
+        for path in paths {
+            match path.extension().and_then(|e| e.to_str()) {
+                Some(ext) if ext.eq_ignore_ascii_case("scmod") => batch.archives.push(path),
+                Some(ext) if ext.eq_ignore_ascii_case("package") => batch.packages.push(path),
+                _ => batch.unsupported.push(path),
+            }
+        }
+        batch
+    }
+}
 impl DawnAppView {
-    pub(super) fn start_native_package_install(
+    pub(super) fn start_import(
         &mut self,
+        source: ImportSource,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.content_busy {
-            return;
-        }
-        let Some(target_picker) = self.state.native_target_dialog() else {
-            self.state.set_toast(
-                ToastLevel::Error,
-                "无法安装原生 package",
-                "请选择可用的游戏实例",
-            );
+            self.state
+                .set_toast(ToastLevel::Info, "正在校验…", "请稍后重试");
             cx.notify();
             return;
-        };
-        let source_picker = self.state.native_source_dialog().set_parent(window);
-        let target_picker = target_picker.set_parent(window);
-        let instance = self.state.settings.active_instance.clone();
-        self.content_busy = true;
-        cx.spawn(async move |this, cx| {
-            let selection = if let Some(source) = source_picker.pick_file().await {
-                target_picker
-                    .pick_folder()
-                    .await
-                    .map(|target| (source.path().to_path_buf(), target.path().to_path_buf()))
-            } else {
+        }
+        let mut batch = ImportBatch::default();
+        let picker = match source {
+            ImportSource::Archive => Some(self.state.scmod_dialog().set_parent(window)),
+            ImportSource::Package => Some(self.state.native_source_dialog().set_parent(window)),
+            ImportSource::Drop(paths) => {
+                batch = ImportBatch::classify(paths);
                 None
+            }
+        };
+        let target_picker = self
+            .state
+            .native_target_dialog()
+            .map(|dialog| dialog.set_parent(window));
+        let instance = self.state.settings.active_instance.clone();
+        let root = self.state.data_dir.join("scmod");
+        self.content_busy = true;
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            if let Some(picker) = picker {
+                batch = ImportBatch::classify(
+                    picker
+                        .pick_file()
+                        .await
+                        .into_iter()
+                        .map(|s| s.path().to_path_buf())
+                        .collect(),
+                );
+            }
+            let ImportBatch {
+                archives,
+                packages,
+                unsupported,
+            } = batch;
+            for source in archives {
+                let root = root.clone();
+                let result = executor
+                    .spawn(async move { dawn_app::import_archive(&source, &root) })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    match result {
+                        Ok(package) => {
+                            this.content_cache.replace(Default::default());
+                            this.state.library =
+                                dawn_app::load_library(&this.state.data_dir.join("scmod"));
+                            this.content_category = Category::All;
+                            this.content_page = 0;
+                            this.content_sort = 0;
+                            this.state.restore_imported_mod(&package.id);
+                            let catalog = this.state.content_catalog();
+                            let selected = catalog
+                                .iter()
+                                .find(|i| i.archive_hash.as_deref() == Some(&package.archive_hash));
+                            this.content_selected = selected.map(|i| i.id.clone());
+                            this.content_page = catalog
+                                .iter()
+                                .position(|i| Some(&i.id) == this.content_selected.as_ref())
+                                .unwrap_or(0)
+                                / this.content_page_size;
+                            this.state.status = tr("导入完成，请查看详情后安装。").into();
+                            let name = this.state.content_text(&package.name).to_string();
+                            this.state.notify_event(
+                                dawn_app::NotificationCategory::Mods,
+                                ToastLevel::Success,
+                                "SCMOD 导入成功",
+                                name,
+                            );
+                        }
+                        Err(error) => {
+                            this.state.status = error.clone();
+                            this.state.notify_event(
+                                dawn_app::NotificationCategory::Mods,
+                                ToastLevel::Error,
+                                "SCMOD 导入失败",
+                                error,
+                            );
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+
+            let missing_target = !packages.is_empty() && target_picker.is_none();
+            let target = match target_picker {
+                Some(dialog) if !packages.is_empty() => dialog.pick_folder().await,
+                _ => None,
             };
             let _ = this.update(cx, |this, cx| {
                 this.content_busy = false;
-                let Some((source, target)) = selection else {
-                    cx.notify();
+                cx.notify();
+                for path in unsupported {
+                    this.state.set_toast(
+                        ToastLevel::Error,
+                        "仅支持 .scmod 和 .package",
+                        path.display().to_string(),
+                    );
+                }
+                if missing_target {
+                    this.state.set_toast(
+                        ToastLevel::Error,
+                        "无法安装原生 package",
+                        "请选择可用的游戏实例",
+                    );
+                }
+                let Some(target) = target else {
                     return;
                 };
                 if this.state.settings.active_instance != instance {
@@ -47,23 +156,17 @@ impl DawnAppView {
                     cx.notify();
                     return;
                 }
-                match this.state.install_native_package_from(source, target) {
-                    Ok(()) => {
-                        let status = this.state.status.clone();
-                        this.state.refresh();
-                        this.state.status = status;
-                    }
-                    Err(error) => {
-                        this.state.status = error.clone();
-                        if !this
-                            .state
-                            .toast
-                            .as_ref()
-                            .is_some_and(|toast| toast.detail == error)
-                        {
-                            this.state
-                                .set_toast(ToastLevel::Error, "无法安装原生 package", error);
+                for source in packages {
+                    match this
+                        .state
+                        .install_native_package_from(source, target.path().to_path_buf())
+                    {
+                        Ok(()) => {
+                            let status = this.state.status.clone();
+                            this.state.refresh();
+                            this.state.status = status;
                         }
+                        Err(error) => this.state.status = error,
                     }
                 }
                 this.content_selected = None;
@@ -102,8 +205,20 @@ impl DawnAppView {
             .map(|p| snapshot.content_text(&p.name).to_string())
             .unwrap_or_else(|| hash.clone());
         let retry_hash = hash.clone();
+        let mod_name = name.clone();
         let task = cx.background_executor().spawn(async move {
-            let result = snapshot.install_scmod_event(&hash);
+            let result = snapshot.install_scmod_event(&hash).map_err(|error| {
+                let path = snapshot
+                    .data_dir
+                    .join("scmod")
+                    .join(&hash)
+                    .join("content.scmod");
+                if error.contains(path.to_string_lossy().as_ref()) {
+                    format!("{error}\nMod · {mod_name}")
+                } else {
+                    format!("{error}\nMod · {mod_name}\n{}", path.display())
+                }
+            });
             (snapshot, result)
         });
         cx.spawn(async move |this, cx| {
@@ -149,7 +264,7 @@ impl DawnAppView {
                     Err(error) => (
                         ToastLevel::Error,
                         "SCMOD 安装失败",
-                        format!("{error}\n{name} · {target}"),
+                        format!("{error}\n{target}"),
                     ),
                 };
                 this.state.status = detail.clone();
@@ -415,4 +530,16 @@ impl DawnAppView {
                 &self.state.theme,
             ))
     }
+}
+
+#[test]
+fn mixed_drop_routes_each_file_once() {
+    let batch = ImportBatch::classify(
+        ["a.SCMOD", "b.Package", "c.scmod", "bad.zip", "no_ext"]
+            .map(PathBuf::from)
+            .to_vec(),
+    );
+    assert_eq!(batch.archives, ["a.SCMOD", "c.scmod"].map(PathBuf::from));
+    assert_eq!(batch.packages, [PathBuf::from("b.Package")]);
+    assert_eq!(batch.unsupported, ["bad.zip", "no_ext"].map(PathBuf::from));
 }

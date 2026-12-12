@@ -557,7 +557,7 @@ pub(super) fn modal_backdrop() -> Div {
         .absolute()
         .inset_0()
         .bg(gpui::rgba(0x00000090))
-        .backdrop_blur(px(3.))
+        .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(3.)))
         .flex()
         .items_center()
         .justify_center()

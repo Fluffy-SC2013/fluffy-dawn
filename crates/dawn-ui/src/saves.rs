@@ -128,8 +128,12 @@ impl DawnAppView {
                     .text_size(px(11.))
                     .text_color(rgb(t.text_subtle))
                     .child(format!(
-                        "uid {} · {}",
-                        city.slot,
+                        "{}{}",
+                        if self.save_details {
+                            format!("uid {} · ", city.slot)
+                        } else {
+                            String::new()
+                        },
                         if expandable {
                             tr("已认领")
                         } else if city.claimed == Some(false) {

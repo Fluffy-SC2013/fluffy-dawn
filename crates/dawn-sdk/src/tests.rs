@@ -138,7 +138,8 @@ fn old_scmod_without_optional_media_imports_and_corrupt_archive_is_rejected() {
     assert!(package.presentation.avatar.is_none());
     assert!(package.presentation.gallery.is_empty());
     fs::write(&path, b"not a zip archive").unwrap();
-    assert!(import_archive(&path, &library).is_err());
+    let error = import_archive(&path, &library).unwrap_err();
+    assert!(error.contains(path.to_string_lossy().as_ref()), "{error}");
     assert_eq!(fs::read_dir(&library).unwrap().count(), 1);
 }
 #[test]

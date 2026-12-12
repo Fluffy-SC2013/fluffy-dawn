@@ -390,6 +390,11 @@ pub fn tr(text: &str) -> &str {
             "The SDK is integrated. Enable/disable controls, full compatibility reports and transactional collection switching are still in development."
         }
         "正在校验并安装…" => "Verifying and installing…",
+        "请稍后重试" => "Please try again later",
+        "仅支持 .scmod 和 .package" => "Only .scmod and .package files are supported",
+        "显示更多区域" => "Show more regions",
+        "更多详情" => "More details",
+        "收起详情" => "Hide details",
         "正在校验…" => "Verifying…",
         "导入完成，请查看详情后安装。" => {
             "Imported. Review the details before installing."

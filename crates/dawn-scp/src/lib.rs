@@ -561,8 +561,8 @@ fn validate_mods(mods: &[InstalledMod]) -> Result<()> {
                 || file.role.trim().is_empty()
             {
                 return Err(ScpError::InvalidLayout(format!(
-                    "invalid file in mod {}",
-                    module.id
+                    "invalid file in mod {} (installed.json): {} -> {} [{}]",
+                    module.id, file.release_path, file.install_path, file.install_name
                 )));
             }
         }
@@ -771,6 +771,21 @@ mod tests {
                     dependencies_ok: Some(true),
                 }],
             }],
+        }
+    }
+
+    #[test]
+    fn invalid_file_identifies_owner_and_paths() {
+        let mut snapshot = sample_snapshot();
+        snapshot.installed[0].files[0].sha256.clear();
+        let error = validate_mods(&snapshot.installed).unwrap_err().to_string();
+        for value in [
+            "org.example.hope-building",
+            "payload/packages/OpenSCP_test.package",
+            "SimCityData/OpenSCP_test.package",
+            "installed.json",
+        ] {
+            assert!(error.contains(value), "{error}");
         }
     }
 

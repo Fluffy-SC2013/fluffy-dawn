@@ -392,7 +392,9 @@ impl DawnState {
             let item = if digest == hash {
                 package.clone()
             } else {
-                dawn_sdk::import_archive(&library.join(digest).join("content.scmod"), &library)?
+                let archive = library.join(digest).join("content.scmod");
+                dawn_sdk::import_archive(&archive, &library)
+                    .map_err(|error| format!("{error}\nMod · {id}"))?
             };
             if item.id != id || item.archive_hash != digest {
                 return Err("Cached archive changed".into());
@@ -477,12 +479,19 @@ impl DawnState {
                                     && f.sha256 == payload.digest
                                     && f.destination.starts_with(&target)
                             })
-                            .ok_or("Missing deployed package")?
+                            .ok_or_else(|| {
+                                format!(
+                                    "Missing deployed package: {} · {}",
+                                    package.id, payload.path
+                                )
+                            })?
                             .destination;
                         let name = path
                             .file_name()
                             .and_then(|n| n.to_str())
-                            .ok_or("Invalid package name")?
+                            .ok_or_else(|| {
+                                format!("Invalid package name: {} · {}", package.id, path.display())
+                            })?
                             .to_owned();
                         files.push(dawn_scp::ScpFile {
                             release_path: payload.path.clone(),
@@ -1450,6 +1459,15 @@ mod runtime_lifecycle_tests {
             notifications: Default::default(),
             store,
         };
+        let changed = game.join("SimCityData/plain0.package");
+        fs::write(&changed, b"edited").unwrap();
+        let error = state.uninstall_mod("org.dawn.plain0").unwrap_err();
+        assert!(
+            error.contains("org.dawn.plain0") && error.contains("plain0.package"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&changed).unwrap(), b"edited");
+        fs::write(&changed, b"synthetic runtime").unwrap();
         for index in 0..19 {
             state
                 .uninstall_mod(&format!("org.dawn.provider-user{index}"))

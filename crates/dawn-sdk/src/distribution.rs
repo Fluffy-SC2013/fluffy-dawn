@@ -142,6 +142,10 @@ pub fn compare_mod_versions(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
+    import_archive_inner(source, root).map_err(|error| format!("{error}\n{}", source.display()))
+}
+
+fn import_archive_inner(source: &Path, root: &Path) -> Result<ImportedMod> {
     fs::create_dir_all(root).map_err(error)?;
     let staging = root.join(format!(
         ".import-{}-{}",
@@ -171,7 +175,7 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
         .map_err(error)?;
         let m = archive.manifest().clone();
         let hash = archive.report().archive_sha256.as_str().to_owned();
-        scmod::install::security::inspect(&m, &hash)?;
+        scmod::install::security::inspect(&m, &hash).map_err(|e| format!("{e}\nMod · {}", m.id))?;
         let kinds = m
             .content_kinds
             .iter()
@@ -232,7 +236,10 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
         for file in &m.files {
             if file.target == Target::GameData {
                 if file.kind != FileKind::DbpfPackage {
-                    return Err("Unsupported game-data payload".into());
+                    return Err(format!(
+                        "Unsupported game-data payload: {} · {}",
+                        m.id, file.path
+                    ));
                 }
                 package.files.push(Payload {
                     path: file.path.clone(),
@@ -250,7 +257,7 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
                     .files
                     .iter()
                     .find(|f| f.path == path)
-                    .ok_or("Missing presentation image")?;
+                    .ok_or_else(|| format!("Missing presentation image: {} · {path}", m.id))?;
                 if file.size > 16 << 20 {
                     return Ok(None);
                 }
