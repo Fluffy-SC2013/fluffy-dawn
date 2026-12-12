@@ -334,6 +334,15 @@ impl DawnState {
         self.install_scmod_event(hash).map(|_| ())
     }
     pub fn install_scmod_event(&mut self, hash: &str) -> Result<dawn_sdk::ModInstallEvent, String> {
+        self.install_scmod_reviewed(hash, &mut RuntimeReview::default())
+    }
+    pub fn install_scmod_reviewed(
+        &mut self,
+        hash: &str,
+        review: &mut RuntimeReview,
+    ) -> Result<dawn_sdk::ModInstallEvent, String> {
+        review.pending = None;
+        review.existing = None;
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
@@ -386,7 +395,10 @@ impl DawnState {
             saves: PathBuf::from(&self.scan.save_root),
             updates: Default::default(),
         };
-        let graph = dawn_sdk::resolve_install(&library, &package, &environment, &targets)?;
+        let mut graph = dawn_sdk::resolve_install(&library, &package, &environment, &targets)?;
+        if let Some(catalog) = graph.native_releases() {
+            review.configure(catalog)?;
+        }
         let mut deployments = std::collections::BTreeMap::new();
         for (id, digest) in graph.deployments() {
             let item = if digest == hash {
@@ -574,11 +586,43 @@ impl DawnState {
                     installed,
                     playsets,
                 };
+                review.remember()?;
                 dawn_scp::write(&root, &snapshot).map_err(|e| e.to_string())?;
                 Ok((event, changed))
             },
         );
         let _ = fs::remove_dir_all(&staging);
+        if let Err(error) = &result
+            && let Some(request) = graph
+                .native_releases()
+                .and_then(|catalog| catalog.pending().cloned())
+            && *error == format!("Untrusted native 8K release: {}", request.contract)
+        {
+            review.request(request);
+        }
+        // Only offer to retain an external provider already recorded for this
+        // instance. A changed or unrelated DLL remains a hard stop.
+        if let Err(error) = &result
+            && std::env::var_os("DAWN_NATIVE_8K_TRUST").is_none()
+            && let Some(hash) = graph
+                .native_releases()
+                .and_then(|catalog| catalog.unknown_installed())
+            && *error == format!("Unrecognized SimCity/d3d9.dll (SHA-256 {hash}). File preserved.")
+            && root.join("SimCity/OpenSCP-map-runtime.ini").is_file()
+            && existing.as_ref().is_some_and(|read| {
+                read.installed
+                    .iter()
+                    .flat_map(|m| &m.runtime_files)
+                    .any(|f| {
+                        f.install_path == "SimCity/d3d9.dll"
+                            && f.kind == "bundled-runtime"
+                            && f.role == "external-runtime"
+                            && f.sha256 == hash
+                    })
+            })
+        {
+            review.request_existing(hash);
+        }
         let (event, ids) = result?;
         for id in ids {
             self.restore_imported_mod(&id);
@@ -849,6 +893,16 @@ mod tests {
     #[test]
     #[ignore = "requires DAWN_UPGRADE_SOURCE with historical receipts, OPENSCP_STOCK_EXE and OPENSCP_LIBRARY"]
     fn real_shared_runtime_upgrade() -> Result<(), String> {
+        check_shared_instance(false)
+    }
+
+    #[test]
+    #[ignore = "requires DAWN_UPGRADE_SOURCE with external R9 DLL, OPENSCP_STOCK_EXE, OPENSCP_LIBRARY and user R9 pin"]
+    fn real_r8_map_on_external_r9() -> Result<(), String> {
+        check_shared_instance(true)
+    }
+
+    fn check_shared_instance(external: bool) -> Result<(), String> {
         let (mut state, game, target, data_dir) = fixture_state();
         let source = PathBuf::from(std::env::var_os("DAWN_UPGRADE_SOURCE").unwrap())
             .canonicalize()
@@ -879,6 +933,15 @@ mod tests {
             copy(Path::new(name));
         }
         fs::create_dir_all(game.join(".openscp/scmod")).unwrap();
+        if external {
+            for name in [
+                "SimCity/d3d9.dll",
+                "SimCity/OpenSCP-map-runtime.ini",
+                ".openscp/mod-lock.json",
+            ] {
+                copy(Path::new(name));
+            }
+        }
         let mut stale = 0;
         for entry in fs::read_dir(source.join(".openscp/scmod")).unwrap() {
             let entry = entry.unwrap();
@@ -886,13 +949,15 @@ mod tests {
                 serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
             // Recreate historical shared snapshots even after the source
             // installation has already migrated to capability references.
-            if matches!(
-                row["id"].as_str(),
-                Some(
-                    "org.openscp.project.p2e8f9c9617e9dfb6d7add0f42c9f7225"
-                        | "org.openscp.project.pfd96ceeac71294d4ba5fcbb79acfcc69"
+            if !external
+                && matches!(
+                    row["id"].as_str(),
+                    Some(
+                        "org.openscp.project.p2e8f9c9617e9dfb6d7add0f42c9f7225"
+                            | "org.openscp.project.pfd96ceeac71294d4ba5fcbb79acfcc69"
+                    )
                 )
-            ) {
+            {
                 row["files"]
                     .as_array_mut()
                     .unwrap()
@@ -928,6 +993,36 @@ mod tests {
                 serde_json::to_vec(&row).unwrap(),
             )
             .unwrap();
+        }
+        if external {
+            let dll = game.join("SimCity/d3d9.dll");
+            let hash = dawn_sdk::hash_file(&dll)?;
+            let modified = fs::metadata(&dll).unwrap().modified().unwrap();
+            let archive = library.join(
+                "89b34501dc6c381f0d28cc85729442e0bf9204d482c2daaba011662c3fe860f7/content.scmod",
+            );
+            let pkg = dawn_sdk::import_archive(&archive, &data_dir.join("scmod"))?;
+            let pins = data_dir.join("test-pins.json");
+            let mut review = RuntimeReview::isolated(pins.clone());
+            let failure = state
+                .install_scmod_reviewed(&pkg.archive_hash, &mut review)
+                .unwrap_err();
+            assert_eq!(review.existing_file(), Some(hash.as_str()), "{failure}");
+            assert_eq!(dawn_sdk::hash_file(&dll)?, hash);
+            // The standard catalog should recognize the actual pinned host DLL.
+            state.install_scmod_event(&pkg.archive_hash)?;
+            review.approve_pending();
+            state.install_scmod_reviewed(&pkg.archive_hash, &mut review)?;
+            assert!(!pins.exists());
+            assert_eq!(dawn_sdk::hash_file(&dll)?, hash);
+            assert_eq!(fs::metadata(&dll).unwrap().modified().unwrap(), modified);
+            assert!(dawn_sdk::sdk_archive_installed(
+                &target,
+                &pkg.id,
+                &pkg.archive_hash
+            ));
+            fs::remove_dir_all(game.parent().unwrap()).unwrap();
+            return Ok(());
         }
         assert!(stale >= 3);
         let dll = game.join("SimCity/d3d9.dll");
@@ -1006,6 +1101,63 @@ mod tests {
         check_real_install(&["f8330a5", "241b2fa", "2522ca8"], true)
     }
 
+    #[test]
+    #[ignore = "requires an isolated test copy of the stock game and R5/R8 archives"]
+    fn real_native_r8_direct_and_mixed() -> Result<(), String> {
+        check_real_install(&["89b34501", "2522ca8", "89b34501"], false)?;
+        check_real_install(&["2522ca8", "89b34501"], false)
+    }
+
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE and DAWN_TEST_8K with inert r20, r30 and changed archives"]
+    fn future_runtime_review_and_reuse() -> Result<(), String> {
+        let (mut state, game, target, data) = fixture_state();
+        let source =
+            PathBuf::from(std::env::var_os("OPENSCP_FIXTURE").unwrap()).join("SimCityData");
+        let fixtures = PathBuf::from(std::env::var_os("DAWN_TEST_8K").unwrap());
+        for name in [
+            "version_data.txt",
+            "SimCity_Game.package",
+            "SimCity_App.package",
+        ] {
+            fs::copy(source.join(name), target.join(name)).unwrap();
+        }
+        let dll = game.join("SimCity/d3d9.dll");
+        let pins = data.join("approvals.json");
+        for label in ["r20", "r30", "changed"] {
+            let pkg = dawn_sdk::import_archive(
+                &fixtures.join(format!("{label}.scmod")),
+                &data.join("scmod"),
+            )?;
+            let mut review = RuntimeReview::isolated(pins.clone());
+            let previous = fs::read(&dll).ok();
+            let error = state
+                .install_scmod_reviewed(&pkg.archive_hash, &mut review)
+                .unwrap_err();
+            assert_eq!(previous, fs::read(&dll).ok());
+            if label == "changed" {
+                assert!(
+                    review.pending.is_none() && error.contains("untrusted native runtime member"),
+                    "{error}"
+                );
+                continue;
+            }
+            let request = review.pending.clone().ok_or(error)?;
+            assert!(request.contract.ends_with(label));
+            if label == "r20" {
+                assert!(!pins.exists());
+            }
+            review.approve_pending();
+            state.install_scmod_reviewed(&pkg.archive_hash, &mut review)?;
+            assert_eq!(dawn_sdk::hash_file(&dll)?, request.sha256);
+            let mut reopened = RuntimeReview::isolated(pins.clone());
+            state.install_scmod_reviewed(&pkg.archive_hash, &mut reopened)?;
+            assert!(reopened.pending.is_none());
+        }
+        fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        Ok(())
+    }
+
     fn check_real_install(prefixes: &[&str], legacy: bool) -> Result<(), String> {
         let (mut state, game, target, data_dir) = fixture_state();
         let source =
@@ -1040,6 +1192,7 @@ mod tests {
         let stock = game.join("SimCity/SimCity.exe");
         let stock_hash = dawn_sdk::hash_file(&stock)?;
         let mut shared_dll = None;
+        let mut r8 = false;
         let targets = dawn_sdk::InstallTargets {
             game_data: target.clone(),
             saves: game.parent().unwrap().join("saves"),
@@ -1075,7 +1228,7 @@ mod tests {
                         .join("SimCity/SimCity-HalfCoast-8192-Frontage.exe")
                         .exists()
                 );
-                if matches!(prefix, "2522ca8" | "7e866fa") {
+                if matches!(prefix, "2522ca8" | "7e866fa" | "89b34501") {
                     let env = pkg.extensions["org.openscp.native-8k"]["environment"]
                         .as_u64()
                         .unwrap();
@@ -1088,17 +1241,16 @@ mod tests {
                     );
                     let dll = game.join("SimCity/d3d9.dll");
                     assert!(dll.is_file());
-                    // Both cached fixtures declare R5. Switching the active map
-                    // must update the INI without replacing the shared DLL.
-                    assert_eq!(
-                        pkg.extensions["org.openscp.native-8k"]["contract"],
-                        "openscp.native-8k/2026-12-10-r5"
-                    );
-                    let digest = dawn_sdk::hash_file(&dll)?;
-                    assert_eq!(
-                        digest,
+                    if prefix == "89b34501" && !r8 {
+                        shared_dll = None;
+                        r8 = true;
+                    }
+                    let expected_hash = if r8 {
+                        "2702b0ff88bbb8ea88f93a1404cf71a459ecbb6d1d4692686291c31c818fc0a8"
+                    } else {
                         "efbb0bd22e2fc1eec9a5d55648b078ba52fd398d40a2f9b43a84310eb763e8c0"
-                    );
+                    };
+                    assert_eq!(dawn_sdk::hash_file(&dll)?, expected_hash);
                     let modified = fs::metadata(&dll).unwrap().modified().unwrap();
                     assert_eq!(*shared_dll.get_or_insert(modified), modified);
                 }

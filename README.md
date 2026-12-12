@@ -56,6 +56,12 @@
 
 正式 release 版本的数据目录为 `<安装目录>\data`，配置、导入内容、图片缓存、通知和备份均跟随安装位置。直接运行 debug exe 时保留 `%LOCALAPPDATA%\FluffyDawn`；exe 旁有 `installed.flag` 或 `portable.flag` 时也使用旁边的 `data`。安装器约定与手动验收见[数据目录说明](docs/testing/data-directory.md)。
 
+## 安装 8K 地图
+
+Dawn 可直接安装使用 R5 至 R8 运行库的地图，也可以跳过中间版本。安装旧地图会保留已识别的较新运行库。
+
+首次遇到兼容的新版本时，Dawn 会显示文件指纹（SHA-256）。请与 OpenSCP 发布者独立公布的指纹核对，无法确认时选择取消。确认后，同一 Windows 用户再次安装使用相同版本和文件的地图时无需重复确认。版本相同但文件不同，或安装接口不兼容时，Dawn 会停止安装。
+
 ## MSI 安装包
 
 在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.1-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。

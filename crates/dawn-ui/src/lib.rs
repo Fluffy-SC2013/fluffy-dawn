@@ -1437,9 +1437,11 @@ impl DawnAppView {
                         )
                         .id("scmod-install")
                         .press_feedback()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.start_scmod_install(hash.clone(), cx);
-                        })),
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.start_scmod_install(hash.clone(), window, cx);
+                            },
+                        )),
                     );
                 }
             }

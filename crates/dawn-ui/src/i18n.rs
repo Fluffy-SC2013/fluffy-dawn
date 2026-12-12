@@ -389,6 +389,17 @@ pub fn tr(text: &str) -> &str {
         "SDK 已接入；成员启停、完整兼容报告与播放集事务切换仍在开发中。" => {
             "The SDK is integrated. Enable/disable controls, full compatibility reports and transactional collection switching are still in development."
         }
+        "是否信任这个新版 OpenSCP 运行库？" => "Trust this new OpenSCP runtime?",
+        "Dawn 无法验证发布者。这个文件会随游戏运行，其他地图也会使用它。请与发布者提供的指纹核对。无法确认来源时，请取消安装。确认后，Dawn 会为当前 Windows 用户记住这个版本和文件。" => {
+            "Dawn cannot verify the publisher. This file runs with the game and is shared by maps. Check the fingerprint against the publisher’s copy. Cancel if you cannot verify the source. Dawn will remember this version and file for your Windows account."
+        }
+        "信任此文件并安装" => "Trust this file and install",
+        "保留当前游戏的运行库？" => "Keep the runtime in this game installation?",
+        "Dawn 无法判断当前运行库的版本。该文件与本实例之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。" => {
+            "Dawn cannot determine this runtime’s version. The file matches this instance’s previous record. If you know it supports this map, you can keep it for this installation only. Cancel if unsure."
+        }
+        "保留现有文件并继续" => "Keep existing file and continue",
+        "已取消安装" => "Installation cancelled",
         "正在校验并安装…" => "Verifying and installing…",
         "请稍后重试" => "Please try again later",
         "仅支持 .scmod 和 .package" => "Only .scmod and .package files are supported",

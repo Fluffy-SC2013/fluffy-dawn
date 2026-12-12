@@ -11,11 +11,13 @@ mod process_guard;
 pub use notifications::{
     InstallAttempt, InstallPhase, NotificationCategory, NotificationCenter, SystemNotification,
 };
+mod runtime_review;
 mod scmod;
 pub use dawn_scp::Playset as ManagedPlayset;
 pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
 pub use dawn_store::GameInstance;
 pub use playsets::PlaysetDraft;
+pub use runtime_review::RuntimeReview;
 pub use scmod::{StartedGame, installer_capability, installer_capability_supported};
 
 use dawn_domain::{

@@ -7,6 +7,7 @@ mod process;
 mod saves;
 pub use distribution::*;
 pub use game::*;
+pub use openscp_sdk::distribution::install::native_8k::{ReleaseRequest, RuntimeCatalog};
 pub use openscp_sdk::distribution::install::{
     InstallPlan, bundled::PROVIDERS, capability_version as installer_capability_version,
     effective_executable, install_name, prepare as prepare_install,

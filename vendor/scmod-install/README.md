@@ -162,14 +162,21 @@ Hosts own uninstall and must not delete a shared runtime on removal of one map.
 
 ## Compatible native runtime releases
 
-Dawn knows the R5, R6 and R7 hashes. When the native ABI, fixed paths and INI
+Dawn knows the R5, R6, R7 and R8 hashes. When the native ABI, fixed paths and INI
 schema stay compatible, the higher trusted revision wins regardless of
 installation order. Unknown libraries are never overwritten. Ordinary mods
 do not require native runtime approval.
 
+For an unknown compatible revision, Dawn asks the user to check the DLL's
+SHA-256 against an independent publisher source. Approval applies to the exact
+contract and digest. Dawn retries the verified transaction and stores approvals
+under `%LOCALAPPDATA%\FluffyDawn\native-8k-approvals.json`. The installer never
+offers to replace a known pin with different bytes. Specifying
+`DAWN_NATIVE_8K_TRUST` disables interactive approval and the per-user catalog.
+
 A release administrator can extend the trusted set without recompiling Dawn.
 Set DAWN_NATIVE_8K_TRUST to the absolute path of a protected JSON file outside
 the game and mod directories. The file maps exact contract names such as
-openscp.native-8k/2027-01-01-r8 to independently verified lowercase SHA-256
+openscp.native-8k/2027-01-01-r20 to independently verified lowercase SHA-256
 digests of compatible DLLs. Do not use an archive-supplied trust file.
 Each revision must have a unique hash. An incompatible ABI needs a new adapter.

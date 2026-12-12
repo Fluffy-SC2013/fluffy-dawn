@@ -176,7 +176,12 @@ impl DawnAppView {
         .detach();
         cx.notify();
     }
-    pub(super) fn start_scmod_install(&mut self, hash: String, cx: &mut Context<Self>) {
+    pub(super) fn start_scmod_install(
+        &mut self,
+        hash: String,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.content_busy {
             return;
         }
@@ -205,24 +210,103 @@ impl DawnAppView {
             .map(|p| snapshot.content_text(&p.name).to_string())
             .unwrap_or_else(|| hash.clone());
         let retry_hash = hash.clone();
-        let mod_name = name.clone();
-        let task = cx.background_executor().spawn(async move {
-            let result = snapshot.install_scmod_event(&hash).map_err(|error| {
+        let handle = window.window_handle();
+        let title = tr("是否信任这个新版 OpenSCP 运行库？");
+        let warning = tr(
+            "Dawn 无法验证发布者。这个文件会随游戏运行，其他地图也会使用它。请与发布者提供的指纹核对。无法确认来源时，请取消安装。确认后，Dawn 会为当前 Windows 用户记住这个版本和文件。",
+        );
+        let cancel = tr("取消");
+        let approve = tr("信任此文件并安装");
+        let keep_title = tr("保留当前游戏的运行库？");
+        let keep_warning = tr(
+            "Dawn 无法判断当前运行库的版本。该文件与本实例之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。",
+        );
+        let keep = tr("保留现有文件并继续");
+        let cancelled = tr("已取消安装");
+        cx.spawn(async move |this, cx| {
+            let mut review = dawn_app::RuntimeReview::default();
+            let result = loop {
+                let archive = hash.clone();
+                let (next, mut checked, result) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let result = snapshot.install_scmod_reviewed(&archive, &mut review);
+                        (snapshot, review, result)
+                    })
+                    .await;
+                snapshot = next;
+                let (title, detail, approve) = if let Some(request) = checked.pending() {
+                    (
+                        title,
+                        format!(
+                            "{warning}\n\nMod · {}\n{}\nSimCity/d3d9.dll\nSHA-256 · {}",
+                            request.mod_id, request.contract, request.sha256
+                        ),
+                        approve,
+                    )
+                } else if let Some(fingerprint) = checked.existing_file() {
+                    let path = snapshot
+                        .game()
+                        .map(|g| PathBuf::from(&g.root).join("SimCity/d3d9.dll"))
+                        .unwrap_or_default();
+                    (
+                        keep_title,
+                        format!(
+                            "{keep_warning}\n\nMod · {name}\n{}\nSHA-256 · {fingerprint}",
+                            path.display()
+                        ),
+                        keep,
+                    )
+                } else {
+                    break result;
+                };
+                let answer = cx.update_window(handle, |_, window, cx| {
+                    window.prompt(
+                        gpui::PromptLevel::Warning,
+                        title,
+                        Some(&detail),
+                        &[
+                            gpui::PromptButton::Cancel(cancel.into()),
+                            gpui::PromptButton::Other(approve.into()),
+                        ],
+                        cx,
+                    )
+                });
+                let approved = match answer {
+                    Ok(rx) => rx.await.ok() == Some(1),
+                    Err(_) => false,
+                };
+                let unchanged = this
+                    .update(cx, |this, _| {
+                        this.state.active_instance() == snapshot.active_instance()
+                    })
+                    .unwrap_or(false);
+                if !approved || !unchanged {
+                    let _ = this.update(cx, |this, cx| {
+                        this.content_busy = false;
+                        if let Some(instance) = instance.as_deref() {
+                            this.state.clear_install_attempt(instance, &hash);
+                        }
+                        this.state.status = cancelled.to_owned();
+                        cx.notify();
+                    });
+                    return;
+                }
+                checked.approve_pending();
+                review = checked;
+            };
+            let result = result.map_err(|error| {
                 let path = snapshot
                     .data_dir
                     .join("scmod")
                     .join(&hash)
                     .join("content.scmod");
                 if error.contains(path.to_string_lossy().as_ref()) {
-                    format!("{error}\nMod · {mod_name}")
+                    format!("{error}\nMod · {name}")
                 } else {
-                    format!("{error}\nMod · {mod_name}\n{}", path.display())
+                    format!("{error}\nMod · {name}\n{}", path.display())
                 }
             });
-            (snapshot, result)
-        });
-        cx.spawn(async move |this, cx| {
-            let (snapshot, result) = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.content_busy = false;
                 if let Some(instance) = instance.as_deref() {

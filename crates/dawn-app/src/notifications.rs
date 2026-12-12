@@ -77,6 +77,12 @@ impl DawnState {
             .iter()
             .find(|a| a.instance_id == instance && a.archive_hash == hash)
     }
+    pub fn clear_install_attempt(&mut self, instance_id: &str, hash: &str) {
+        self.notifications
+            .installations
+            .retain(|a| a.instance_id != instance_id || a.archive_hash != hash);
+        self.persist_notifications();
+    }
     pub fn record_install_attempt(
         &mut self,
         instance_id: &str,

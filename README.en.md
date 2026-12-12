@@ -56,6 +56,12 @@ The notification center filters by mods, game, system and result, keeping the la
 
 Release builds store launcher data in `<installation folder>\data`, including settings, imported content, cached images, notifications and backups. Direct debug builds retain `%LOCALAPPDATA%\FluffyDawn`; an `installed.flag` or `portable.flag` beside the exe also selects the adjacent `data` folder. See [installer requirements and manual checks (中文)](docs/testing/data-directory.md).
 
+## Installing 8K maps
+
+Dawn recognizes native runtime releases R5 through R8. You can skip intermediate releases. Installing an older map keeps a newer recognized runtime.
+
+For a new compatible release, compare the SHA-256 fingerprint shown by Dawn with one published independently by OpenSCP. Cancel if you cannot verify it. Dawn remembers the exact version and file for your Windows account. It rejects different bytes under a known version and incompatible installer interfaces.
+
 ## MSI installer
 
 On a Windows build machine, run `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1` for the Chinese installer, or add `-Culture en-US` for English. Packages are written to `target/msi/`. The installation directory is selectable; upgrades and uninstall preserve user data. See [Windows packaging and manual checks](packaging/windows/README.md).
