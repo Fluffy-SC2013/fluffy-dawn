@@ -1,5 +1,9 @@
 //! Shared restrained surface, motion and scroll behavior.
 use super::*;
+
+// GPUI CE 0.3.0 clears its DirectX blur surface to transparent even for
+// opaque windows. Keep Windows on the direct render path, including popups.
+pub(super) const BACKDROP_BLUR: bool = !cfg!(target_os = "windows");
 use std::{cell::RefCell, collections::BTreeMap};
 pub(super) type Scrollers = RefCell<BTreeMap<String, SmoothScroller>>;
 pub(super) struct SmoothScroller {
@@ -7,7 +11,13 @@ pub(super) struct SmoothScroller {
 }
 pub(super) fn glass_background(theme: &Theme, floating: bool) -> gpui::Background {
     let t = theme.tokens;
-    let alpha = if floating { 0xED } else { 0xF5 };
+    let alpha = if !BACKDROP_BLUR {
+        0xFF
+    } else if floating {
+        0xED
+    } else {
+        0xF5
+    };
     linear_gradient(
         110.,
         // mix weights its first argument. Use neighboring theme surfaces for
@@ -27,7 +37,7 @@ pub(super) fn popup<E: IntoElement + gpui::Styled + 'static>(
 ) -> impl IntoElement {
     element
         .bg(glass_background(theme, true))
-        .backdrop_blur(px(10.))
+        .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(10.)))
         .relative()
         .with_animation(
             (key, closing as usize),
@@ -93,6 +103,8 @@ mod tests {
                         for stop in stops {
                             let color: gpui::Hsla = stop.color.into();
                             assert!(color.alpha > 0.9);
+                            #[cfg(windows)]
+                            assert_eq!(color.alpha, 1.0);
                             match look {
                                 Look::Dark => assert!(
                                     color.lightness < 0.3,

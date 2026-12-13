@@ -69,10 +69,10 @@ impl DawnState {
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
         if self.settings.active_instance.as_deref() != Some(&draft.instance_id) {
-            return Err("当前实例已改变，请重新打开播放集编辑器".into());
+            return Err("当前游戏已改变，请重新打开播放集编辑器".into());
         }
         self.ensure_selected_game_stopped()?;
-        let game = self.game().cloned().ok_or("请选择可用的游戏实例")?;
+        let game = self.game().cloned().ok_or("请先在左侧选择游戏")?;
         let root = Path::new(&game.root)
             .canonicalize()
             .map_err(|e| e.to_string())?;
@@ -87,10 +87,10 @@ impl DawnState {
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
         if self.settings.active_instance.as_deref() != Some(instance_id) {
-            return Err("当前实例已改变，请重新打开播放集编辑器".into());
+            return Err("当前游戏已改变，请重新打开播放集编辑器".into());
         }
         self.ensure_selected_game_stopped()?;
-        let game = self.game().cloned().ok_or("请选择可用的游戏实例")?;
+        let game = self.game().cloned().ok_or("请先在左侧选择游戏")?;
         let root = Path::new(&game.root)
             .canonicalize()
             .map_err(|e| e.to_string())?;
@@ -112,7 +112,7 @@ fn read_snapshot(root: &Path, game: &GameInstallation) -> Result<dawn_scp::ScpSn
                 .map_err(|e| e.to_string())?
                 .starts_with(root)
         {
-            return Err("播放集元数据目录必须位于当前实例中".into());
+            return Err("播放集元数据目录必须位于当前游戏中".into());
         }
     }
     match dawn_scp::read(root) {

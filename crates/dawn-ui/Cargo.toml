@@ -6,7 +6,9 @@ license.workspace = true
 
 [dependencies]
 gpui.workspace = true
+unicode-segmentation = "1"
 gpui_ce_elements = "=0.3.0"
+dawn-platform = { path = "../dawn-platform" }
 dawn-app = { path = "../dawn-app" }
 dawn-domain = { path = "../dawn-domain" }
 dawn-theme = { path = "../dawn-theme" }

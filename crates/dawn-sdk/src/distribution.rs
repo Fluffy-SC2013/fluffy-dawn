@@ -64,7 +64,7 @@ pub fn localized<'a>(values: &'a BTreeMap<String, String>, locale: &str) -> &'a 
         .map(String::as_str)
         .unwrap_or("")
 }
-fn limits() -> scmod::Limits {
+pub fn limits() -> scmod::Limits {
     scmod::Limits {
         max_archive_bytes: 2 << 30,
         max_total_bytes: 4 << 30,
@@ -142,6 +142,10 @@ pub fn compare_mod_versions(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
+    import_archive_inner(source, root).map_err(|error| format!("{error}\n{}", source.display()))
+}
+
+fn import_archive_inner(source: &Path, root: &Path) -> Result<ImportedMod> {
     fs::create_dir_all(root).map_err(error)?;
     let staging = root.join(format!(
         ".import-{}-{}",
@@ -171,6 +175,7 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
         .map_err(error)?;
         let m = archive.manifest().clone();
         let hash = archive.report().archive_sha256.as_str().to_owned();
+        scmod::install::security::inspect(&m, &hash).map_err(|e| format!("{e}\nMod · {}", m.id))?;
         let kinds = m
             .content_kinds
             .iter()
@@ -231,7 +236,10 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
         for file in &m.files {
             if file.target == Target::GameData {
                 if file.kind != FileKind::DbpfPackage {
-                    return Err("Unsupported game-data payload".into());
+                    return Err(format!(
+                        "Unsupported game-data payload: {} · {}",
+                        m.id, file.path
+                    ));
                 }
                 package.files.push(Payload {
                     path: file.path.clone(),
@@ -249,7 +257,7 @@ pub fn import_archive(source: &Path, root: &Path) -> Result<ImportedMod> {
                     .files
                     .iter()
                     .find(|f| f.path == path)
-                    .ok_or("Missing presentation image")?;
+                    .ok_or_else(|| format!("Missing presentation image: {} · {path}", m.id))?;
                 if file.size > 16 << 20 {
                     return Ok(None);
                 }
@@ -423,4 +431,62 @@ pub fn hash_file(path: &Path) -> Result<String> {
         hash.update(&buffer[..n]);
     }
     Ok(format!("{:x}", hash.finalize()))
+}
+
+/// The cache is a discovery index only. The SDK verifies candidates and owns
+/// version selection, conflict checks, installed receipts and deployment order.
+pub fn resolve_install(
+    root: &Path,
+    package: &ImportedMod,
+    environment: &crate::manager::Environment,
+    targets: &crate::InstallTargets,
+) -> Result<crate::manager::Resolution> {
+    use crate::manager;
+    let mut catalog = manager::Catalog::default();
+    let path = |hash: &str| root.join(hash).join("content.scmod");
+    catalog.add(
+        &path(&package.archive_hash),
+        environment,
+        &limits(),
+        &Default::default(),
+    )?;
+    catalog.pin(&package.id, &package.archive_hash)?;
+    let request = crate::Dependency {
+        id: package.id.clone(),
+        version: format!("={}", package.version),
+    };
+    let index = load_library(root).into_iter().map(|item| {
+        let panel = item
+            .extensions
+            .get(scmod::install::bundled::EXTENSION)
+            .and_then(scmod::install::bundled::panel_candidate)
+            .is_some();
+        let archive = path(&item.archive_hash);
+        (item.id, item.archive_hash, archive, panel)
+    });
+    let mut graph = catalog.resolve_cached(
+        request,
+        targets,
+        environment,
+        &limits(),
+        &Default::default(),
+        index,
+    )?;
+    // An explicit host-controlled trust file can authorize later compatible
+    // releases without taking executable trust from a mod or game receipt.
+    if let (Some(releases), Some(path)) = (
+        graph.native_releases(),
+        std::env::var_os("DAWN_NATIVE_8K_TRUST"),
+    ) {
+        let path = PathBuf::from(path);
+        if !path.is_absolute() || fs::metadata(&path).map_err(error)?.len() > 65536 {
+            return Err("Invalid DAWN_NATIVE_8K_TRUST file".into());
+        }
+        let pins: BTreeMap<String, String> =
+            serde_json::from_slice(&fs::read(path).map_err(error)?).map_err(error)?;
+        for (contract, sha256) in pins {
+            releases.trust_release(&contract, &sha256)?;
+        }
+    }
+    Ok(graph)
 }

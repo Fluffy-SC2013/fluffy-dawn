@@ -15,7 +15,7 @@ pub fn resolve_save_context(
             user_id: None,
         },
     )
-    .map_err(|e| format!("存档身份解析失败（{}）：{e}", e.code()))?;
+    .map_err(|e| format!("存档分组解析失败（{}）：{e}", e.code()))?;
     let result = match binding {
         Some("1911") => instance
             .resolve_local_edition(LocalEdition::Razor1911, ScanLimits::default())
@@ -28,18 +28,18 @@ pub fn resolve_save_context(
         }),
         None => instance.resolve(&[]),
     }
-    .map_err(|e| format!("存档身份解析失败（{}）：{e}", e.code()))?;
+    .map_err(|e| format!("存档分组解析失败（{}）：{e}", e.code()))?;
     match result {
         Resolution::Resolved(context) => Ok(context),
         Resolution::Unknown { .. } => {
-            Err("存档身份未确定：请在实例设置中选择存档身份；不会显示其他分组。".into())
+            Err("存档分组未选定，请在「游戏设置」里选择要显示的存档。".into())
         }
         Resolution::Ambiguous { .. } => {
-            Err("存档身份有多个候选：请在实例设置中绑定具体分组；不会合并显示。".into())
+            Err("存档分组有多个，请在「游戏设置」里选一组查看。".into())
         }
-        Resolution::Conflict { reason, .. } => {
-            Err(format!("存档身份绑定冲突：{reason}，请重新设置实例。"))
-        }
+        Resolution::Conflict { reason, .. } => Err(format!(
+            "存档分组不匹配：{reason}，请在「游戏设置」里重新选择存档分组。"
+        )),
     }
 }
 

@@ -1,8 +1,23 @@
 use super::*;
 
+pub fn launch_error(error: &str) -> String {
+    if error.contains("os error 1223") {
+        return "已取消 Windows 授权。要启动游戏，请重试并确认授权。".into();
+    }
+    if error == "Another content operation is in progress" {
+        return "正在更新游戏文件，请稍后再试。".into();
+    }
+    if error.is_ascii() || error.contains("os error") {
+        return format!("无法打开游戏。请检查文件权限，或用原来的快捷方式试一次。\n{error}");
+    }
+    error.to_owned()
+}
+
 /// These declarations request installer adapters, not separately installed mods.
 pub fn installer_capability(id: &str) -> Option<&'static str> {
     match id {
+        "org.openscp.bundled-runtime" => Some("预编译运行环境"),
+        "org.openscp.native-8k" => Some("原生 8K 适配"),
         "org.openscp.map-runtime" => Some("地图运行环境适配"),
         "org.openscp.map-ui" => Some("共享地图 UI 合并"),
         "org.openscp.panel-runtime" => Some("面板运行环境适配"),
@@ -107,7 +122,7 @@ impl DawnState {
         self.set_toast(
             ToastLevel::Success,
             "内容已移除",
-            "已从当前实例的内容列表移除，可重新导入安装。",
+            "已从当前游戏的内容列表移除，可重新导入安装。",
         );
         Ok(())
     }
@@ -159,15 +174,11 @@ impl DawnState {
     ) -> Result<u32, String> {
         match result {
             Ok(started) => {
-                self.status = if self.settings.locale == "en-US" {
-                    format!("Game process started · PID {}", started.pid)
-                } else {
-                    format!("已创建游戏进程 · PID {}", started.pid)
-                };
+                self.status = "正在等待游戏打开，请留意 Windows 或 EA 的提示。".into();
                 self.notify_event_for_instance(
                     NotificationCategory::Game,
-                    ToastLevel::Success,
-                    "游戏进程已启动",
+                    ToastLevel::Info,
+                    "正在启动游戏",
                     self.status.clone(),
                     instance,
                 );
@@ -179,22 +190,39 @@ impl DawnState {
                     NotificationCategory::Game,
                     ToastLevel::Error,
                     "启动游戏失败",
-                    error.clone(),
+                    launch_error(&error),
                     instance,
                 );
                 Err(error)
             }
         }
     }
+    fn checked_game_exe(&self) -> Result<PathBuf, String> {
+        let instance = self.active_instance().ok_or("请先添加游戏")?;
+        let exe = super::instances::check_installation(Path::new(&instance.game_root))?;
+        if self
+            .game()
+            .and_then(|game| game.exe.as_deref())
+            .map(Path::new)
+            != Some(exe.as_path())
+        {
+            return Err("游戏文件已变化，请在首页点「重新扫描」后再启动。".into());
+        }
+        Ok(exe)
+    }
     pub fn execute_launch(&self, box_id: Option<u64>) -> Result<StartedGame, String> {
+        self.execute_launch_authorized(box_id, false)
+    }
+    pub fn execute_launch_authorized(
+        &self,
+        box_id: Option<u64>,
+        authorized: bool,
+    ) -> Result<StartedGame, String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
-        let game = self.game().ok_or("未找到游戏主程序，请检查游戏根目录。")?;
-        let stock = game
-            .exe
-            .as_deref()
-            .ok_or("未找到游戏主程序，请检查游戏根目录。")?;
+        let stock = self.checked_game_exe()?;
+        let game = self.game().ok_or("请先添加游戏")?;
         let environment = if let Some(box_id) = box_id {
             let matches: Vec<_> = self
                 .scan
@@ -246,10 +274,12 @@ impl DawnState {
             .collect();
         let executable = dawn_sdk::select_launch_executable(
             Path::new(&game.data_dir),
-            Path::new(stock),
+            &stock,
             environment,
             &map_environments,
         )?;
+        #[cfg(not(windows))]
+        let _ = authorized;
         let pid = if let Some(box_id) = box_id {
             let context = self.selected_save_context()?;
             let (region, city) = self
@@ -262,7 +292,7 @@ impl DawnState {
                         .find(|c| c.box_id == Some(box_id))
                         .map(|c| (r, c))
                 })
-                .ok_or("城市不属于当前存档身份")?;
+                .ok_or("城市不属于当前存档分组")?;
             let handle = dawn_sdk::scoped_city(
                 &context,
                 Path::new(&region.path),
@@ -271,25 +301,44 @@ impl DawnState {
             let plan = context
                 .launch_city(&handle, Default::default())
                 .map_err(|e| format!("{}: {e}", e.code()))?;
-            let mut child = plan.spawn().map_err(|e| e.to_string())?;
-            let pid = child.id();
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-            pid
+            #[cfg(windows)]
+            if authorized {
+                let args = plan
+                    .args()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect::<Vec<_>>();
+                let pid = platform::launcher::elevate(&executable, &args)?;
+                return Ok(StartedGame { pid, executable });
+            }
+            let mut command = std::process::Command::new(&executable);
+            command
+                .current_dir(executable.parent().ok_or("Missing executable directory")?)
+                .args(plan.args());
+            dawn_sdk::spawn_direct(command)?
         } else {
+            #[cfg(windows)]
+            if authorized {
+                let args = dawn_sdk::launch_arguments(&stock, None)?;
+                let pid = platform::launcher::elevate(&executable, &args)?;
+                return Ok(StartedGame { pid, executable });
+            }
             dawn_sdk::launch_game(&executable, None)?
         };
         Ok(StartedGame { pid, executable })
     }
     pub fn install_scmod(&mut self, hash: &str) -> Result<(), String> {
-        self.install_scmod_with_options(hash, false).map(|_| ())
+        self.install_scmod_event(hash).map(|_| ())
     }
-    pub fn install_scmod_with_options(
+    pub fn install_scmod_event(&mut self, hash: &str) -> Result<dawn_sdk::ModInstallEvent, String> {
+        self.install_scmod_reviewed(hash, &mut RuntimeReview::default())
+    }
+    pub fn install_scmod_reviewed(
         &mut self,
         hash: &str,
-        allow_unverified_dependencies: bool,
+        review: &mut RuntimeReview,
     ) -> Result<dawn_sdk::ModInstallEvent, String> {
+        review.pending = None;
+        review.existing = None;
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
@@ -307,16 +356,7 @@ impl DawnState {
         if !package.has_save_payloads && package.files.is_empty() {
             return Err("No installable payloads".into());
         }
-        for file in &package.files {
-            dawn_sdk::install_name(&file.digest, &file.naming)?;
-        }
         let game = self.game().cloned().ok_or("Game folder not found")?;
-        if !package.platforms.iter().any(|p| p == "windows-x86") {
-            return Err("Package does not support Windows x86".into());
-        }
-        if package.products.iter().any(|p| !game.products.contains(p)) {
-            return Err("A required game product is missing".into());
-        }
         let root = PathBuf::from(&game.root)
             .canonicalize()
             .map_err(|e| e.to_string())?;
@@ -335,90 +375,53 @@ impl DawnState {
             .as_ref()
             .map(|r| r.installed.clone())
             .unwrap_or_default();
-        let previous = installed.iter().find(|m| m.id == package.id).cloned();
-        if previous
-            .as_ref()
-            .is_some_and(|m| m.origin != dawn_scp::ModOrigin::Scmod)
-        {
-            return Err("同名记录不是 SCMOD，无法更新".into());
-        }
-        if previous.is_some() && !dawn_sdk::installed_receipt(&target, &package.id).is_file() {
-            return Err("缺少 SDK 安装记录，无法安全更新，请先卸载再安装".into());
-        }
-        installed.retain(|m| m.id != package.id);
-        let mut unverified = Vec::new();
-        for dependency in &package.requires {
-            if let Some(version) = dawn_sdk::installer_capability_version(&dependency.id) {
-                if !dawn_sdk::matches_version(&dependency.version, version) {
-                    return Err(format!(
-                        "Unsupported installer capability version: {} {}",
-                        dependency.id, dependency.version
-                    ));
-                }
-                continue;
-            }
-            let record = installed.iter().find(|m| m.id == dependency.id);
-            let reason = match record {
-                None => {
-                    if self.settings.locale == "en-US" {
-                        "not registered with Dawn; existing unregistered files cannot be identified"
-                    } else {
-                        "Dawn 未登记此依赖，无法识别已有未登记文件"
-                    }
-                }
-                Some(module)
-                    if !dawn_sdk::matches_version(&dependency.version, &module.version) =>
-                {
-                    if self.settings.locale == "en-US" {
-                        "registered version does not match"
-                    } else {
-                        "已登记版本不符合声明范围"
-                    }
-                }
-                Some(module)
-                    if module.files.is_empty()
-                        || !module.files.iter().all(|file| {
-                            root.join(&file.install_path)
-                                .canonicalize()
-                                .is_ok_and(|path| {
-                                    path.starts_with(&root)
-                                        && dawn_sdk::hash_file(&path)
-                                            .is_ok_and(|hash| hash == file.sha256)
-                                })
-                        }) =>
-                {
-                    if self.settings.locale == "en-US" {
-                        "registered files are missing or differ from their recorded hashes"
-                    } else {
-                        "已登记文件缺失或哈希不一致"
-                    }
-                }
-                Some(_) => continue,
-            };
-            unverified.push(format!(
-                "{} {}: {}",
-                dependency.id, dependency.version, reason
-            ));
-        }
-        if !unverified.is_empty() && !allow_unverified_dependencies {
-            let heading = if self.settings.locale == "en-US" {
-                "dependency_unverified: Dawn paused installation because declared mod dependencies or installer capabilities could not be verified. This is not an SDK compatibility verdict. Details follow."
-            } else {
-                "dependency_unverified: Dawn 暂停安装：清单声明的 Mod 依赖或安装器能力尚未核实。这不是 SDK 对地图可用性的判定。具体原因如下。"
-            };
-            return Err(format!("{heading}\n{}", unverified.join("\n")));
-        }
-        for other in &installed {
-            if package
-                .conflicts
-                .iter()
-                .any(|d| d.id == other.id && dawn_sdk::matches_version(&d.version, &other.version))
-                || other.dependencies.conflicts.iter().any(|d| {
-                    d.id == package.id && dawn_sdk::matches_version(&d.version, &package.version)
-                })
+        let environment = dawn_sdk::manager::Environment {
+            platform: "windows-x86".into(),
+            build_id: match existing
+                .as_ref()
+                .and_then(|r| r.manifest.game.build_id.clone())
             {
-                return Err(format!("Declared conflict: {}", other.id));
+                Some(id) => id,
+                None => observed_build(&target),
+            },
+            products: game.products.iter().cloned().collect(),
+        };
+        let mut targets = dawn_sdk::InstallTargets {
+            game_data: PathBuf::from(&game.data_dir),
+            saves: PathBuf::from(&self.scan.save_root),
+            updates: Default::default(),
+        };
+        let mut graph = dawn_sdk::resolve_install(&library, &package, &environment, &targets)?;
+        if let Some(catalog) = graph.native_releases() {
+            review.configure(catalog)?;
+        }
+        let mut deployments = std::collections::BTreeMap::new();
+        for (id, digest) in graph.deployments() {
+            let item = if digest == hash {
+                package.clone()
+            } else {
+                let archive = library.join(digest).join("content.scmod");
+                dawn_sdk::import_archive(&archive, &library)
+                    .map_err(|error| format!("{error}\nMod · {id}"))?
+            };
+            if item.id != id || item.archive_hash != digest {
+                return Err("Cached archive changed".into());
             }
+            if let Some(old) = installed.iter().find(|m| m.id == id) {
+                if old.origin != dawn_scp::ModOrigin::Scmod
+                    || !dawn_sdk::installed_receipt(&target, id).is_file()
+                {
+                    return Err(format!("Missing SDK ownership: {id}"));
+                }
+            }
+            if item.has_save_payloads {
+                targets.saves = self
+                    .selected_save_context()?
+                    .effective_save_root()
+                    .to_owned();
+            }
+            let refs = runtime_references(&item, &root, &installed);
+            deployments.insert(digest.to_owned(), (item, refs));
         }
         let now = platform::format::now_ms();
         let mut playsets = existing
@@ -449,153 +452,196 @@ impl DawnState {
                 })
                 .collect()
         };
-        let native_names = dawn_sdk::native_install_names(&package, &library)?;
-        let mut files = Vec::new();
-        for payload in &package.files {
-            let name = native_names
-                .get(&payload.path)
-                .ok_or("Cached payload plan changed")?
-                .clone();
-            let path = target.join(&name);
-            if (path.exists()
-                && !previous
-                    .as_ref()
-                    .is_some_and(|m| m.files.iter().any(|f| root.join(&f.install_path) == path)))
-                || files
+        let staging = target.join(format!(".dawn-scmod-{}-{now}", std::process::id()));
+        self.ensure_selected_game_stopped()?;
+        fs::create_dir(&staging).map_err(|e| e.to_string())?;
+        let result = dawn_sdk::manager::install(
+            &graph,
+            &targets,
+            &staging,
+            &dawn_sdk::limits(),
+            &Default::default(),
+            |_, events, deployed| {
+                let event = events
                     .iter()
-                    .any(|f: &dawn_scp::ScpFile| f.install_name == name)
-            {
-                return Err(format!("Target already exists or is duplicated: {name}"));
-            }
-            files.push(dawn_scp::ScpFile {
-                release_path: payload.path.clone(),
-                install_name: name,
-                install_path: relative_install_path(&root, &path)?,
-                sha256: payload.digest.clone(),
-                size: payload.size,
-                kind: "dbpf-package".into(),
-                role: payload.role.clone(),
-            });
-        }
-        installed.push(dawn_scp::InstalledMod {
-            id: package.id.clone(),
-            version: package.version.clone(),
-            origin: dawn_scp::ModOrigin::Scmod,
-            name: package.name.clone(),
-            content_kinds: package.kinds.clone(),
-            dependencies: dawn_scp::ScpDependencies {
-                requires: requirements(&package.requires),
-                optional: requirements(&package.optional),
-                conflicts: requirements(&package.conflicts),
-            },
-            files: files.clone(),
-            playsets: previous
-                .as_ref()
-                .map(|m| m.playsets.clone())
-                .unwrap_or_else(|| vec![active.clone()]),
-        });
-        let pos = playsets
-            .iter()
-            .position(|p| p.id == active)
-            .ok_or("Active collection missing")?;
-        if previous.is_some() {
-            for playset in &mut playsets {
-                for member in &mut playset.members {
-                    if member.mod_id == package.id {
-                        member.version = package.version.clone();
-                        member.install_paths =
-                            files.iter().map(|f| f.install_path.clone()).collect();
-                        member.dependencies_ok = Some(unverified.is_empty());
-                        playset.updated_at_ms = now;
+                    .find(|e| e.current.archive_sha256.as_str() == hash)
+                    .ok_or("Missing root installation event")?
+                    .clone();
+                let mut changed = Vec::new();
+                for next in events {
+                    let (package, runtime_files) = deployments
+                        .remove(next.current.archive_sha256.as_str())
+                        .ok_or("Unexpected deployment")?;
+                    let previous = installed.iter().find(|m| m.id == package.id).cloned();
+                    if package.files.is_empty() && previous.is_none() {
+                        continue;
+                    }
+                    installed.retain(|m| m.id != package.id);
+                    changed.push(package.id.clone());
+                    let mut files = Vec::new();
+                    for payload in &package.files {
+                        let path = &deployed
+                            .iter()
+                            .find(|f| {
+                                f.archive_path == payload.path
+                                    && f.sha256 == payload.digest
+                                    && f.destination.starts_with(&target)
+                            })
+                            .ok_or_else(|| {
+                                format!(
+                                    "Missing deployed package: {} · {}",
+                                    package.id, payload.path
+                                )
+                            })?
+                            .destination;
+                        let name = path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .ok_or_else(|| {
+                                format!("Invalid package name: {} · {}", package.id, path.display())
+                            })?
+                            .to_owned();
+                        files.push(dawn_scp::ScpFile {
+                            release_path: payload.path.clone(),
+                            install_name: name,
+                            install_path: relative_install_path(&root, path)?,
+                            sha256: payload.digest.clone(),
+                            size: payload.size,
+                            kind: "dbpf-package".into(),
+                            role: payload.role.clone(),
+                        });
+                    }
+                    installed.push(dawn_scp::InstalledMod {
+                        id: package.id.clone(),
+                        version: package.version.clone(),
+                        origin: dawn_scp::ModOrigin::Scmod,
+                        name: package.name.clone(),
+                        content_kinds: package.kinds.clone(),
+                        dependencies: dawn_scp::ScpDependencies {
+                            requires: requirements(&package.requires),
+                            optional: requirements(&package.optional),
+                            conflicts: requirements(&package.conflicts),
+                        },
+                        files: files.clone(),
+                        runtime_files,
+                        playsets: previous
+                            .as_ref()
+                            .map(|m| m.playsets.clone())
+                            .unwrap_or_else(|| vec![active.clone()]),
+                    });
+                    let pos = playsets
+                        .iter()
+                        .position(|p| p.id == active)
+                        .ok_or("Active collection missing")?;
+                    if previous.is_some() {
+                        for playset in &mut playsets {
+                            for member in &mut playset.members {
+                                if member.mod_id == package.id {
+                                    member.version = package.version.clone();
+                                    member.install_paths =
+                                        files.iter().map(|f| f.install_path.clone()).collect();
+                                    member.dependencies_ok = Some(true);
+                                    playset.updated_at_ms = now;
+                                }
+                            }
+                        }
+                    } else {
+                        playsets[pos].members.push(dawn_scp::PlaysetMember {
+                            mod_id: package.id.clone(),
+                            version: package.version.clone(),
+                            enabled: true,
+                            install_paths: files.iter().map(|f| f.install_path.clone()).collect(),
+                            dependencies_ok: Some(true),
+                        });
+                        playsets[pos].updated_at_ms = now;
                     }
                 }
-            }
-        } else {
-            playsets[pos].members.push(dawn_scp::PlaysetMember {
-                mod_id: package.id.clone(),
-                version: package.version.clone(),
-                enabled: true,
-                install_paths: files.iter().map(|f| f.install_path.clone()).collect(),
-                dependencies_ok: Some(unverified.is_empty()),
-            });
-            playsets[pos].updated_at_ms = now;
-        }
-        refresh_package_hashes(&mut playsets, &installed);
-        let snapshot = dawn_scp::ScpSnapshot {
-            generated_at_ms: now,
-            game: dawn_scp::ScpGame {
-                id: "simcity-2013".into(),
-                data_dir: relative_data_dir(&root, &game),
-                build_id: existing
-                    .as_ref()
-                    .and_then(|r| r.manifest.game.build_id.clone()),
-                products: game.products.clone(),
+                if changed.is_empty() {
+                    return Ok((event, changed));
+                }
+                for id in &changed {
+                    sync_runtime_refs(&root, &mut installed, id)?;
+                }
+                let pos = playsets
+                    .iter()
+                    .position(|p| p.id == active)
+                    .ok_or("Active collection missing")?;
+                refresh_package_hashes(&mut playsets, &installed);
+                let snapshot = dawn_scp::ScpSnapshot {
+                    generated_at_ms: now,
+                    game: dawn_scp::ScpGame {
+                        id: "simcity-2013".into(),
+                        data_dir: relative_data_dir(&root, &game),
+                        build_id: existing
+                            .as_ref()
+                            .and_then(|r| r.manifest.game.build_id.clone()),
+                        products: game.products.clone(),
+                    },
+                    active_playset: Some(active),
+                    package_set_hash: playsets[pos].package_set_hash.clone(),
+                    installed,
+                    playsets,
+                };
+                review.remember()?;
+                dawn_scp::write(&root, &snapshot).map_err(|e| e.to_string())?;
+                Ok((event, changed))
             },
-            active_playset: Some(active),
-            package_set_hash: playsets[pos].package_set_hash.clone(),
-            installed,
-            playsets,
-        };
-        let staging = target.join(format!(".dawn-scmod-{}-{now}", std::process::id()));
-        fs::create_dir(&staging).map_err(|e| e.to_string())?;
-        let result: Result<dawn_sdk::ModInstallEvent, String> = (|| {
-            self.ensure_selected_game_stopped()?;
-            if package.has_save_payloads {
-                let context = self.selected_save_context()?;
-                let plan = context
-                    .prepare_install(
-                        &library.join(hash).join("content.scmod"),
-                        &staging,
-                        Default::default(),
-                        &Default::default(),
-                        &Default::default(),
-                    )
-                    .map_err(|e| format!("{}: {e}", e.code()))?;
-                if plan.archive_sha256() != hash {
-                    return Err("Cached archive changed".into());
-                }
-                let event = plan
-                    .install_with_event(|event, _| {
-                        if !package.files.is_empty() {
-                            dawn_scp::write(&root, &snapshot).map_err(|e| e.to_string())?;
-                        }
-                        serde_json::to_value(event).map_err(|e| e.to_string())
-                    })
-                    .map_err(|e| format!("{}: {e}", e.code()))?;
-                return serde_json::from_value(event).map_err(|e| e.to_string());
-            }
-            let targets = dawn_sdk::InstallTargets {
-                game_data: target.clone(),
-                saves: PathBuf::from(&self.scan.save_root),
-                updates: Default::default(),
-            };
-            let plan = dawn_sdk::prepare_archive(
-                &library.join(hash).join("content.scmod"),
-                &targets,
-                &staging,
-                &Default::default(),
-                &Default::default(),
-            )?;
-            if plan.archive_sha256 != hash {
-                return Err("Cached archive changed".into());
-            }
-            dawn_sdk::install_archive_with_event(&plan, &staging, |event, _| {
-                if package.files.is_empty() && previous.is_none() {
-                    Ok(event.clone())
-                } else {
-                    dawn_scp::write(&root, &snapshot)
-                        .map(|_| event.clone())
-                        .map_err(|e| e.to_string())
-                }
-            })
-        })();
-        // Only the unique staging child created by this invocation is removed.
+        );
         let _ = fs::remove_dir_all(&staging);
-        let event = result?;
-        self.restore_imported_mod(&package.id);
+        if let Err(error) = &result
+            && let Some(request) = graph
+                .native_releases()
+                .and_then(|catalog| catalog.pending().cloned())
+            && *error == format!("Untrusted native 8K release: {}", request.contract)
+        {
+            review.request(request);
+        }
+        // Only offer to retain an external provider already recorded for this
+        // instance. A changed or unrelated DLL remains a hard stop.
+        if let Err(error) = &result
+            && std::env::var_os("DAWN_NATIVE_8K_TRUST").is_none()
+            && let Some(hash) = graph
+                .native_releases()
+                .and_then(|catalog| catalog.unknown_installed())
+            && *error == format!("Unrecognized SimCity/d3d9.dll (SHA-256 {hash}). File preserved.")
+            && root.join("SimCity/OpenSCP-map-runtime.ini").is_file()
+            && existing.as_ref().is_some_and(|read| {
+                read.installed
+                    .iter()
+                    .flat_map(|m| &m.runtime_files)
+                    .any(|f| {
+                        f.install_path == "SimCity/d3d9.dll"
+                            && f.kind == "bundled-runtime"
+                            && f.role == "external-runtime"
+                            && f.sha256 == hash
+                    })
+            })
+        {
+            review.request_existing(hash);
+        }
+        let (event, ids) = result?;
+        for id in ids {
+            self.restore_imported_mod(&id);
+        }
         self.refresh();
         Ok(event)
     }
+}
+
+// Preserve the observed data build. A missing build cannot satisfy an explicit pin.
+fn observed_build(data: &Path) -> String {
+    fs::read_to_string(data.join("version_data.txt"))
+        .ok()
+        .and_then(|text| {
+            text.lines().find_map(|line| {
+                let (key, value) = line.split_once(':')?;
+                if key.trim() != "Build Version" {
+                    return None;
+                }
+                value.split_whitespace().next().map(str::to_owned)
+            })
+        })
+        .unwrap_or_default()
 }
 
 /// Publish without replacing any existing file, then commit the inventory.
@@ -640,6 +686,14 @@ fn publish_staged(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_runtime_supports_1_1_requirements() {
+        let id = "org.openscp.bundled-runtime";
+        assert!(installer_capability_supported(id, ">=1.1.0 <2.0.0"));
+        assert!(!installer_capability_supported(id, ">=2.0.0"));
+    }
+
     #[test]
     fn real_map_scmod_installs_through_the_normal_dawn_entry_and_registers_only_bundled_files() {
         let Some(source) = std::env::var_os("OPENSCP_MAP_SOURCE_DIR").map(PathBuf::from) else {
@@ -762,6 +816,451 @@ mod tests {
         );
     }
 
+    fn fixture_state() -> (DawnState, PathBuf, PathBuf, PathBuf) {
+        let root = PathBuf::from(std::env::var_os("TMP").unwrap()).join(format!(
+            "dawn-sdk-normal-entry-{}-{}",
+            std::process::id(),
+            platform::format::now_ms()
+        ));
+        let game = root.join("game");
+        let target = game.join("SimCityData");
+        let saves = root.join("saves");
+        let data_dir = root.join("data");
+        fs::create_dir_all(&target).unwrap();
+        fs::create_dir_all(game.join("SimCity")).unwrap();
+        fs::create_dir_all(&saves).unwrap();
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::copy(
+            std::env::var_os("OPENSCP_STOCK_EXE").unwrap(),
+            game.join("SimCity/SimCity.exe"),
+        )
+        .unwrap();
+        let settings = Settings {
+            instances: vec![GameInstance {
+                id: "test".into(),
+                name: "Test".into(),
+                game_root: game.to_string_lossy().into(),
+                save_root: saves.to_string_lossy().into(),
+                version_label: String::new(),
+                icon: 0,
+                custom_icon: None,
+                save_identity: None,
+            }],
+            active_instance: Some("test".into()),
+            ..Default::default()
+        };
+        let scan = instances::scan_selected(&settings);
+        let (scp, native_mods, installed) = read_scp(&scan);
+        let (playsets, playset) = playsets::load_selected(&scan);
+        let settings_path = data_dir.join("settings.json");
+        let state = DawnState {
+            page: Page::Mods,
+            theme: Theme::resolve(settings.look, settings.accent),
+            settings,
+            scan,
+            notifications: NotificationCenter::load(&data_dir),
+            data_dir: data_dir.clone(),
+            settings_path: settings_path.clone(),
+            sdk: Sdk,
+            status: String::new(),
+            playset,
+            playsets,
+            scp,
+            native_mods,
+            installed,
+            library: vec![],
+            presentations: vec![],
+            toast: None,
+            store: SettingsStore::new(settings_path),
+        };
+
+        (state, game, target, data_dir)
+    }
+
+    #[test]
+    #[ignore = "requires DAWN_UPGRADE_SOURCE with historical receipts, OPENSCP_STOCK_EXE and OPENSCP_LIBRARY"]
+    fn real_shared_runtime_upgrade() -> Result<(), String> {
+        check_shared_instance(false)
+    }
+
+    #[test]
+    #[ignore = "requires DAWN_UPGRADE_SOURCE with external R9 DLL, OPENSCP_STOCK_EXE, OPENSCP_LIBRARY and user R9 pin"]
+    fn real_r8_map_on_external_r9() -> Result<(), String> {
+        check_shared_instance(true)
+    }
+
+    fn check_shared_instance(external: bool) -> Result<(), String> {
+        let (mut state, game, target, data_dir) = fixture_state();
+        let source = PathBuf::from(std::env::var_os("DAWN_UPGRADE_SOURCE").unwrap())
+            .canonicalize()
+            .unwrap();
+        let library = PathBuf::from(std::env::var_os("OPENSCP_LIBRARY").unwrap());
+        let game = game.canonicalize().unwrap();
+        let copy = |relative: &Path| {
+            assert!(
+                relative
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+            );
+            let dst = game.join(relative);
+            fs::create_dir_all(dst.parent().unwrap()).unwrap();
+            fs::copy(source.join(relative), dst).unwrap();
+        };
+        for name in [
+            ".scp/installed.json",
+            ".scp/manifest.json",
+            ".scp/playsets/default.json",
+            "SimCityData/version_data.txt",
+            "SimCityData/000_LauncherTweak.package",
+            "SimCityData/000_00000_000_000_OpenSCP_MapUI.package",
+            "SimCityData/openscp-panel-runtime-v1.package",
+            "SimCityData/SimCity_Game.package",
+            "SimCityData/SimCity_App.package",
+        ] {
+            copy(Path::new(name));
+        }
+        fs::create_dir_all(game.join(".openscp/scmod")).unwrap();
+        if external {
+            for name in [
+                "SimCity/d3d9.dll",
+                "SimCity/OpenSCP-map-runtime.ini",
+                ".openscp/mod-lock.json",
+            ] {
+                copy(Path::new(name));
+            }
+        }
+        let mut stale = 0;
+        for entry in fs::read_dir(source.join(".openscp/scmod")).unwrap() {
+            let entry = entry.unwrap();
+            let mut row: serde_json::Value =
+                serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+            // Recreate historical shared snapshots even after the source
+            // installation has already migrated to capability references.
+            if !external
+                && matches!(
+                    row["id"].as_str(),
+                    Some(
+                        "org.openscp.project.p2e8f9c9617e9dfb6d7add0f42c9f7225"
+                            | "org.openscp.project.pfd96ceeac71294d4ba5fcbb79acfcc69"
+                    )
+                )
+            {
+                row["files"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|f| f["target"] != "none");
+                for (member, relative) in [
+                    ("payload/runtime/d3d9.dll", "SimCity/d3d9.dll"),
+                    (
+                        "payload/runtime/OpenSCP-map-runtime.ini",
+                        "SimCity/OpenSCP-map-runtime.ini",
+                    ),
+                ] {
+                    row["files"].as_array_mut().unwrap().push(serde_json::json!({
+                        "archive_path":member, "destination":source.join(relative),
+                        "sha256":"efbb0bd22e2fc1eec9a5d55648b078ba52fd398d40a2f9b43a84310eb763e8c0",
+                        "size":0, "target":"none"
+                    }));
+                }
+            }
+            for file in row["files"].as_array_mut().unwrap() {
+                let rel = Path::new(file["destination"].as_str().unwrap())
+                    .strip_prefix(&source)
+                    .unwrap()
+                    .to_owned();
+                copy(&rel);
+                let dst = game.join(rel);
+                if file["target"] == "none" && file["sha256"] != dawn_sdk::hash_file(&dst)? {
+                    stale += 1;
+                }
+                file["destination"] = serde_json::json!(dst);
+            }
+            fs::write(
+                game.join(".openscp/scmod").join(entry.file_name()),
+                serde_json::to_vec(&row).unwrap(),
+            )
+            .unwrap();
+        }
+        if external {
+            let dll = game.join("SimCity/d3d9.dll");
+            let hash = dawn_sdk::hash_file(&dll)?;
+            let modified = fs::metadata(&dll).unwrap().modified().unwrap();
+            let archive = library.join(
+                "89b34501dc6c381f0d28cc85729442e0bf9204d482c2daaba011662c3fe860f7/content.scmod",
+            );
+            let pkg = dawn_sdk::import_archive(&archive, &data_dir.join("scmod"))?;
+            let pins = data_dir.join("test-pins.json");
+            let mut review = RuntimeReview::isolated(pins.clone());
+            let failure = state
+                .install_scmod_reviewed(&pkg.archive_hash, &mut review)
+                .unwrap_err();
+            assert_eq!(review.existing_file(), Some(hash.as_str()), "{failure}");
+            assert_eq!(dawn_sdk::hash_file(&dll)?, hash);
+            // The standard catalog should recognize the actual pinned host DLL.
+            state.install_scmod_event(&pkg.archive_hash)?;
+            review.approve_pending();
+            state.install_scmod_reviewed(&pkg.archive_hash, &mut review)?;
+            assert!(!pins.exists());
+            assert_eq!(dawn_sdk::hash_file(&dll)?, hash);
+            assert_eq!(fs::metadata(&dll).unwrap().modified().unwrap(), modified);
+            assert!(dawn_sdk::sdk_archive_installed(
+                &target,
+                &pkg.id,
+                &pkg.archive_hash
+            ));
+            fs::remove_dir_all(game.parent().unwrap()).unwrap();
+            return Ok(());
+        }
+        assert!(stale >= 3);
+        let dll = game.join("SimCity/d3d9.dll");
+        let r6 = dawn_sdk::hash_file(&dll)?;
+        assert_eq!(
+            r6,
+            "d86c17de31f0c8db54900eb7721e0e34b52ba7d42ec7e8817182515db6a390af"
+        );
+        let panel = target.join("openscp-panel-runtime-v1.package");
+        let before = dawn_sdk::hash_file(&panel)?;
+        let index = dawn_sdk::load_library(&library);
+        let count = dawn_scp::read(&game).unwrap().installed.len();
+        for prefix in ["72f0b4c7", "2522ca8", "72f0b4c7"] {
+            let item = index
+                .iter()
+                .find(|p| p.archive_hash.starts_with(prefix))
+                .unwrap();
+            let pkg = dawn_sdk::import_archive(
+                &library.join(&item.archive_hash).join("content.scmod"),
+                &data_dir.join("scmod"),
+            )?;
+            eprintln!("updating {prefix} with {stale} original stale entries");
+            let event = state.install_scmod_event(&pkg.archive_hash)?;
+            if prefix == "72f0b4c7" && stale > 0 {
+                assert!(matches!(
+                    event.change,
+                    dawn_sdk::ModChange::Update { .. } | dawn_sdk::ModChange::Unchanged
+                ));
+            }
+            stale = 0;
+            assert_eq!(dawn_sdk::hash_file(&dll)?, r6);
+            assert_eq!(dawn_sdk::hash_file(&panel)?, before);
+            assert_eq!(dawn_scp::read(&game).unwrap().installed.len(), count);
+            let receipt = dawn_sdk::installed_receipt(&target, &pkg.id);
+            let row: serde_json::Value =
+                serde_json::from_slice(&fs::read(receipt).unwrap()).unwrap();
+            assert_eq!(row["sharedCapabilities"][0], "org.openscp.native-8k");
+            assert!(
+                row["files"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|f| f["target"] == "game-data")
+            );
+            assert!(dawn_sdk::sdk_archive_installed(
+                &target,
+                &pkg.id,
+                &pkg.archive_hash
+            ));
+        }
+        fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE and OPENSCP_LIBRARY"]
+    fn real_asset_map_graph() -> Result<(), String> {
+        check_real_install(
+            &[
+                "0eb9c54", "1213b99", "241b2fa", "2f2f76a", "8d191bf", "9f14535", "2522ca8",
+                "7e866fa", "2522ca8",
+            ],
+            false,
+        )
+    }
+
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE and OPENSCP_LIBRARY"]
+    fn real_asset_map_graph_reverse_without_panel() -> Result<(), String> {
+        check_real_install(&["7e866fa", "2522ca8", "7e866fa"], false)
+    }
+
+    #[test]
+    #[ignore = "requires the archived legacy map baseline and launcher in OPENSCP_ARCHIVE"]
+    fn real_asset_map_graph_legacy() -> Result<(), String> {
+        check_real_install(&["f8330a5", "241b2fa", "2522ca8"], true)
+    }
+
+    #[test]
+    #[ignore = "requires an isolated test copy of the stock game and R5/R8 archives"]
+    fn real_native_r8_direct_and_mixed() -> Result<(), String> {
+        check_real_install(&["89b34501", "2522ca8", "89b34501"], false)?;
+        check_real_install(&["2522ca8", "89b34501"], false)
+    }
+
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE and DAWN_TEST_8K with inert r20, r30 and changed archives"]
+    fn future_runtime_review_and_reuse() -> Result<(), String> {
+        let (mut state, game, target, data) = fixture_state();
+        let source =
+            PathBuf::from(std::env::var_os("OPENSCP_FIXTURE").unwrap()).join("SimCityData");
+        let fixtures = PathBuf::from(std::env::var_os("DAWN_TEST_8K").unwrap());
+        for name in [
+            "version_data.txt",
+            "SimCity_Game.package",
+            "SimCity_App.package",
+        ] {
+            fs::copy(source.join(name), target.join(name)).unwrap();
+        }
+        let dll = game.join("SimCity/d3d9.dll");
+        let pins = data.join("approvals.json");
+        for label in ["r20", "r30", "changed"] {
+            let pkg = dawn_sdk::import_archive(
+                &fixtures.join(format!("{label}.scmod")),
+                &data.join("scmod"),
+            )?;
+            let mut review = RuntimeReview::isolated(pins.clone());
+            let previous = fs::read(&dll).ok();
+            let error = state
+                .install_scmod_reviewed(&pkg.archive_hash, &mut review)
+                .unwrap_err();
+            assert_eq!(previous, fs::read(&dll).ok());
+            if label == "changed" {
+                assert!(
+                    review.pending.is_none() && error.contains("untrusted native runtime member"),
+                    "{error}"
+                );
+                continue;
+            }
+            let request = review.pending.clone().ok_or(error)?;
+            assert!(request.contract.ends_with(label));
+            if label == "r20" {
+                assert!(!pins.exists());
+            }
+            review.approve_pending();
+            state.install_scmod_reviewed(&pkg.archive_hash, &mut review)?;
+            assert_eq!(dawn_sdk::hash_file(&dll)?, request.sha256);
+            let mut reopened = RuntimeReview::isolated(pins.clone());
+            state.install_scmod_reviewed(&pkg.archive_hash, &mut reopened)?;
+            assert!(reopened.pending.is_none());
+        }
+        fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        Ok(())
+    }
+
+    fn check_real_install(prefixes: &[&str], legacy: bool) -> Result<(), String> {
+        let (mut state, game, target, data_dir) = fixture_state();
+        let source =
+            PathBuf::from(std::env::var_os("OPENSCP_FIXTURE").unwrap()).join("SimCityData");
+        let library = PathBuf::from(std::env::var_os("OPENSCP_LIBRARY").unwrap());
+        let index = dawn_sdk::load_library(&library);
+        for name in [
+            "version_data.txt",
+            "SimCity_Game.package",
+            "SimCity_App.package",
+        ] {
+            fs::copy(source.join(name), target.join(name)).unwrap();
+        }
+        if legacy {
+            let archive = PathBuf::from(std::env::var_os("OPENSCP_ARCHIVE").unwrap());
+            let base = "SimCity-HalfCoast-8192-Frontage-ec73512e.exe";
+            fs::create_dir(game.join("archive")).unwrap();
+            fs::copy(archive.join(base), game.join("archive").join(base)).unwrap();
+            fs::copy(
+                archive.join("000_LauncherTweak-c5069eb6.package"),
+                target.join("000_LauncherTweak.package"),
+            )
+            .unwrap();
+        }
+        let panel = target.join("openscp-panel-runtime-v1.package");
+        let initial = if prefixes.contains(&"241b2fa") {
+            fs::copy(source.join("openscp-panel-runtime-v1.package"), &panel).unwrap();
+            Some(dawn_sdk::hash_file(&panel)?)
+        } else {
+            None
+        };
+        let stock = game.join("SimCity/SimCity.exe");
+        let stock_hash = dawn_sdk::hash_file(&stock)?;
+        let mut shared_dll = None;
+        let mut r8 = false;
+        let targets = dawn_sdk::InstallTargets {
+            game_data: target.clone(),
+            saves: game.parent().unwrap().join("saves"),
+            updates: Default::default(),
+        };
+        let mut expected = std::collections::BTreeMap::new();
+        for &prefix in prefixes {
+            let item = index
+                .iter()
+                .find(|p| p.archive_hash.starts_with(prefix))
+                .unwrap();
+            eprintln!("install {prefix} {}", item.id);
+            let pkg = dawn_sdk::import_archive(
+                &library.join(&item.archive_hash).join("content.scmod"),
+                &data_dir.join("scmod"),
+            )?;
+            let event = state.install_scmod_event(&pkg.archive_hash)?;
+            if expected
+                .insert(pkg.id.clone(), pkg.archive_hash.clone())
+                .is_some()
+            {
+                assert!(matches!(event.change, dawn_sdk::ModChange::Unchanged));
+            }
+            if let Some(hash) = &initial {
+                assert_eq!(&dawn_sdk::hash_file(&panel)?, hash);
+            } else {
+                assert!(!panel.exists());
+            }
+            if !legacy {
+                assert_eq!(dawn_sdk::hash_file(&stock)?, stock_hash);
+                assert!(
+                    !game
+                        .join("SimCity/SimCity-HalfCoast-8192-Frontage.exe")
+                        .exists()
+                );
+                if matches!(prefix, "2522ca8" | "7e866fa" | "89b34501") {
+                    let env = pkg.extensions["org.openscp.native-8k"]["environment"]
+                        .as_u64()
+                        .unwrap();
+                    let ini =
+                        fs::read_to_string(game.join("SimCity/OpenSCP-map-runtime.ini")).unwrap();
+                    assert!(
+                        ini.to_ascii_lowercase()
+                            .contains(&format!("environment=0x{env:08x}")),
+                        "{ini}"
+                    );
+                    let dll = game.join("SimCity/d3d9.dll");
+                    assert!(dll.is_file());
+                    if prefix == "89b34501" && !r8 {
+                        shared_dll = None;
+                        r8 = true;
+                    }
+                    let expected_hash = if r8 {
+                        "2702b0ff88bbb8ea88f93a1404cf71a459ecbb6d1d4692686291c31c818fc0a8"
+                    } else {
+                        "efbb0bd22e2fc1eec9a5d55648b078ba52fd398d40a2f9b43a84310eb763e8c0"
+                    };
+                    assert_eq!(dawn_sdk::hash_file(&dll)?, expected_hash);
+                    let modified = fs::metadata(&dll).unwrap().modified().unwrap();
+                    assert_eq!(*shared_dll.get_or_insert(modified), modified);
+                }
+            }
+            let lock = dawn_sdk::manager::read_lock(&targets)?.unwrap();
+            assert_eq!(lock.packages.len(), expected.len());
+            let inventory = dawn_scp::read(&game).unwrap();
+            assert_eq!(inventory.installed.len(), expected.len());
+            for (id, hash) in &expected {
+                assert_eq!(&lock.packages[id].archive_sha256, hash);
+                assert!(dawn_sdk::sdk_archive_installed(&target, id, hash), "{id}");
+                assert!(
+                    inventory
+                        .installed
+                        .iter()
+                        .any(|m| &m.id == id && !m.files.is_empty())
+                );
+            }
+        }
+        fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        Ok(())
+    }
+
     #[test]
     fn registry_sdk_future_and_legacy_filter_install_names_match_host_inventory() {
         let Some(archives) = std::env::var_os("OPENSCP_COMPAT_SCMODS") else {
@@ -770,72 +1269,12 @@ mod tests {
         let archives: Vec<PathBuf> =
             serde_json::from_slice(archives.to_string_lossy().as_bytes()).unwrap();
         for archive in archives {
-            let root = PathBuf::from(std::env::var_os("TMP").unwrap()).join(format!(
-                "dawn-sdk-normal-entry-{}-{}",
-                std::process::id(),
-                platform::format::now_ms()
-            ));
-            let game = root.join("game");
-            let target = game.join("SimCityData");
-            let saves = root.join("saves");
-            let data_dir = root.join("data");
-            fs::create_dir_all(&target).unwrap();
-            fs::create_dir_all(game.join("SimCity")).unwrap();
-            fs::create_dir_all(&saves).unwrap();
-            fs::create_dir_all(&data_dir).unwrap();
-            fs::copy(
-                std::env::var_os("OPENSCP_STOCK_EXE").unwrap(),
-                game.join("SimCity/SimCity.exe"),
-            )
-            .unwrap();
-            let settings = Settings {
-                instances: vec![GameInstance {
-                    id: "test".into(),
-                    name: "Test".into(),
-                    game_root: game.to_string_lossy().into(),
-                    save_root: saves.to_string_lossy().into(),
-                    version_label: String::new(),
-                    icon: 0,
-                    custom_icon: None,
-                    save_identity: None,
-                }],
-                active_instance: Some("test".into()),
-                ..Default::default()
-            };
-            let scan = instances::scan_selected(&settings);
-            let (scp, native_mods, installed) = read_scp(&scan);
-            let (playsets, playset) = playsets::load_selected(&scan);
-            let settings_path = data_dir.join("settings.json");
-            let mut state = DawnState {
-                page: Page::Mods,
-                theme: Theme::resolve(settings.look, settings.accent),
-                settings,
-                scan,
-                notifications: NotificationCenter::load(&data_dir),
-                data_dir: data_dir.clone(),
-                settings_path: settings_path.clone(),
-                sdk: Sdk,
-                status: String::new(),
-                playset,
-                playsets,
-                scp,
-                native_mods,
-                installed,
-                library: vec![],
-                presentations: vec![],
-                toast: None,
-                store: SettingsStore::new(settings_path),
-            };
-
+            let (mut state, game, target, data_dir) = fixture_state();
             let package = dawn_sdk::import_archive(&archive, &data_dir.join("scmod")).unwrap();
-            state
-                .install_scmod_with_options(&package.archive_hash, true)
-                .unwrap();
+            state.install_scmod_event(&package.archive_hash).unwrap();
             assert!(state.remove_uninstalled_content(&package.id).is_err());
             let before = dawn_scp::read(&game).unwrap();
-            let event = state
-                .install_scmod_with_options(&package.archive_hash, true)
-                .unwrap();
+            let event = state.install_scmod_event(&package.archive_hash).unwrap();
             assert!(matches!(event.change, dawn_sdk::ModChange::Unchanged));
             assert_eq!(
                 before.playsets[0].members.len(),
@@ -855,9 +1294,7 @@ mod tests {
                 dawn_scp::write(&game, &inventory).unwrap();
                 let update =
                     dawn_sdk::import_archive(Path::new(&update), &data_dir.join("scmod")).unwrap();
-                let event = state
-                    .install_scmod_with_options(&update.archive_hash, true)
-                    .unwrap();
+                let event = state.install_scmod_event(&update.archive_hash).unwrap();
                 assert!(matches!(event.change, dawn_sdk::ModChange::Update { .. }));
                 let after = dawn_scp::read(&game).unwrap();
                 assert_eq!(
@@ -935,9 +1372,7 @@ mod tests {
                     .is_file()
             );
 
-            state
-                .install_scmod_with_options(&package.archive_hash, true)
-                .unwrap();
+            state.install_scmod_event(&package.archive_hash).unwrap();
             assert!(files.iter().all(|f| game.join(&f.install_path).is_file()));
         }
     }
@@ -994,5 +1429,229 @@ mod tests {
         fs::remove_file(&destination).unwrap();
         publish_staged(&stage, &target, &files, || Ok(())).unwrap();
         assert_eq!(fs::read(&destination).unwrap(), b"synthetic package");
+    }
+}
+
+// The SDK may merge a card into an existing provider. Synchronize the actual
+// committed bytes for all owners inside the SDK rollback boundary.
+fn sync_runtime_refs(
+    root: &Path,
+    installed: &mut [dawn_scp::InstalledMod],
+    id: &str,
+) -> Result<(), String> {
+    let Some(current) = installed.iter().find(|m| m.id == id) else {
+        return Ok(());
+    };
+    let mut hashes = std::collections::BTreeMap::new();
+    for file in &current.runtime_files {
+        let path = root.join(&file.install_path);
+        if path.is_file() {
+            hashes.insert(file.install_path.clone(), dawn_sdk::hash_file(&path)?);
+        }
+    }
+    for module in installed {
+        if module.id == id {
+            module
+                .runtime_files
+                .retain(|f| hashes.contains_key(&f.install_path));
+        }
+        for file in &mut module.runtime_files {
+            if let Some(hash) = hashes.get(&file.install_path) {
+                file.sha256.clone_from(hash);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Resolve references independently of which archive supplied the provider.
+/// The SDK commit callback fills in the deployed hashes before publication.
+fn runtime_references(
+    package: &dawn_sdk::ImportedMod,
+    root: &Path,
+    installed: &[dawn_scp::InstalledMod],
+) -> Vec<dawn_scp::ScpFile> {
+    dawn_sdk::PROVIDERS
+        .iter()
+        .filter_map(|&(id, path)| {
+            let requested = package.requires.iter().any(|dep| dep.id == id)
+                || (id == "org.openscp.native-8k" && package.extensions.contains_key(id));
+            if !requested {
+                return None;
+            }
+            let existing = installed
+                .iter()
+                .flat_map(|m| &m.runtime_files)
+                .find(|file| file.install_path == path);
+            // Pre-existing files owned outside Dawn remain external across reinstalls.
+            let external = root.join(path).exists()
+                && existing.is_none_or(|file| file.role == "external-runtime");
+            let name = path.rsplit('/').next()?;
+            Some(dawn_scp::ScpFile {
+                release_path: format!("payload/runtime/{name}"),
+                install_name: name.into(),
+                install_path: path.into(),
+                sha256: String::new(),
+                size: 0,
+                kind: "bundled-runtime".into(),
+                role: if external {
+                    "external-runtime"
+                } else {
+                    "shared-runtime"
+                }
+                .into(),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod runtime_lifecycle_tests {
+    use super::*;
+    #[test]
+    fn shared_runtime_uninstall_preserves_other_owner_then_removes_last_reference() {
+        let root = std::env::temp_dir().join(format!(
+            "dawn-runtime-{}-{}",
+            std::process::id(),
+            platform::format::now_ms()
+        ));
+        let game = root.join("game");
+        let data = game.join("SimCityData");
+        let saves = root.join("saves");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&saves).unwrap();
+        let runtime = data.join("openscp-panel-runtime-v1.package");
+        fs::write(&runtime, b"synthetic runtime").unwrap();
+        let hash = dawn_sdk::hash_file(&runtime).unwrap();
+        let package: dawn_sdk::ImportedMod=serde_json::from_value(serde_json::json!({
+            "id":"org.dawn.a","version":"1.0.0","name":{},"kinds":["building"],"archive_hash":"a".repeat(64),
+            "files":[],"presentation":{"description":{},"authors":[],"license":null,"avatar":null,"gallery":[]},"requires":[],"optional":[],"conflicts":[],"platforms":["windows-x86"],
+            "build_ids":[],"products":[],"has_save_payloads":false,
+            "extensions":{"org.openscp.bundled-runtime":{"version":1,"runtime":null,
+                "ui":[{"name":"openscp-panel-runtime-v1.package","sha256":hash,"candidate":"payload/runtime/panel"}]}}
+        })).unwrap();
+        assert!(runtime_references(&package, &game, &[]).is_empty());
+        let mut package = package;
+        package.requires.push(dawn_sdk::Requirement {
+            id: "org.openscp.panel-runtime".into(),
+            version: ">=1.0.0 <2.0.0".into(),
+        });
+        package.extensions.clear();
+        let mut refs = runtime_references(&package, &game, &[]);
+        assert_eq!(refs[0].role, "external-runtime");
+        refs[0].role = "shared-runtime".into();
+        refs[0].sha256 = hash;
+        let exe = game.join("SimCity/SimCity-HalfCoast-8192-Frontage.exe");
+        fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        fs::write(&exe, b"synthetic runtime").unwrap();
+        let receipt = game.join(".openscp-map-runtime.json");
+        fs::write(&receipt, b"synthetic receipt").unwrap();
+        let mut executable = refs[0].clone();
+        executable.install_name = "SimCity-HalfCoast-8192-Frontage.exe".into();
+        executable.install_path = "SimCity/SimCity-HalfCoast-8192-Frontage.exe".into();
+        refs.push(executable);
+        let mut modules: Vec<dawn_scp::InstalledMod> = (0..20)
+            .map(|index| {
+                serde_json::from_value(serde_json::json!({
+                    "id":format!("org.dawn.provider-user{index}"),
+                    "version":"1.0.0","origin":"scmod","runtime_files":refs
+                }))
+                .unwrap()
+            })
+            .collect();
+        for index in 0..80 {
+            let name = format!("plain{index}.package");
+            let mut file = refs[0].clone();
+            file.install_path = format!("SimCityData/{name}");
+            file.install_name = name;
+            file.role = "building-main".into();
+            file.kind = "dbpf-package".into();
+            fs::write(game.join(&file.install_path), b"synthetic runtime").unwrap();
+            modules.push(
+                serde_json::from_value(serde_json::json!({
+                    "id":format!("org.dawn.plain{index}"),
+                    "version":"1.0.0","origin":"scmod","files":[file]
+                }))
+                .unwrap(),
+            );
+        }
+        assert_eq!(
+            runtime_references(&package, &game, &modules)[0].role,
+            "shared-runtime"
+        );
+        let snapshot = dawn_scp::ScpSnapshot {
+            generated_at_ms: 0,
+            game: dawn_scp::ScpGame {
+                id: "simcity-2013".into(),
+                data_dir: "SimCityData".into(),
+                build_id: None,
+                products: vec![],
+            },
+            active_playset: None,
+            package_set_hash: dawn_scp::empty_package_set_hash(),
+            installed: modules,
+            playsets: vec![],
+        };
+        dawn_scp::write(&game, &snapshot).unwrap();
+        let settings = Settings {
+            instances: vec![GameInstance {
+                id: "test".into(),
+                name: "Test".into(),
+                game_root: game.to_string_lossy().into(),
+                save_root: saves.to_string_lossy().into(),
+                version_label: String::new(),
+                icon: 0,
+                custom_icon: None,
+                save_identity: None,
+            }],
+            active_instance: Some("test".into()),
+            ..Default::default()
+        };
+        let store = SettingsStore::new(root.join("settings.json"));
+        let mut state = DawnState {
+            page: Page::Mods,
+            theme: Theme::resolve(settings.look, settings.accent),
+            scan: instances::scan_selected(&settings),
+            settings,
+            data_dir: root.join("data"),
+            settings_path: store.path().to_path_buf(),
+            sdk: Sdk,
+            status: String::new(),
+            playset: Default::default(),
+            playsets: vec![],
+            scp: ScpUiStatus::Missing,
+            native_mods: vec![],
+            installed: vec![],
+            library: vec![],
+            presentations: vec![],
+            toast: None,
+            notifications: Default::default(),
+            store,
+        };
+        let changed = game.join("SimCityData/plain0.package");
+        fs::write(&changed, b"edited").unwrap();
+        let error = state.uninstall_mod("org.dawn.plain0").unwrap_err();
+        assert!(
+            error.contains("org.dawn.plain0") && error.contains("plain0.package"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&changed).unwrap(), b"edited");
+        fs::write(&changed, b"synthetic runtime").unwrap();
+        for index in 0..19 {
+            state
+                .uninstall_mod(&format!("org.dawn.provider-user{index}"))
+                .unwrap();
+            assert!(runtime.is_file() && exe.is_file() && receipt.is_file());
+        }
+        state.uninstall_mod("org.dawn.provider-user19").unwrap();
+        assert!(!runtime.exists());
+        assert!(!exe.exists() && !receipt.exists());
+        let remaining = dawn_scp::read(&game).unwrap();
+        assert_eq!(remaining.installed.len(), 80);
+        assert!(
+            remaining.installed.iter().all(
+                |m| m.runtime_files.is_empty() && game.join(&m.files[0].install_path).is_file()
+            )
+        );
     }
 }

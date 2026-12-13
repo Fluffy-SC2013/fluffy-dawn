@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, time::Duration};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaunchEvent {
     Waiting,
+    Delayed,
+    DetectionFailed,
     Running,
     Unknown,
     Exited,
@@ -16,6 +18,7 @@ struct Session {
     requested: Option<Duration>,
     running_since: Option<Duration>,
     confirmed: bool,
+    warned: bool,
     absent_since: Option<Duration>,
 }
 #[derive(Default)]
@@ -39,6 +42,27 @@ impl LaunchStatus {
     }
     pub fn observe(&mut self, id: &str, state: Option<ProcessState>, at: Duration) -> LaunchEvent {
         let session = self.sessions.entry(id.into()).or_default();
+        if !session.confirmed
+            && let Some(start) = session.requested
+        {
+            let elapsed = at.saturating_sub(start);
+            if elapsed >= Duration::from_secs(180) && state != Some(ProcessState::Running) {
+                self.sessions.remove(id);
+                return if state == Some(ProcessState::NotRunning) {
+                    LaunchEvent::TimedOut
+                } else {
+                    LaunchEvent::DetectionFailed
+                };
+            }
+            if elapsed >= Duration::from_secs(12)
+                && !session.warned
+                && state != Some(ProcessState::Running)
+            {
+                session.warned = true;
+                session.running_since = None;
+                return LaunchEvent::Delayed;
+            }
+        }
         match state {
             Some(ProcessState::Running) => {
                 session.absent_since = None;
@@ -47,7 +71,11 @@ impl LaunchStatus {
                 if at.saturating_sub(since) >= Duration::from_secs(4) {
                     session.confirmed = true;
                 }
-                LaunchEvent::Running
+                if session.confirmed {
+                    LaunchEvent::Running
+                } else {
+                    LaunchEvent::Waiting
+                }
             }
             Some(ProcessState::NotRunning) => {
                 session.running_since = None;
@@ -58,13 +86,8 @@ impl LaunchStatus {
                     }
                     self.sessions.remove(id);
                     LaunchEvent::Exited
-                } else if let Some(requested) = session.requested {
-                    if at.saturating_sub(requested) >= Duration::from_secs(180) {
-                        self.sessions.remove(id);
-                        LaunchEvent::TimedOut
-                    } else {
-                        LaunchEvent::Waiting
-                    }
+                } else if session.requested.is_some() {
+                    LaunchEvent::Waiting
                 } else {
                     LaunchEvent::Idle
                 }
@@ -93,13 +116,13 @@ mod tests {
         );
         assert_eq!(
             status.observe("a", Some(ProcessState::Running), at(4)),
-            LaunchEvent::Running
+            LaunchEvent::Waiting
         );
         assert_eq!(
             status.observe("a", Some(ProcessState::NotRunning), at(6)),
             LaunchEvent::Waiting
         );
-        assert_eq!(status.observe("a", None, at(40)), LaunchEvent::Unknown);
+        assert_eq!(status.observe("a", None, at(40)), LaunchEvent::Delayed);
         assert_eq!(
             status.observe("a", Some(ProcessState::NotRunning), at(90)),
             LaunchEvent::Waiting
@@ -121,6 +144,18 @@ mod tests {
             status.observe("a", Some(ProcessState::NotRunning), at(116)),
             LaunchEvent::Idle
         );
+    }
+    #[test]
+    fn failed_detection_cannot_wait_forever() {
+        let mut status = LaunchStatus::default();
+        status.requested("a".into(), at(0));
+        assert_eq!(status.observe("a", None, at(12)), LaunchEvent::Delayed);
+        assert_eq!(status.observe("a", None, at(14)), LaunchEvent::Unknown);
+        assert_eq!(
+            status.observe("a", None, at(180)),
+            LaunchEvent::DetectionFailed
+        );
+        assert!(!status.waiting("a"));
     }
     #[test]
     fn timeout_is_distinct_from_exit_and_instances_are_independent() {

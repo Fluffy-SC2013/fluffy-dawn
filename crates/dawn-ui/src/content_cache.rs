@@ -2,19 +2,19 @@ use super::*;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
-    rc::Rc,
+    sync::Arc,
 };
 
 #[derive(Default)]
 pub(super) struct ContentCache {
     key: String,
-    items: Rc<Vec<catalog::ContentItem>>,
+    pub(super) items: Arc<Vec<catalog::ContentItem>>,
     media: BTreeMap<(String, String), Option<PathBuf>>,
     deployed: BTreeSet<String>,
 }
 
 impl DawnAppView {
-    pub(super) fn cached_content_catalog(&self) -> Rc<Vec<catalog::ContentItem>> {
+    pub(super) fn prepare_catalog(&mut self, cx: &mut Context<Self>) -> bool {
         // Only in-memory identities here: no filesystem access on animation frames.
         let key = format!(
             "{}|{:?}|{}|{:?}|{:?}",
@@ -28,11 +28,17 @@ impl DawnAppView {
                 .map(|p| &p.archive_hash)
                 .collect::<Vec<_>>()
         );
-        let mut cache = self.content_cache.borrow_mut();
-        if cache.key != key {
-            let items = self.state.content_catalog();
-            cache.media.clear();
-            cache.deployed.clear();
+        if self.content_cache.borrow().key == key {
+            return true;
+        }
+        if self.pending_catalog.as_ref() == Some(&key) {
+            return false;
+        }
+        self.pending_catalog = Some(key.clone());
+        let state = self.state.clone();
+        let task = cx.background_executor().spawn(async move {
+            let items = state.content_catalog();
+            let mut cache = ContentCache::default();
             for item in &items {
                 for media in item
                     .presentation
@@ -42,10 +48,10 @@ impl DawnAppView {
                 {
                     cache.media.insert(
                         (item.id.clone(), media.path.clone()),
-                        self.state.content_item_media(item, media),
+                        state.content_item_media(item, media),
                     );
                 }
-                if let (Some(hash), Some(game)) = (&item.archive_hash, self.state.game()) {
+                if let (Some(hash), Some(game)) = (&item.archive_hash, state.game()) {
                     if dawn_sdk::sdk_archive_installed(
                         std::path::Path::new(&game.data_dir),
                         &item.id,
@@ -55,10 +61,23 @@ impl DawnAppView {
                     }
                 }
             }
-            cache.items = Rc::new(items);
+
+            cache.items = Arc::new(items);
             cache.key = key;
-        }
-        cache.items.clone()
+            cache
+        });
+        cx.spawn(async move |this, cx| {
+            let cache = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.pending_catalog.as_ref() == Some(&cache.key) {
+                    this.pending_catalog = None;
+                    this.content_cache.replace(cache);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        false
     }
     pub(super) fn cached_content_media(
         &self,

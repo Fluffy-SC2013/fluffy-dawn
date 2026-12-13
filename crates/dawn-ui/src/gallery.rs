@@ -139,6 +139,7 @@ impl DawnAppView {
         self.notifications_open = false;
         self.gallery = None;
         self.uninstall_confirmation = None;
+        self.launch_confirmation = None;
         self.instance_form = None;
         self.playset_form = None;
         self.modal_closing = false;
@@ -258,7 +259,7 @@ impl DawnAppView {
                     .min_w_0()
                     .text_center()
                     .text_size(px(13.))
-                    .child(image.caption.localized()),
+                    .wrapped_text(image.caption.localized()),
             )
             .child(
                 secondary_button(&self.state.theme, tr("下一张"))
@@ -556,7 +557,7 @@ pub(super) fn modal_backdrop() -> Div {
         .absolute()
         .inset_0()
         .bg(gpui::rgba(0x00000090))
-        .backdrop_blur(px(3.))
+        .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(3.)))
         .flex()
         .items_center()
         .justify_center()

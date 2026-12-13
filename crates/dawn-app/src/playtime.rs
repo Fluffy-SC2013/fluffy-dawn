@@ -1,4 +1,4 @@
-//! Only launcher-owned process lifetimes contribute to persisted play time.
+//! Persist confirmed SDK installation-scoped observation time; launch PID ownership is separate.
 #[cfg(test)]
 use dawn_sdk::GameProcess;
 use dawn_sdk::{PlayTimeTracker, ProcessSnapshot, ProcessState};
@@ -102,42 +102,42 @@ impl Playtime {
     pub fn observe(&mut self, instance: &str, snapshot: Option<&ProcessSnapshot>, at: Duration) {
         let state = snapshot.map_or(ProcessState::Unknown, |s| s.state);
         self.states.insert(instance.into(), state);
-        let Some(owned) = self.history.owned.get_mut(instance) else {
-            return;
-        };
-        let process = snapshot
-            .and_then(|s| {
+        // The SDK scanner has already scoped these identities to this installation.
+        // EA may hand off to a new PID, so the spawn PID must not gate accounting.
+        let mut ownership_changed = false;
+        let mut discard_owner = false;
+        if let Some(owned) = self.history.owned.get_mut(instance) {
+            let process = snapshot.and_then(|s| {
                 s.processes.iter().find(|p| {
                     p.pid == owned.pid
                         && p.executable == owned.executable
-                        && match owned.started_ms {
-                            Some(start) => start == p.started_unix_ms,
-                            None => p.started_unix_ms >= owned.launched_ms.saturating_sub(2000),
-                        }
+                        && owned.started_ms.map_or(
+                            p.started_unix_ms >= owned.launched_ms.saturating_sub(2000),
+                            |start| start == p.started_unix_ms,
+                        )
                 })
-            })
-            .cloned();
-        if let Some(p) = &process {
-            owned.started_ms = Some(p.started_unix_ms);
+            });
+            if let Some(process) = process {
+                if owned.started_ms != Some(process.started_unix_ms) {
+                    owned.started_ms = Some(process.started_unix_ms);
+                    ownership_changed = true;
+                }
+            } else if state != ProcessState::Unknown
+                && !snapshot.is_some_and(|s| s.unresolved_pids.contains(&owned.pid))
+            {
+                discard_owner = true;
+            }
         }
-        let owned_state = if process.is_none()
-            && snapshot.is_some_and(|s| s.unresolved_pids.contains(&owned.pid))
-        {
-            ProcessState::Unknown
-        } else {
-            state
-        };
-        let filtered = ProcessSnapshot {
-            state: owned_state,
-            processes: process.into_iter().collect(),
-            unresolved_pids: vec![],
-        };
+        if discard_owner {
+            self.history.owned.remove(instance);
+            ownership_changed = true;
+        }
         let tracker = self
             .trackers
             .entry(instance.into())
             .or_insert_with(|| PlayTimeTracker::new(Duration::from_secs(60)));
         let before = tracker.observed_running;
-        if tracker.observe(at, snapshot.map(|_| &filtered)).is_err() {
+        if tracker.observe(at, snapshot).is_err() {
             return;
         }
         let added = tracker
@@ -149,12 +149,12 @@ impl Playtime {
             let total = self.history.totals_ms.entry(instance.into()).or_default();
             *total = total.saturating_add(added);
         }
-        // Unknown is not stopped. Never adopt a different PID or reused PID.
-        if owned_state != ProcessState::Unknown && filtered.processes.is_empty() {
-            self.history.owned.remove(instance);
+        if state == ProcessState::NotRunning {
             self.trackers.remove(instance);
         }
-        self.save();
+        if added > 0 || ownership_changed {
+            self.save();
+        }
     }
     fn save(&mut self) {
         // Preserve unreadable history for recovery rather than replacing it with zeros.
@@ -190,7 +190,7 @@ mod tests {
         }
     }
     #[test]
-    fn only_owned_identity_is_counted_and_totals_survive_restart() {
+    fn confirmed_installation_time_survives_restart_without_backfilling() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tmp/playtime-tests")
             .join(format!(
@@ -203,7 +203,7 @@ mod tests {
         let game = snapshot(42, 1000, &exe);
         time.observe("external", Some(&game), Duration::ZERO);
         time.observe("external", Some(&game), Duration::from_secs(10));
-        assert_eq!(time.total_ms("external"), 0);
+        assert_eq!(time.total_ms("external"), 10_000);
         time.launched("a".into(), exe.clone(), 42, 1000);
         time.observe("a", Some(&game), Duration::ZERO);
         time.observe("a", Some(&game), Duration::from_secs(10));
@@ -256,6 +256,76 @@ mod tests {
         assert!(!time.owned("a"));
         assert_eq!(time.total_ms("a"), 10_000);
         assert!(time.owned("b"));
+    }
+    #[test]
+    fn ea_handoff_counts_new_verified_pid_after_launcher_disappears() {
+        let dir = std::env::temp_dir().join(format!(
+            "dawn-handoff-{}-{}",
+            std::process::id(),
+            super::super::platform::format::now_ms()
+        ));
+        let exe = dir.join("retail/SimCity.exe");
+        let mut time = Playtime::load(&dir);
+        time.launched("retail".into(), exe.clone(), 1, 1000);
+        let stopped = ProcessSnapshot {
+            state: ProcessState::NotRunning,
+            processes: vec![],
+            unresolved_pids: vec![],
+        };
+        time.observe("retail", Some(&stopped), Duration::ZERO);
+        assert!(!time.owned("retail"));
+        let game = snapshot(99, 50_000, &exe);
+        time.observe("retail", Some(&game), Duration::from_secs(50));
+        assert_eq!(time.total_ms("retail"), 0);
+        time.observe("retail", Some(&game), Duration::from_secs(60));
+        assert_eq!(time.total_ms("retail"), 10_000);
+        assert_eq!(time.session_ms("retail"), 10_000);
+        assert_eq!(time.total_ms("offline"), 0);
+        // Unknown scans and PID reuse cannot bridge an unverified interval.
+        time.observe("retail", None, Duration::from_secs(70));
+        time.observe("retail", Some(&game), Duration::from_secs(80));
+        assert_eq!(time.total_ms("retail"), 10_000);
+        let reused = snapshot(99, 90_000, &exe);
+        time.observe("retail", Some(&reused), Duration::from_secs(90));
+        assert_eq!(time.total_ms("retail"), 10_000);
+        time.observe("retail", Some(&reused), Duration::from_secs(100));
+        assert_eq!(time.total_ms("retail"), 20_000);
+        time.observe("retail", Some(&stopped), Duration::from_secs(110));
+        time.observe("retail", Some(&stopped), Duration::from_secs(120));
+        assert_eq!(time.total_ms("retail"), 20_000);
+        assert_eq!(Playtime::load(&dir).total_ms("retail"), 20_000);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn optional_live_installation_observation_accrues_in_temporary_history() {
+        let Some(root) = std::env::var_os("DAWN_LIVE_PLAYTIME_ROOT") else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!(
+            "dawn-live-playtime-{}-{}",
+            std::process::id(),
+            super::super::platform::format::now_ms()
+        ));
+        let mut time = Playtime::load(&dir);
+        let start = Instant::now();
+        let first = dawn_sdk::scan_installation_process(Path::new(&root)).unwrap();
+        assert_eq!(
+            first.state,
+            ProcessState::Running,
+            "Live game must be running for this opt-in check"
+        );
+        time.observe("live", Some(&first), start.elapsed());
+        std::thread::sleep(Duration::from_secs(2));
+        let second = dawn_sdk::scan_installation_process(Path::new(&root)).unwrap();
+        assert_eq!(second.state, ProcessState::Running);
+        time.observe("live", Some(&second), start.elapsed());
+        assert!(
+            time.total_ms("live") >= 2000,
+            "Stable verified game must accrue observed time"
+        );
+        println!("confirmed observed runtime: {} ms", time.total_ms("live"));
+        assert_eq!(Playtime::load(&dir).total_ms("live"), time.total_ms("live"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn invalid_history_is_not_overwritten() {

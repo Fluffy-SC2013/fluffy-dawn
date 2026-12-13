@@ -23,8 +23,14 @@ try {
     }
     $metadata = & cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw 'Could not read Cargo package metadata' }
-    $productVersion = ($metadata.packages | Where-Object name -eq 'dawn').version
-    if ($productVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'MSI requires a three-part numeric product version' }
+    $releaseVersion = ($metadata.packages | Where-Object name -eq 'dawn').version
+    if ($releaseVersion -notmatch '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-[0-9A-Za-z.-]+)?$') {
+        throw 'Expected a three-part release version with an optional prerelease suffix'
+    }
+    $productVersion = "$($Matches.major).$($Matches.minor).$($Matches.patch)"
+    if ([int]$Matches.major -gt 255 -or [int]$Matches.minor -gt 255 -or [int]$Matches.patch -gt 65535) {
+        throw 'MSI version fields exceed Windows Installer limits'
+    }
     if (-not $WixBin) {
         $WixBin = Join-Path $projectRoot 'target\tools\wix-3.14.1'
         $archivePath = Join-Path $projectRoot 'target\tools\wix314-binaries.zip'
@@ -75,20 +81,20 @@ try {
         $resolvedSddl = $sddl.Replace('<[%USERDOMAIN]\[%USERNAME]>', $sid)
         $null = New-Object System.Security.AccessControl.RawSecurityDescriptor($resolvedSddl)
     }
-    # Remove only previous DAWN deliverables; leave build/tool directories intact.
+    # Replace only this culture's previous deliverables; preserve the other language.
     Get-ChildItem -LiteralPath $packageOutputDir -File | Where-Object {
-        $_.Name -like 'DAWN-*.msi' -or
-        $_.Name -like 'DAWN-*.msi.sha256' -or
-        $_.Name -like 'DAWN-*.wixpdb'
+        $_.Name -like "DAWN-*-x64-$Culture*.msi" -or
+        $_.Name -like "DAWN-*-x64-$Culture*.msi.sha256" -or
+        $_.Name -like "DAWN-*-x64-$Culture*.wixpdb"
     } | ForEach-Object {
         Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
     }
     $objectPath = Join-Path $packageBuildDir "dawn-$Culture.wixobj"
     $revisionSuffix = if ($PackageRevision) { "-$PackageRevision" } else { '' }
-    $outputPath = Join-Path $packageOutputDir "DAWN-$productVersion-x64-$Culture$revisionSuffix.msi"
+    $outputPath = Join-Path $packageOutputDir "DAWN-$releaseVersion-x64-$Culture$revisionSuffix.msi"
     & (Join-Path $WixBin 'candle.exe') -nologo -arch x64 `
         "-dProjectRoot=$projectRoot" "-dReleaseDir=$releaseDir" `
-        "-dProductVersion=$productVersion" "-dProductLanguage=$productLanguage" "-dProductCodepage=$productCodepage" "-dLicenseRtf=$licenseRtf" "-dRuntimeDll=$VCRuntimeDll" `
+        "-dProductVersion=$productVersion" "-dReleaseVersion=$releaseVersion" "-dProductLanguage=$productLanguage" "-dProductCodepage=$productCodepage" "-dLicenseRtf=$licenseRtf" "-dRuntimeDll=$VCRuntimeDll" `
         -out $objectPath (Join-Path $projectRoot 'packaging\windows\dawn.wxs')
     if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed' }
     & (Join-Path $WixBin 'light.exe') -nologo `
