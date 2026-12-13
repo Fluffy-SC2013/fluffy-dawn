@@ -43,7 +43,7 @@ pub fn resolve_save_context(
     }
 }
 
-/// Display only classified, populated identities; labels come from SDK-parsed
+/// Display populated identities even when the edition is unknown; labels come from SDK-parsed
 /// regional creator metadata, never from the hexadecimal folder spelling.
 pub fn known_save_identities(
     exe: &Path,
@@ -62,9 +62,10 @@ pub fn known_save_identities(
         .groups
         .into_iter()
         .filter_map(|group| {
-            let policy = match group.edition? {
-                LocalEdition::Razor1911 => "1911",
-                LocalEdition::Other => "other",
+            let policy = match group.edition {
+                Some(LocalEdition::Razor1911) => "1911",
+                Some(LocalEdition::Other) => "other",
+                None => "",
             };
             let group_id = group.candidate.group.as_str().to_owned();
             let Resolution::Resolved(context) = instance
@@ -77,7 +78,7 @@ pub fn known_save_identities(
                 return None;
             };
             let catalog = context.scan(ScanLimits::default()).ok()?;
-            let names: std::collections::BTreeSet<_> = catalog
+            let mut names: std::collections::BTreeSet<_> = catalog
                 .regions
                 .iter()
                 .flat_map(|r| {
@@ -96,6 +97,16 @@ pub fn known_save_identities(
                 .filter(|n| !n.trim().is_empty())
                 .map(str::to_owned)
                 .collect();
+            if names.is_empty() {
+                names.extend(
+                    catalog
+                        .regions
+                        .iter()
+                        .filter_map(|region| region.summary.original.get("name")?.as_str())
+                        .filter(|name| !name.trim().is_empty())
+                        .map(str::to_owned),
+                );
+            }
             if names.is_empty() {
                 return None;
             }
@@ -162,6 +173,24 @@ mod tests {
         );
         assert!(a.launch_city(city, Default::default()).is_err());
         assert!(resolve_save_context(&exe, &data, &games, Some("3333333333333333")).is_err());
+        // A populated save without a recognized creator still needs a visible choice.
+        let misc = games.join("2222222222222222/1/misc");
+        std::fs::create_dir_all(&misc).unwrap();
+        std::fs::write(
+            misc.join("MetaData"),
+            serde_json::to_vec(&serde_json::json!({
+                "id": 1, "boxId": 200, "name": "Community Region",
+                "boxes":[{"type":"CITY","id":4,"uid":456,"ticks":23}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let identities = known_save_identities(&exe, &data, &games);
+        assert!(
+            identities
+                .iter()
+                .any(|(group, name, _)| group == "2222222222222222" && name == "Community Region")
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

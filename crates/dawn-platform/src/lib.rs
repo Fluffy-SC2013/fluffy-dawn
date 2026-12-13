@@ -2,7 +2,7 @@
 
 pub mod format;
 mod game;
-pub use game::installation_executable;
+pub use game::{installation_build, installation_executable, installation_products};
 mod packages;
 mod paths;
 mod saves;

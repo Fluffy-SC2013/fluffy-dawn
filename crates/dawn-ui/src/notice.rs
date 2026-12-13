@@ -10,8 +10,51 @@ pub(super) struct Notice {
 
 fn reason(raw: &str) -> Option<&'static str> {
     let first = raw.lines().next()?.trim();
+    if first.starts_with("Unrecognized SimCity/d3d9.dll") {
+        return Some("地图和已有画面插件使用同一个文件。请重新安装并选择如何处理。");
+    }
+    match first.split(':').next()? {
+        "graphics_file_changed" => return Some("原来的画面插件已变化，请重新点击安装。"),
+        "graphics_backup_invalid" => {
+            return Some("画面插件的备份缺失或已变化。请恢复原备份后重试。");
+        }
+        "graphics_backup_failed" => {
+            return Some("无法备份画面插件。请检查磁盘空间和写入权限，或选择保留原文件。");
+        }
+        "graphics_restore_failed" => return Some("无法恢复画面插件，请关闭游戏和画面工具后重试。"),
+        "Existing OpenSCP-map-runtime.ini has unknown settings" => {
+            return Some(
+                "游戏中已有自定义地图配置。请先备份并移出 OpenSCP-map-runtime.ini，再重试。",
+            );
+        }
+        "Native destination already owned by different bytes" => {
+            return Some("安装位置已有同名模组文件。请先备份并移出冲突文件。");
+        }
+        "Installed package changed" => {
+            return Some("已安装的模组文件被修改过。请先备份并恢复原文件。");
+        }
+        "launch.game_running" => return Some("检测到 SimCity 正在运行，请退出游戏后重试。"),
+        "launch.process_identity_unknown" => {
+            return Some("未能确认当前游戏是否已退出。请稍后重试，或在通知详情中查看程序名。");
+        }
+        "launch.scan_failed" => return Some("暂时无法读取游戏状态，请稍后再试。"),
+        "launch.invalid_installation" => return Some("请在「游戏设置」里重新选择游戏安装文件夹。"),
+        "Mod 文件已被修改，无法安全卸载" => {
+            return Some("模组文件已被修改。请先备份，再恢复原文件后卸载。");
+        }
+        "未找到该原生 package 记录" => return Some("找不到安装记录，请重新扫描模组。"),
+        _ => {}
+    }
     if first.starts_with("game_incompatible:") || first.starts_with("game-incompatible:") {
-        return Some("模组与当前游戏不兼容，请核对游戏版本和所需资料片。");
+        return Some(match first.split(':').nth(1).map(str::trim) {
+            Some("unknown_build") => {
+                "这个模组要求指定的游戏版本。未能识别当前版本，请检查游戏安装文件夹。"
+            }
+            Some("build") => "这个模组不支持当前游戏版本，请选择匹配的模组版本。",
+            Some("product") => "没有找到模组所需的资料片，请检查是否已安装。",
+            Some("platform") => "这个模组不支持当前游戏平台。",
+            _ => "模组与当前游戏不兼容，请核对游戏版本和所需资料片。",
+        });
     }
     if first.starts_with("游戏刚打开就异常退出") {
         return Some("游戏刚打开就退出了，请用原来的快捷方式试一次。");
@@ -20,7 +63,7 @@ fn reason(raw: &str) -> Option<&'static str> {
         return Some("没有权限打开文件，请检查文件夹权限。");
     }
     if first.contains("os error 32)") || first.contains("os error 33)") {
-        return Some("文件正被占用，请关闭游戏后重试。");
+        return Some("文件正被占用，请关闭使用它的程序后重试。");
     }
     if first.contains("os error 2)") || first.contains("os error 3)") {
         return Some("找不到文件，请检查文件位置后重试。");
@@ -35,9 +78,6 @@ fn reason(raw: &str) -> Option<&'static str> {
         "registry_changed" | "invalid_lock" => "模组安装记录已变化，请重新扫描。",
         "Another content operation is in progress" => "正在更新游戏文件，请稍后再试。",
         "上次安装被中断，请重试" => "上次安装中断了，请重新安装。",
-        "无法确认这个版本的游戏文件是否完整。请检查 SimCity 文件夹里的 1911.dll，或修复游戏。" => {
-            "无法确认游戏文件是否完整，请修复游戏后重试。"
-        }
         _ => return None,
     })
 }
@@ -88,7 +128,7 @@ pub(super) fn summarize(level: ToastLevel, title: &str, data: &str) -> Notice {
     let (heading, hint) = match title {
         "设置未能保存，请重试" => ("设置未能保存，请重试", "请检查文件夹是否可以读写。"),
         "SCMOD 安装失败" | "无法安装原生 package" => {
-            ("模组安装失败", "请检查模组是否完整，再重新安装。")
+            ("模组安装失败", "请查看通知详情，确认安装失败的原因。")
         }
         "SCMOD 导入失败" => ("模组导入失败", "请重新下载模组文件后再导入。"),
         "仅支持 .scmod 和 .package" => ("无法导入这个文件", "请选择 .scmod 或 .package 文件。"),
@@ -104,7 +144,7 @@ pub(super) fn summarize(level: ToastLevel, title: &str, data: &str) -> Notice {
         "SCMOD 已是当前修订" => ("无需更新", "已安装的版本和导入的版本相同。"),
         "正在安装 SCMOD" => ("正在安装模组", "正在检查游戏文件，请稍候。"),
         "正在校验…" => ("正在检查文件", "请稍后重试"),
-        "卸载失败" => ("模组卸载失败", "请关闭游戏后再试。"),
+        "卸载失败" => ("模组卸载失败", "请重新扫描模组后再试。"),
         "Mod 已卸载" => ("模组已卸载", "需要时可以重新安装。"),
         "内容已移除" => ("内容已移除", "需要时可以重新导入。"),
         "选择图片失败" => ("选择图片失败", "请换一张图片重试。"),
@@ -206,6 +246,53 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+    #[test]
+    fn uninstall_only_reports_a_running_game_on_positive_detection() {
+        for (locale, running) in [("zh-CN", "正在运行"), ("en-US", "is running")] {
+            i18n::set_locale(locale);
+            for code in [
+                "launch.game_running",
+                "launch.process_identity_unknown",
+                "launch.scan_failed",
+                "Mod 文件已被修改，无法安全卸载",
+                "other",
+            ] {
+                let data = format!("{code}: diagnostic");
+                let notice = summarize(ToastLevel::Error, "卸载失败", &data);
+                assert_eq!(
+                    notice.description.contains(running),
+                    code == "launch.game_running"
+                );
+                assert!(!notice.description.contains("diagnostic"));
+                assert!(notice.has_details);
+            }
+        }
+    }
+    #[test]
+    fn graphics_conflicts_keep_diagnostics_out_of_summary() {
+        for (locale, conflict, backup) in [
+            ("zh-CN", "画面插件", "备份"),
+            ("en-US", "plug-in", "backup"),
+        ] {
+            i18n::set_locale(locale);
+            for (code, key) in [
+                (
+                    "Unrecognized SimCity/d3d9.dll (SHA-256 secret). File preserved.",
+                    conflict,
+                ),
+                ("graphics_backup_invalid", backup),
+            ] {
+                let notice = summarize(
+                    ToastLevel::Error,
+                    "SCMOD 安装失败",
+                    &format!("{code}\nD:\\secret"),
+                );
+                assert!(notice.description.contains(key), "{}", notice.description);
+                assert!(!notice.description.contains("secret"));
+                assert!(notice.has_details);
             }
         }
     }

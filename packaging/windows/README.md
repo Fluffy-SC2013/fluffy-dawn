@@ -28,6 +28,33 @@ powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1 -Culture en-US
 - 当前预览包允许相同三段版本号覆盖升级，因此 WiX 会产生一条 ICE61 提示。其他 ICE 校验仍启用，没有通过禁用校验掩盖错误。正式发版应递增 Cargo 版本。
 - 当前包未做代码签名；发布签名需要项目的真实签名证书，构建脚本不生成自签名证书。
 
+## 发布前的模组首次安装回归
+
+在交给社区测试之前，先运行工作区和安装器测试，再使用同一个带 8K 运行库的地图包验证两种首次安装环境。准备三个环境变量，`OPENSCP_FIXTURE` 指向含 SimCityData 的游戏根目录，`OPENSCP_STOCK_EXE` 指向原游戏程序，`DAWN_CONFLICT_MAP` 指向测试用的 SCMOD 文件。只使用可信的本地测试包，测试会在临时目录内确认地图运行库。
+
+```powershell
+cargo test --workspace --locked
+cargo test -p scmod-install --lib --locked
+cargo test -p dawn-app --locked first_install_ -- --ignored --test-threads=1
+```
+
+最后一条命令应有两项通过。干净目录应直接安装并能卸载。有模拟画面插件的目录应允许保留原文件或备份后切换，卸载后原文件和插件设置应保持完整。测试不启动游戏。缺少样本时应记录未覆盖的场景，不能把跳过当作通过。
+
+## 新手独立操作验收
+
+先由开发者从全新配置模拟操作并修复卡点。观察首次使用者时只给左侧任务，右侧由观察者记录。不要提前演示或指路。
+
+| 给玩家的目标 | 观察结果 |
+| --- | --- |
+| 第一次用 Dawn，打开你的游戏 | 能找到游戏，选错文件夹后能自行改正，能判断游戏是否启动 |
+| 把这张地图装到你想玩的游戏里 | 能看出装到哪个游戏，能判断安装是否成功，知道下一步做什么 |
+| 想玩新地图，也想以后能用回原来的画面效果 | 能说清每个选项的影响，找到备份选项，卸载后核对原文件已恢复 |
+| 不确定下载的东西是否可信，先不装了 | 能识别风险，取消后没有改动游戏文件，能回到原处 |
+| 安装没成功，想再试一次 | 不展开技术详情也能知道下一步，能自行重试或安全退出 |
+| 找回上次玩的城市并继续游戏 | 能区分游戏和存档，能确认进入了目标城市 |
+
+其他功能同样用玩家目标描述任务。记录版本、起始状态、第一次停住的位置、屏幕提示、是否求助、最终结果。需要提示才能完成算未通过。未实际观察的场景标记为未验证。下面的工程检查单不能代替新手验收。
+
 ## 手动验收
 
 本轮只构建、检查安装数据库及提取文件，不在开发机执行安装/卸载，也不测试游戏启动。
@@ -42,7 +69,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1 -Culture en-US
 仅当需要静默安装时，可以由用户手动执行：
 
 ```powershell
-msiexec /i "DAWN-0.2.4-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
+msiexec /i "DAWN-0.2.7-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
 ```
 
 `INSTALLFOLDER` 是安装包公开的目录属性。若使用系统账户或其他管理员账户集中部署，需由部署管理员核对最终使用者对 data 的权限。
@@ -57,4 +84,4 @@ msiexec /i "DAWN-0.2.4-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l
 
 ## MSI 升版规则
 
-应用版本和 MSI 文件名保留完整预发布标识。Windows Installer 的 ProductVersion 只取前三段数字，例如 0.2.4-beta.1 对应 0.2.4。每次重打 MSI（包括内部迭代）都要先递增数字版本，默认递增补丁号。同一次构建的中文和英文安装包共用一个版本。仅修改 beta 序号或文件名后缀不会提升 ProductVersion。
+应用版本和 MSI 文件名保留完整预发布标识。Windows Installer 的 ProductVersion 只取前三段数字，例如 0.2.7-beta.1 对应 0.2.7。每次重打 MSI（包括内部迭代）都要先递增数字版本，默认递增补丁号。同一次构建的中文和英文安装包共用一个版本。仅修改 beta 序号或文件名后缀不会提升 ProductVersion。

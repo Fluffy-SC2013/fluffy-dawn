@@ -32,6 +32,18 @@ pub fn tr(text: &str) -> &str {
         "请检查文件夹是否可以读写。" => {
             "Check that you can read and write to the folder."
         }
+        "这个模组要求指定的游戏版本。未能识别当前版本，请检查游戏安装文件夹。" => {
+            "This mod requires a specific game version. We couldn't detect yours. Check your game folder."
+        }
+        "这个模组不支持当前游戏版本，请选择匹配的模组版本。" => {
+            "This mod doesn't support your game version. Choose a compatible mod release."
+        }
+        "没有找到模组所需的资料片，请检查是否已安装。" => {
+            "A required expansion wasn't found. Check that it's installed."
+        }
+        "这个模组不支持当前游戏平台。" => {
+            "This mod doesn't support your game platform."
+        }
         "模组与当前游戏不兼容，请核对游戏版本和所需资料片。" => {
             "This mod is incompatible. Check the game version and required expansions."
         }
@@ -41,8 +53,8 @@ pub fn tr(text: &str) -> &str {
         "没有权限打开文件，请检查文件夹权限。" => {
             "Access denied. Check folder permissions."
         }
-        "文件正被占用，请关闭游戏后重试。" => {
-            "File in use. Close the game and try again."
+        "文件正被占用，请关闭使用它的程序后重试。" => {
+            "File in use. Close the app using it and try again."
         }
         "找不到文件，请检查文件位置后重试。" => {
             "File not found. Check its location and try again."
@@ -55,7 +67,9 @@ pub fn tr(text: &str) -> &str {
             "Unable to verify game files. Repair the game and try again."
         }
         "模组安装失败" => "Mod installation failed",
-        "请检查模组是否完整，再重新安装。" => "Check the mod files and reinstall.",
+        "请查看通知详情，确认安装失败的原因。" => {
+            "Check the notification details to see why installation failed."
+        }
         "模组导入失败" => "Mod import failed",
         "请重新下载模组文件后再导入。" => {
             "Download the mod again and retry importing it."
@@ -87,7 +101,22 @@ pub fn tr(text: &str) -> &str {
         "正在检查游戏文件，请稍候。" => "Checking game files. Please wait.",
         "正在检查文件" => "Checking files",
         "模组卸载失败" => "Could not uninstall mod",
-        "请关闭游戏后再试。" => "Close the game and try again.",
+        "请重新扫描模组后再试。" => "Scan your mods again and retry.",
+        "检测到 SimCity 正在运行，请退出游戏后重试。" => {
+            "SimCity is running. Exit the game and retry."
+        }
+        "未能确认当前游戏是否已退出。请稍后重试，或在通知详情中查看程序名。" => {
+            "Could not confirm whether this game has closed. Retry shortly or check notification details for the program name."
+        }
+        "暂时无法读取游戏状态，请稍后再试。" => {
+            "Could not check game status. Try again shortly."
+        }
+        "模组文件已被修改。请先备份，再恢复原文件后卸载。" => {
+            "The mod file changed. Back it up and restore the original before uninstalling."
+        }
+        "找不到安装记录，请重新扫描模组。" => {
+            "Installation record missing. Scan your mods again."
+        }
         "模组已卸载" => "Mod uninstalled",
         "需要时可以重新安装。" => "You can reinstall it later.",
         "需要时可以重新导入。" => "You can import it again later.",
@@ -208,9 +237,6 @@ pub fn tr(text: &str) -> &str {
         "还没看到游戏打开" => "Still waiting for the game",
         "请检查任务栏里的授权或登录提示。如果游戏一闪就关，请用原来的快捷方式试一次。" => {
             "Check the taskbar for permission or sign-in prompts. If the game closes immediately, try your usual shortcut."
-        }
-        "无法确认这个版本的游戏文件是否完整。请检查 SimCity 文件夹里的 1911.dll，或修复游戏。" => {
-            "Cannot verify this edition. Check 1911.dll in the SimCity folder or repair your game."
         }
         "已取消 Windows 授权。要启动游戏，请重试并确认授权。" => {
             "Windows authorization was cancelled. Try again and approve the prompt to launch."
@@ -589,16 +615,49 @@ pub fn tr(text: &str) -> &str {
         "SDK 已接入；成员启停、完整兼容报告与播放集事务切换仍在开发中。" => {
             "The SDK is integrated. Enable/disable controls, full compatibility reports and transactional collection switching are still in development."
         }
-        "是否信任这个新版 OpenSCP 运行库？" => "Trust this new OpenSCP runtime?",
-        "Dawn 无法验证发布者。这个文件会随游戏运行，其他地图也会使用它。请与发布者提供的指纹核对。无法确认来源时，请取消安装。确认后，Dawn 会为当前 Windows 用户记住这个版本和文件。" => {
-            "Dawn cannot verify the publisher. This file runs with the game and is shared by maps. Check the fingerprint against the publisher’s copy. Cancel if you cannot verify the source. Dawn will remember this version and file for your Windows account."
+        "允许这个模组随游戏运行程序吗？" => {
+            "Allow this mod to run a program with the game?"
+        }
+        "Dawn 无法确认是谁发布了这个程序。不确定来源，请选「取消」。只有信任发布者并核对过下方的文件编号，才继续安装。该程序也会影响其他地图。Dawn 会为当前 Windows 账号记住对这个版本和文件的信任。" => {
+            "Dawn cannot verify the publisher. Choose Cancel if you are unsure. Continue only if you trust the publisher and have checked the file ID below against theirs. This program also affects other maps. Dawn remembers this version and file for your Windows account."
         }
         "信任此文件并安装" => "Trust this file and install",
-        "保留当前游戏的运行库？" => "Keep the runtime in this game installation?",
-        "Dawn 无法判断当前运行库的版本。该文件与这个游戏之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。" => {
-            "Dawn cannot determine this runtime’s version. The file matches this instance’s previous record. If you know it supports this map, you can keep it for this installation only. Cancel if unsure."
+        "要使用新地图的画面文件吗？" => "Use the new map’s graphics file?",
+        "游戏里已有同名文件，可能是画面插件安装的。两个文件不能同时使用。" => {
+            "Your game already has a file with the same name, possibly from a graphics plug-in. Only one can be used at a time."
         }
-        "保留现有文件并继续" => "Keep existing file and continue",
+        "想玩新地图，选「备份并切换」。Dawn 会先保存原文件。原来的画面效果可能暂时消失，卸载最后一个使用新文件的模组后会自动恢复原文件。" => {
+            "To play the new map, choose Back up and switch. Dawn saves the original first. Some visual effects may stop working until Dawn restores the original when you uninstall the last mod using the new file."
+        }
+        "想保留现在的画面效果，选「保留原文件」。地图会继续安装，但可能无法正常运行。" => {
+            "To keep your current effects, choose Keep original. Installation will continue, but the map may not work correctly."
+        }
+        "原来的画面插件已变化，请重新点击安装。" => {
+            "The graphics plug-in changed. Start the installation again."
+        }
+        "画面插件的备份缺失或已变化。请恢复原备份后重试。" => {
+            "The graphics backup is missing or has changed. Restore the original backup and retry."
+        }
+        "无法备份画面插件。请检查磁盘空间和写入权限，或选择保留原文件。" => {
+            "Could not back up the plug-in. Check disk space and permissions, or choose Keep original."
+        }
+        "无法恢复画面插件，请关闭游戏和画面工具后重试。" => {
+            "Close the game and graphics tools, then try restoring the plug-in again."
+        }
+        "游戏中已有自定义地图配置。请先备份并移出 OpenSCP-map-runtime.ini，再重试。" => {
+            "Back up your custom OpenSCP-map-runtime.ini and move it out of the game folder before retrying."
+        }
+        "安装位置已有同名模组文件。请先备份并移出冲突文件。" => {
+            "A different mod file uses the same name. Back it up and move it out of the way."
+        }
+        "已安装的模组文件被修改过。请先备份并恢复原文件。" => {
+            "An installed mod has changed. Back it up and restore the original file."
+        }
+        "地图和已有画面插件使用同一个文件。请重新安装并选择如何处理。" => {
+            "The map and a graphics plug-in share a file. Retry and choose how to handle it."
+        }
+        "保留原文件" => "Keep original",
+        "备份并切换" => "Back up and switch",
         "已取消安装" => "Installation cancelled",
         "正在校验并安装…" => "Verifying and installing…",
         "请稍后重试" => "Please try again later",

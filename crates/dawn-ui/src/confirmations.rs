@@ -204,21 +204,6 @@ impl DawnAppView {
         if self.launch_confirmation.is_some() || self.modal_closing {
             return;
         }
-        if self
-            .state
-            .settings
-            .active_instance
-            .as_deref()
-            .is_some_and(|id| self.playtime.owned(id))
-        {
-            self.state.set_toast(
-                ToastLevel::Warning,
-                "无法确认游戏是否打开",
-                "请先检查游戏是否已在运行，再点首页的「重新扫描」。",
-            );
-            cx.notify();
-            return;
-        }
         self.launch_tracked_game_authorized(box_id, false, window, cx);
     }
 
@@ -237,7 +222,11 @@ impl DawnAppView {
         self.launch_confirmation = Some(LaunchConfirmation {
             box_id,
             instance: self.state.settings.active_instance.clone(),
-            root: self.state.game().map(|g| g.root.clone()).unwrap_or_default(),
+            root: self
+                .state
+                .game()
+                .map(|g| g.root.clone())
+                .unwrap_or_default(),
             cancel,
             approve: cx.focus_handle(),
         });

@@ -36,6 +36,15 @@ pub struct InstallAttempt {
     pub updated_ms: i64,
 }
 
+// Transient process checks belong in dated notification history. A failed
+// check is not a persistent property of the mod or the current installation.
+fn transient_game_check(detail: &str) -> bool {
+    matches!(
+        detail.split(':').next(),
+        Some("launch.game_running" | "launch.process_identity_unknown" | "launch.scan_failed")
+    )
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NotificationCenter {
     pub items: Vec<SystemNotification>,
@@ -54,6 +63,9 @@ impl NotificationCenter {
             && let Ok(mut center) = serde_json::from_slice::<Self>(&bytes)
         {
             center.items.truncate(200);
+            center.installations.retain(|attempt| {
+                attempt.phase != InstallPhase::Failed || !transient_game_check(&attempt.detail)
+            });
             center.installations.truncate(512);
             for attempt in &mut center.installations {
                 if attempt.phase == InstallPhase::Installing {
@@ -93,13 +105,18 @@ impl DawnState {
         self.notifications
             .installations
             .retain(|a| a.instance_id != instance_id || a.archive_hash != hash);
+        let detail = detail.into();
+        if phase == InstallPhase::Failed && transient_game_check(&detail) {
+            self.persist_notifications();
+            return;
+        }
         self.notifications.installations.insert(
             0,
             InstallAttempt {
                 instance_id: instance_id.into(),
                 archive_hash: hash.into(),
                 phase,
-                detail: detail.into().chars().take(4096).collect(),
+                detail: detail.chars().take(4096).collect(),
                 updated_ms: platform::format::now_ms(),
             },
         );
@@ -214,5 +231,55 @@ impl DawnState {
                 ));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_process_warning_is_history_not_a_current_mod_error() {
+        let root = std::env::temp_dir().join(format!(
+            "dawn-notice-{}-{}",
+            std::process::id(),
+            platform::format::now_ms()
+        ));
+        fs::create_dir(&root).unwrap();
+        let mut center = NotificationCenter::default();
+        for code in [
+            "launch.process_identity_unknown",
+            "launch.game_running",
+            "launch.scan_failed",
+            "game_incompatible",
+        ] {
+            center.installations.push(InstallAttempt {
+                instance_id: "instance".into(),
+                archive_hash: code.into(),
+                phase: InstallPhase::Failed,
+                detail: format!("{code}: diagnostic"),
+                updated_ms: 1,
+            });
+        }
+        center.items.push(SystemNotification {
+            id: 1,
+            time_ms: 1,
+            category: NotificationCategory::Mods,
+            level: ToastLevel::Error,
+            title: "SCMOD 安装失败".into(),
+            detail: "launch.process_identity_unknown: old".into(),
+            instance: None,
+            read: true,
+        });
+        fs::write(
+            root.join("notifications.json"),
+            serde_json::to_vec(&center).unwrap(),
+        )
+        .unwrap();
+        let restored = NotificationCenter::load(&root);
+        assert_eq!(restored.items.len(), 1);
+        assert_eq!(restored.installations.len(), 1);
+        assert_eq!(restored.installations[0].archive_hash, "game_incompatible");
+        fs::remove_dir_all(root).unwrap();
     }
 }
