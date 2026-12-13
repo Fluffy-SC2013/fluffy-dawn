@@ -122,15 +122,13 @@ impl DawnAppView {
             cx.notify();
             return;
         };
-        if self.launching.contains(&id)
-            || self.launch_status.waiting(&id)
-            || self.playtime.owned(&id)
-            || self.playtime.states.get(&id) == Some(&ProcessState::Running)
-        {
+        // The launch worker checks the installation again. A previous poll
+        // must not reject a fresh request after the game exits.
+        if self.launching.contains(&id) || self.launch_status.waiting(&id) {
             self.state.set_toast(
                 ToastLevel::Info,
-                "游戏已在运行",
-                "请在任务栏中切换到游戏窗口。",
+                "正在启动游戏",
+                "正在等待游戏打开，请留意 Windows 或 EA 的提示。",
             );
             cx.notify();
             return;
@@ -140,17 +138,14 @@ impl DawnAppView {
         let requested_root = self.state.game().map(|g| g.root.clone());
         let snapshot = self.state.clone();
         let instance_name = self.state.active_instance().map(|i| i.name.clone());
-        let launched_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis()
-            .min(u64::MAX as u128) as u64;
         let task = cx
             .background_executor()
             .spawn(async move { snapshot.execute_launch_authorized(box_id, authorized) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
-            if !authorized && result.as_ref().err().map(String::as_str) == Some(dawn_sdk::ELEVATION_REQUIRED) {
+            if !authorized
+                && result.as_ref().err().map(String::as_str) == Some(dawn_sdk::ELEVATION_REQUIRED)
+            {
                 let _ = cx.update_window(launch_window, |_, window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         this.launching.remove(&id);
@@ -166,17 +161,12 @@ impl DawnAppView {
             }
             let _ = this.update(cx, |this, cx| {
                 this.launching.remove(&id);
-                if let Ok(started) = &result {
+                if result.is_ok() {
                     this.launch_status.requested(
                         id.clone(),
                         this.playtime.observation_time(std::time::Instant::now()),
                     );
-                    this.playtime.launched(
-                        id,
-                        started.executable.clone(),
-                        started.pid,
-                        launched_ms,
-                    );
+                    this.playtime.launched(id);
                 }
                 let _ = this
                     .state

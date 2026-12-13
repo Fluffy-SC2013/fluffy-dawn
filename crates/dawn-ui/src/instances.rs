@@ -14,6 +14,8 @@ pub(super) struct InstanceForm {
     id: String,
     save_identity: Option<String>,
     save_groups: Vec<(String, String, String)>,
+    group_paths: Option<[String; 2]>,
+    group_scan: Option<gpui::Task<()>>,
     fields: [gpui::Entity<EditableTextState>; 4],
     icon: usize,
     custom_icon: Option<String>,
@@ -168,16 +170,19 @@ impl DawnAppView {
                     self.state.default_save_folder(),
                 ]
             });
-        let save_groups = dawn_sdk::known_save_identities(
-            &std::path::Path::new(&values[2]).join("SimCity/SimCity.exe"),
-            &std::path::Path::new(&values[2]).join("SimCityData"),
-            std::path::Path::new(&values[3]),
-        );
         let fields =
             values.map(|value| cx.new(|cx| EditableTextState::new(StringStorage::from(value), cx)));
         let subscriptions = fields
             .iter()
-            .map(|field| cx.subscribe(field, |_, _, _: &TextChanged, cx| cx.notify()))
+            .enumerate()
+            .map(|(index, field)| {
+                cx.subscribe(field, move |this, _, _: &TextChanged, cx| {
+                    if index >= 2 {
+                        this.refresh_save_groups(cx);
+                    }
+                    cx.notify();
+                })
+            })
             .collect();
         self.return_focus = window.focused(cx);
         window.focus(&fields[0].read(cx).focus_handle(cx), cx);
@@ -186,7 +191,9 @@ impl DawnAppView {
             save_identity: old
                 .as_ref()
                 .and_then(|i| i.effective_save_identity().map(str::to_owned)),
-            save_groups,
+            save_groups: Vec::new(),
+            group_paths: None,
+            group_scan: None,
             icon: old.as_ref().map(|i| i.icon).unwrap_or(0),
             custom_icon: old.as_ref().and_then(|i| i.custom_icon.clone()),
             fields,
@@ -195,8 +202,60 @@ impl DawnAppView {
             picker_busy: false,
             _subscriptions: subscriptions,
         });
+        self.refresh_save_groups(cx);
         cx.notify();
     }
+
+    fn refresh_save_groups(&mut self, cx: &mut Context<Self>) {
+        let Some(form) = &mut self.instance_form else {
+            return;
+        };
+        let paths = [2, 3].map(|index| {
+            form.fields[index]
+                .read(cx)
+                .as_str()
+                .trim()
+                .trim_matches('"')
+                .to_string()
+        });
+        if form.group_paths.as_ref() == Some(&paths) {
+            return;
+        }
+        if form.group_paths.is_some() {
+            form.save_identity = None;
+        }
+        form.group_paths = Some(paths.clone());
+        form.save_groups.clear();
+        let identity = form.fields[0].entity_id();
+        let executor = cx.background_executor().clone();
+        form.group_scan = Some(cx.spawn(async move |this, cx| {
+            executor.timer(millis(250)).await;
+            let [root, saves] = paths.clone();
+            let groups = executor
+                .spawn(async move {
+                    let root = std::path::Path::new(&root);
+                    let saves = std::path::Path::new(&saves);
+                    if !saves.is_absolute() {
+                        return Vec::new();
+                    }
+                    let Ok(exe) = dawn_app::check_installation(root) else {
+                        return Vec::new();
+                    };
+                    dawn_sdk::known_save_identities(&exe, &root.join("SimCityData"), saves)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(form) = &mut this.instance_form
+                    && form.fields[0].entity_id() == identity
+                    && form.group_paths.as_ref() == Some(&paths)
+                {
+                    form.save_groups = groups;
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
     fn choose_instance_folder(
         &mut self,
         index: usize,
@@ -232,6 +291,7 @@ impl DawnAppView {
                         if index == 2 {
                             form.error = dawn_app::check_installation(path.path()).err();
                         }
+                        this.refresh_save_groups(cx);
                     }
                 }
                 cx.notify();
@@ -810,11 +870,13 @@ impl DawnAppView {
                     })),
             );
         }
-        inputs = inputs.child(div().flex().flex_col().gap(px(8.))
+        if !form.save_groups.is_empty() {
+            inputs = inputs.child(div().flex().flex_col().gap(px(8.))
             .child(tr("要显示哪组存档"))
             .child(identity_choices)
             .child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).child(
                 tr("找不到自己的城市时，试试切换存档分组。这里只改变 Dawn 显示的存档，不会切换游戏账号。"))));
+        }
         inputs=inputs.child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).line_height(relative(1.6)).child(tr("存档文件夹通常不用改。这里仅决定 Dawn 从哪里读取存档，游戏仍会保存在原来的位置。")));
         if form.forget {
             inputs = inputs.child(

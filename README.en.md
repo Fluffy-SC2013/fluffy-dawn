@@ -1,6 +1,6 @@
 <p align="center">
 
-Current prerelease: **0.2.4-beta.1**.
+Current prerelease: **0.2.7-beta.1**.
   <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
 </p>
 
@@ -57,6 +57,8 @@ The notification center filters by mods, game, system and result, keeping the la
 Release builds store launcher data in `<installation folder>\data`, including settings, imported content, cached images, notifications and backups. Direct debug builds retain `%LOCALAPPDATA%\FluffyDawn`; an `installed.flag` or `portable.flag` beside the exe also selects the adjacent `data` folder. See [installer requirements and manual checks (中文)](docs/testing/data-directory.md).
 
 ## Installing 8K maps
+
+If the map needs a different `d3d9.dll`, choose **Back up and switch** to use the map’s file. Some effects may stop working until Dawn restores the original after you uninstall the last mod using the new file. **Keep original** continues installation, but the map may not work. You can also cancel.
 
 Dawn recognizes native runtime releases R5 through R8. You can skip intermediate releases. Installing an older map keeps a newer recognized runtime.
 

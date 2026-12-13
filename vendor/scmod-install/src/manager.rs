@@ -155,14 +155,19 @@ impl Catalog {
         // OpenSCP exports label the packaging environment, not a game build.
         // Only the singleton placeholder has this meaning. Real pins remain exact.
         let portable = game.build_ids == ["openscp-local-development"];
-        if !game.platforms.contains(&environment.platform)
-            || (!portable && !game.build_ids.contains(&environment.build_id))
-            || game
-                .required_products
-                .iter()
-                .any(|p| !environment.products.contains(p))
-        {
-            return Err(format!("game_incompatible: {}", manifest.id));
+        let mismatch = if !game.platforms.contains(&environment.platform) {
+            Some("platform")
+        } else if !portable && environment.build_id.is_empty() {
+            Some("unknown_build")
+        } else if !portable && !game.build_ids.contains(&environment.build_id) {
+            Some("build")
+        } else if game.required_products.iter().any(|p| !environment.products.contains(p)) {
+            Some("product")
+        } else {
+            None
+        };
+        if let Some(reason) = mismatch {
+            return Err(format!("game_incompatible: {reason}: {}", manifest.id));
         }
         self.candidates
             .entry(manifest.id.clone())

@@ -1,6 +1,6 @@
 <p align="center">
 
-当前预发布版本：**0.2.4-beta.1**。
+当前预发布版本：**0.2.7-beta.1**。
   <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
 </p>
 
@@ -58,13 +58,15 @@
 
 ## 安装 8K 地图
 
+如果游戏里的 `d3d9.dll` 与地图需要的文件冲突，想玩新地图可选「备份并切换」。原画面效果可能暂时失效，卸载最后一个使用新文件的模组后会恢复原文件。选择「保留原文件」会继续安装，但地图可能无法运行。也可以取消安装。
+
 Dawn 可直接安装使用 R5 至 R8 运行库的地图，也可以跳过中间版本。安装旧地图会保留已识别的较新运行库。
 
 首次遇到兼容的新版本时，Dawn 会显示文件指纹（SHA-256）。请与 OpenSCP 发布者独立公布的指纹核对，无法确认时选择取消。确认后，同一 Windows 用户再次安装使用相同版本和文件的地图时无需重复确认。版本相同但文件不同，或安装接口不兼容时，Dawn 会停止安装。
 
 ## MSI 安装包
 
-在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.4-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
+在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.7-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
 
 ## 运行
 

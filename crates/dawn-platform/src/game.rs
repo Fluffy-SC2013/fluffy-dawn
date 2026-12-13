@@ -59,14 +59,7 @@ fn normalize(path: &Path) -> Option<(PathBuf, PathBuf)> {
 
 fn build_installation(root: PathBuf, data_dir: PathBuf, source: String) -> GameInstallation {
     let exe = installation_executable(&root).map(|path| path.to_string_lossy().into_owned());
-    let mut products = vec!["base".to_string()];
-    if data_dir.join("SimCityDataEP1.package").is_file() {
-        products.push("ep1".to_string());
-    }
-    if data_dir.join("SimCityDataDeluxe.package").is_file() {
-        products.push("deluxe".to_string());
-    }
-
+    let products = installation_products(&data_dir);
     let package_count = fs::read_dir(&data_dir)
         .map(|entries| {
             entries
@@ -91,6 +84,45 @@ fn build_installation(root: PathBuf, data_dir: PathBuf, source: String) -> GameI
     }
 }
 
+pub fn installation_products(data_dir: &Path) -> Vec<String> {
+    let mut products = vec!["base".to_string()];
+    if data_dir.join("SimCityDataEP1.package").is_file() {
+        products.push("ep1".to_string());
+    }
+    if data_dir.join("SimCityDataDeluxe.package").is_file() {
+        products.push("deluxe".to_string());
+    }
+    products
+}
+
+/// Never infer a build from a previous inventory, a folder name or a user label.
+pub fn installation_build(data: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    fs::File::open(data.join("version_data.txt"))
+        .ok()?
+        .take(64 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > 64 * 1024 {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut builds = text
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .filter_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            if !key.trim().eq_ignore_ascii_case("Build Version") {
+                return None;
+            }
+            value.split_whitespace().next()
+        });
+    let build = builds.next()?;
+    (build.len() <= 128 && !build.contains(char::is_control) && builds.all(|b| b == build))
+        .then(|| build.to_owned())
+}
+
 fn default_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
     for key in ["ProgramFiles(x86)", "ProgramFiles"] {
@@ -111,14 +143,16 @@ fn fixed_drives() -> Vec<PathBuf> {
     }
     const DRIVE_FIXED: u32 = 3;
     let mask = unsafe { GetLogicalDrives() };
-    (b'A'..=b'Z').filter_map(|letter| {
-        if mask & (1 << (letter - b'A')) == 0 {
-            return None;
-        }
-        let root = format!("{}:/", char::from(letter));
-        let wide: Vec<_> = root.encode_utf16().chain([0]).collect();
-        (unsafe { GetDriveTypeW(wide.as_ptr()) } == DRIVE_FIXED).then(|| PathBuf::from(root))
-    }).collect()
+    (b'A'..=b'Z')
+        .filter_map(|letter| {
+            if mask & (1 << (letter - b'A')) == 0 {
+                return None;
+            }
+            let root = format!("{}:/", char::from(letter));
+            let wide: Vec<_> = root.encode_utf16().chain([0]).collect();
+            (unsafe { GetDriveTypeW(wide.as_ptr()) } == DRIVE_FIXED).then(|| PathBuf::from(root))
+        })
+        .collect()
 }
 
 fn scan_known_parents() -> Vec<PathBuf> {
@@ -224,6 +258,36 @@ fn push_registry_candidates(out: &mut Vec<(PathBuf, String)>) {
 mod tests {
     use super::*;
     #[test]
+    fn edition_and_build_follow_each_installation_and_updates() {
+        let root = std::env::temp_dir().join(format!(
+            "dawn-builds-{}-{}",
+            std::process::id(),
+            crate::format::now_ms()
+        ));
+        let a = root.join("A/SimCityData");
+        let b = root.join("B/SimCityData");
+        for data in [&a, &b] {
+            fs::create_dir_all(data).unwrap();
+        }
+        let file = a.join("version_data.txt");
+        fs::write(&file, "\u{feff}Build Version: 7.0.241 additional details").unwrap();
+        fs::write(b.join("version_data.txt"), "build version: custom-b").unwrap();
+        fs::write(a.join("SimCityDataEP1.package"), []).unwrap();
+        assert_eq!(installation_build(&a).as_deref(), Some("7.0.241"));
+        assert_eq!(installation_build(&b).as_deref(), Some("custom-b"));
+        assert_eq!(installation_products(&a), ["base", "ep1"]);
+        assert_eq!(installation_products(&b), ["base"]);
+        fs::write(&file, "Build Version: 10.42").unwrap();
+        fs::remove_file(a.join("SimCityDataEP1.package")).unwrap();
+        assert_eq!(installation_build(&a).as_deref(), Some("10.42"));
+        assert_eq!(installation_products(&a), ["base"]);
+        fs::write(&file, "Build Version: one\nBuild Version: two").unwrap();
+        assert_eq!(installation_build(&a), None);
+        fs::remove_file(file).unwrap();
+        assert_eq!(installation_build(&a), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn selected_installation_can_move_and_use_unicode() {
         let root = PathBuf::from(std::env::var_os("TMP").unwrap())
             .join(format!("社区 Game Library {}", std::process::id()));
@@ -250,14 +314,8 @@ mod tests {
 }
 
 pub fn installation_executable(root: &Path) -> Option<PathBuf> {
-    [
-        root.join("SimCity.exe"),
-        root.join("SimCity").join("SimCity.exe"),
-        root.join("SimCityUserData")
-            .join("Patches")
-            .join("UpdatedApp")
-            .join("SimCity.exe"),
-    ]
-    .into_iter()
-    .find(|candidate| candidate.is_file())
+    dawn_sdk::STOCK_EXECUTABLES
+        .iter()
+        .map(|relative| root.join(relative))
+        .find(|candidate| candidate.is_file())
 }
