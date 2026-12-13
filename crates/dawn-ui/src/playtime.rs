@@ -104,6 +104,7 @@ impl DawnAppView {
         &mut self,
         box_id: Option<u64>,
         authorized: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(id) = self.state.settings.active_instance.clone() else {
@@ -123,6 +124,8 @@ impl DawnAppView {
             return;
         }
         self.launching.insert(id.clone());
+        let launch_window = window.window_handle();
+        let requested_root = self.state.game().map(|g| g.root.clone());
         let snapshot = self.state.clone();
         let instance_name = self.state.active_instance().map(|i| i.name.clone());
         let launched_ms = std::time::SystemTime::now()
@@ -135,6 +138,20 @@ impl DawnAppView {
             .spawn(async move { snapshot.execute_launch_authorized(box_id, authorized) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
+            if !authorized && result.as_ref().err().map(String::as_str) == Some(dawn_sdk::ELEVATION_REQUIRED) {
+                let _ = cx.update_window(launch_window, |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.launching.remove(&id);
+                        if this.state.settings.active_instance.as_ref() == Some(&id)
+                            && this.state.game().map(|g| &g.root) == requested_root.as_ref()
+                        {
+                            this.request_launch_permission(box_id, window, cx);
+                        }
+                        cx.notify();
+                    });
+                });
+                return;
+            }
             let _ = this.update(cx, |this, cx| {
                 this.launching.remove(&id);
                 if let Ok(started) = &result {

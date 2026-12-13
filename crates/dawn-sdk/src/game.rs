@@ -69,7 +69,7 @@ pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<u32, String
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW; no console helper.
     }
-    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    let mut child = command.spawn().map_err(launch_io_error)?;
     let pid = child.id();
     std::thread::spawn(move || {
         let _ = child.wait();
@@ -159,4 +159,26 @@ pub fn select_launch_executable(
     }
     openscp_sdk::distribution::install::effective_executable(data, None)
         .map_err(|_| "地图运行程序不可用，请重新安装对应地图 SCMOD。".to_owned())
+}
+
+// ERROR_ELEVATION_REQUIRED means Windows refused to create the process.
+// A game that starts and then exits must never be retried with more privileges.
+pub const ELEVATION_REQUIRED: &str = "dawn.launch.windows_elevation_required";
+
+pub fn launch_io_error(error: std::io::Error) -> String {
+    if cfg!(windows) && error.raw_os_error() == Some(740) {
+        ELEVATION_REQUIRED.into()
+    } else {
+        error.to_string()
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn elevation_requires_a_windows_launch_request() {
+    use std::io::Error;
+    assert_eq!(launch_io_error(Error::from_raw_os_error(740)), ELEVATION_REQUIRED);
+    for code in [2, 5, 193, 1223] {
+        assert_ne!(launch_io_error(Error::from_raw_os_error(code)), ELEVATION_REQUIRED);
+    }
 }

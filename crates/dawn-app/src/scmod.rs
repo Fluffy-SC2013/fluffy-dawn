@@ -188,19 +188,6 @@ impl DawnState {
             }
         }
     }
-    pub fn launch_requires_elevation(&self) -> Result<bool, String> {
-        let stock = self
-            .game()
-            .and_then(|g| g.exe.as_deref())
-            .ok_or("Game executable missing")?;
-        #[cfg(windows)]
-        return platform::launcher::is_1911(Path::new(stock)).map(|offline| !offline);
-        #[cfg(not(windows))]
-        {
-            let _ = stock;
-            Ok(false)
-        }
-    }
     pub fn execute_launch(&self, box_id: Option<u64>) -> Result<StartedGame, String> {
         self.execute_launch_authorized(box_id, false)
     }
@@ -272,13 +259,8 @@ impl DawnState {
             environment,
             &map_environments,
         )?;
-        #[cfg(windows)]
-        let elevated = !platform::launcher::is_1911(Path::new(stock))?;
         #[cfg(not(windows))]
-        let elevated = false;
-        if elevated && !authorized {
-            return Err("Game launch requires confirmation in Dawn".into());
-        }
+        let _ = authorized;
         let pid = if let Some(box_id) = box_id {
             let context = self.selected_save_context()?;
             let (region, city) = self
@@ -301,7 +283,7 @@ impl DawnState {
                 .launch_city(&handle, Default::default())
                 .map_err(|e| format!("{}: {e}", e.code()))?;
             #[cfg(windows)]
-            if elevated {
+            if authorized {
                 let args = plan
                     .args()
                     .map(|a| a.to_string_lossy().into_owned())
@@ -313,7 +295,7 @@ impl DawnState {
             command
                 .current_dir(executable.parent().ok_or("Missing executable directory")?)
                 .args(plan.args());
-            let mut child = command.spawn().map_err(|e| e.to_string())?;
+            let mut child = command.spawn().map_err(dawn_sdk::launch_io_error)?;
             let pid = child.id();
             std::thread::spawn(move || {
                 let _ = child.wait();
@@ -321,7 +303,7 @@ impl DawnState {
             pid
         } else {
             #[cfg(windows)]
-            if elevated {
+            if authorized {
                 let args = dawn_sdk::launch_arguments(Path::new(stock), None)?;
                 let pid = platform::launcher::elevate(&executable, &args)?;
                 return Ok(StartedGame { pid, executable });

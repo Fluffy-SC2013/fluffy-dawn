@@ -169,8 +169,8 @@ pub fn tr(text: &str) -> &str {
             "The previous installation was interrupted. Try again."
         }
 
-        "将请求 Windows 授权以启动正版游戏。取消授权不会启动游戏。" => {
-            "Windows will request permission to start the retail game. Cancelling will not start the game."
+        "Windows 要求提升权限才能启动游戏。继续后，请在系统提示中确认。" => {
+            "Windows requires administrator permission to start the game. Continue to review the system prompt."
         }
         "继续启动" => "Continue launch",
         "需要管理员权限" => "Administrator permission required",

@@ -204,32 +204,31 @@ impl DawnAppView {
         if self.launch_confirmation.is_some() || self.modal_closing {
             return;
         }
-        match self.state.launch_requires_elevation() {
-            Ok(false) => self.launch_tracked_game_authorized(box_id, false, cx),
-            Ok(true) => {
-                self.return_focus = window.focused(cx);
-                let cancel = cx.focus_handle();
-                window.focus(&cancel, cx);
-                self.launch_confirmation = Some(LaunchConfirmation {
-                    box_id,
-                    instance: self.state.settings.active_instance.clone(),
-                    root: self
-                        .state
-                        .game()
-                        .map(|g| g.root.clone())
-                        .unwrap_or_default(),
-                    cancel,
-                    approve: cx.focus_handle(),
-                });
-                cx.notify();
-            }
-            Err(error) => {
-                self.state
-                    .set_toast(ToastLevel::Error, "Game launch unavailable", error);
-                cx.notify();
-            }
-        }
+        self.launch_tracked_game_authorized(box_id, false, window, cx);
     }
+
+    pub(super) fn request_launch_permission(
+        &mut self,
+        box_id: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.launch_confirmation.is_some() || self.modal_closing {
+            return;
+        }
+        self.return_focus = window.focused(cx);
+        let cancel = cx.focus_handle();
+        window.focus(&cancel, cx);
+        self.launch_confirmation = Some(LaunchConfirmation {
+            box_id,
+            instance: self.state.settings.active_instance.clone(),
+            root: self.state.game().map(|g| g.root.clone()).unwrap_or_default(),
+            cancel,
+            approve: cx.focus_handle(),
+        });
+        cx.notify();
+    }
+
     fn approve_launch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.modal_closing {
             return;
@@ -242,7 +241,7 @@ impl DawnAppView {
         let box_id = form.box_id;
         self.close_modal(window, cx);
         if valid {
-            self.launch_tracked_game_authorized(box_id, true, cx);
+            self.launch_tracked_game_authorized(box_id, true, window, cx);
         }
     }
     pub(super) fn launch_confirmation_dialog(&self, cx: &mut Context<Self>) -> Div {
@@ -310,7 +309,7 @@ impl DawnAppView {
                         .line_height(relative(1.6))
                         .text_color(rgb(t.text_muted))
                         .child(tr(
-                            "将请求 Windows 授权以启动正版游戏。取消授权不会启动游戏。",
+                            "Windows 要求提升权限才能启动游戏。继续后，请在系统提示中确认。",
                         )),
                 )
                 .child(

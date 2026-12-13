@@ -173,37 +173,3 @@ pub fn hide_to_tray() -> Result<(), String> {
         Err("Could not create a notification-area icon".into())
     }
 }
-
-/// Verified against the user-provided offline installation, not a folder name.
-pub fn is_1911(exe: &Path) -> Result<bool, String> {
-    let dll = exe
-        .parent()
-        .ok_or("Missing executable directory")?
-        .join("1911.dll");
-    if !dll.exists() {
-        return Ok(false);
-    }
-    if std::fs::metadata(&dll).map_err(|e| e.to_string())?.len() != 8814080 {
-        return Err("Unrecognized 1911.dll; game edition cannot be verified".into());
-    }
-    let hash = dawn_sdk::hash_file(&dll)?;
-    if hash != "f95dfcf78d493552f29a27421e3192c0b9bb3deced06faef25f7a7d2d82935aa" {
-        return Err("Unrecognized 1911.dll; game edition cannot be verified".into());
-    }
-    Ok(true)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn unknown_offline_dll_is_never_silently_treated_as_retail() {
-        let path = std::env::temp_dir().join(format!("dawn-edition-{}", std::process::id()));
-        std::fs::create_dir_all(&path).unwrap();
-        let exe = path.join("SimCity.exe");
-        assert!(!is_1911(&exe).unwrap());
-        std::fs::write(path.join("1911.dll"), b"unrecognized offline binary").unwrap();
-        assert!(is_1911(&exe).is_err());
-        std::fs::remove_file(path.join("1911.dll")).unwrap();
-    }
-}

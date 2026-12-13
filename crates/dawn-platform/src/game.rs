@@ -111,22 +111,35 @@ fn default_paths() -> Vec<PathBuf> {
             paths.push(base.join("EA Games").join("SimCity"));
         }
     }
-    paths.push(PathBuf::from(
-        r"D:\ea-games\simcity_offline\SimCity：Cites of Tomorrow",
-    ));
-    paths.push(PathBuf::from(
-        r"D:\ea-games\simcity_offline\SimCity:Cites of Tomorrow",
-    ));
-    paths.push(PathBuf::from(r"D:\ea-games\SimCity"));
     paths
 }
 
+fn fixed_drives() -> Vec<PathBuf> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLogicalDrives() -> u32;
+        fn GetDriveTypeW(root: *const u16) -> u32;
+    }
+    const DRIVE_FIXED: u32 = 3;
+    let mask = unsafe { GetLogicalDrives() };
+    (b'A'..=b'Z').filter_map(|letter| {
+        if mask & (1 << (letter - b'A')) == 0 {
+            return None;
+        }
+        let root = format!("{}:/", char::from(letter));
+        let wide: Vec<_> = root.encode_utf16().chain([0]).collect();
+        (unsafe { GetDriveTypeW(wide.as_ptr()) } == DRIVE_FIXED).then(|| PathBuf::from(root))
+    }).collect()
+}
+
 fn scan_known_parents() -> Vec<PathBuf> {
-    let mut parents = vec![
-        PathBuf::from(r"D:\ea-games"),
-        PathBuf::from(r"D:\Games"),
-        PathBuf::from(r"C:\Games"),
-    ];
+    // Search conventional library folders on local fixed volumes only.
+    let mut parents = Vec::new();
+    for root in fixed_drives() {
+        for name in ["Games", "EA Games", "ea-games", "Origin Games"] {
+            parents.push(root.join(name));
+        }
+    }
     if let Some(base) = std::env::var_os("ProgramFiles(x86)") {
         let base = PathBuf::from(base);
         parents.push(base.join("Origin Games"));
@@ -221,6 +234,22 @@ fn push_registry_candidates(out: &mut Vec<(PathBuf, String)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn selected_installation_can_move_and_use_unicode() {
+        let root = PathBuf::from(std::env::var_os("TMP").unwrap())
+            .join(format!("社区 Game Library {}", std::process::id()));
+        let data = root.join("SimCityData");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(root.join("SimCity")).unwrap();
+        std::fs::write(root.join("SimCity/SimCity.exe"), b"fixture").unwrap();
+        for choice in [&root, &data, &root.join("SimCity")] {
+            let result = detect(Some(choice.to_str().unwrap())).unwrap();
+            assert_eq!(Path::new(&result.root), root);
+            assert_eq!(Path::new(&result.data_dir), data);
+            assert!(result.exe.is_some());
+        }
+    }
+
     #[test]
     fn unavailable_explicit_instance_never_falls_back_to_a_discovered_game() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
