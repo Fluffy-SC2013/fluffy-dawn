@@ -13,9 +13,7 @@ fn reason(raw: &str) -> Option<&'static str> {
     match first.split(':').next()? {
         "launch.game_running" => return Some("检测到 SimCity 正在运行，请退出游戏后重试。"),
         "launch.process_identity_unknown" => {
-            return Some(
-                "发现游戏进程，但看不到它的位置。请在任务管理器中检查 SimCity 是否已退出。",
-            );
+            return Some("未能确认当前游戏是否已退出。请稍后重试，或在通知详情中查看程序名。");
         }
         "launch.scan_failed" => return Some("暂时无法读取游戏状态，请稍后再试。"),
         "launch.invalid_installation" => return Some("请在「游戏设置」里重新选择游戏安装文件夹。"),

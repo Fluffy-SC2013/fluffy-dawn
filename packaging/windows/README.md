@@ -42,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1 -Culture en-US
 仅当需要静默安装时，可以由用户手动执行：
 
 ```powershell
-msiexec /i "DAWN-0.2.5-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
+msiexec /i "DAWN-0.2.6-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
 ```
 
 `INSTALLFOLDER` 是安装包公开的目录属性。若使用系统账户或其他管理员账户集中部署，需由部署管理员核对最终使用者对 data 的权限。
@@ -57,4 +57,4 @@ msiexec /i "DAWN-0.2.5-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l
 
 ## MSI 升版规则
 
-应用版本和 MSI 文件名保留完整预发布标识。Windows Installer 的 ProductVersion 只取前三段数字，例如 0.2.5-beta.1 对应 0.2.5。每次重打 MSI（包括内部迭代）都要先递增数字版本，默认递增补丁号。同一次构建的中文和英文安装包共用一个版本。仅修改 beta 序号或文件名后缀不会提升 ProductVersion。
+应用版本和 MSI 文件名保留完整预发布标识。Windows Installer 的 ProductVersion 只取前三段数字，例如 0.2.6-beta.1 对应 0.2.6。每次重打 MSI（包括内部迭代）都要先递增数字版本，默认递增补丁号。同一次构建的中文和英文安装包共用一个版本。仅修改 beta 序号或文件名后缀不会提升 ProductVersion。

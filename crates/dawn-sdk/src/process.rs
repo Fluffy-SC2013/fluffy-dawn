@@ -1,5 +1,4 @@
-//! All process enumeration, identity, installation scope and time accounting
-//! belong to the public SDK. This module is only a host-facing error adapter.
+//! Keep launch and mod operations on the same installation guard as the installer.
 use openscp_sdk::launch::process::ProcessScanner;
 pub use openscp_sdk::launch::process::{GameProcess, ProcessSnapshot, ProcessState};
 use std::path::Path;
@@ -11,9 +10,7 @@ pub fn scan_game_process(executable: &Path) -> Result<ProcessSnapshot, String> {
 }
 
 pub fn ensure_installation_stopped(root: &Path) -> Result<(), String> {
-    scan_installation_process(root)?
-        .ensure_stopped()
-        .map_err(|error| format!("{}: {error}", error.code()))
+    openscp_sdk::distribution::install::ensure_installation_closed(root)
 }
 
 pub fn scan_installation_process(root: &Path) -> Result<ProcessSnapshot, String> {

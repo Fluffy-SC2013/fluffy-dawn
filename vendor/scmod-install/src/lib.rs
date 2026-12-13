@@ -75,6 +75,9 @@ pub fn ensure_game_closed() -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(windows)]
+mod live_images;
+
 pub const STOCK_EXECUTABLES: &[&str] = &[
     "SimCity.exe",
     "SimCity/SimCity.exe",
@@ -108,7 +111,12 @@ fn recorded_runtime(root: &Path) -> Option<PathBuf> {
 /// Use the same exact process names for playtime, launch and every write guard.
 /// A prefix query would also select SimCityLauncher.exe and unrelated helpers.
 pub fn scan_installation_process(root: &Path) -> Result<sc_launch::process::ProcessSnapshot, String> {
+    inspect_installation(root).map(|(snapshot, _)| snapshot)
+}
+
+fn inspect_installation(root: &Path) -> Result<(sc_launch::process::ProcessSnapshot, Vec<String>), String> {
     use sc_launch::process::{ProcessScanner, ProcessSnapshot, ProcessState};
+    let mut uncertain_images = Vec::new();
     let failure = |e: std::io::Error| format!("launch.scan_failed: {e}");
     if !root.is_absolute()
         || !root.try_exists().map_err(failure)?
@@ -134,13 +142,23 @@ pub fn scan_installation_process(root: &Path) -> Result<sc_launch::process::Proc
         if !seen.insert(path.canonicalize().map_err(failure)?) {
             continue;
         }
-        let scanner = ProcessScanner::for_executable(path)
+        let scanner = ProcessScanner::for_executable(&path)
             .map_err(|e| format!("launch.scan_failed: {e}"))?;
         let query = || scanner.scan().map_err(|e| format!("launch.scan_failed: {e}"));
         let mut scan = query()?;
         // A process can exit between enumeration and opening its query handle.
         if scan.state == ProcessState::Unknown {
             scan = query()?;
+            #[cfg(windows)]
+            if scan.state == ProcessState::Unknown {
+                live_images::recheck(&path, &mut scan)
+                    .map_err(|e| format!("launch.scan_failed: independent image check: {e}"))?;
+            }
+        }
+        if scan.state == ProcessState::Unknown {
+            if let Some(name) = path.file_name() {
+                uncertain_images.push(name.to_string_lossy().into_owned());
+            }
         }
         snapshot.processes.extend(scan.processes);
         snapshot.unresolved_pids.extend(scan.unresolved_pids);
@@ -152,15 +170,22 @@ pub fn scan_installation_process(root: &Path) -> Result<sc_launch::process::Proc
     } else {
         ProcessState::Unknown
     };
-    Ok(snapshot)
+    Ok((snapshot, uncertain_images))
 }
 
 /// Shared SDK write protection for one installation, never all same-name games.
 pub fn ensure_installation_closed(root: &Path) -> Result<(), String> {
     #[cfg(windows)]
-    scan_installation_process(root)?
-        .ensure_stopped()
-        .map_err(|e| format!("{}: {e}", e.code()))?;
+    {
+        let (snapshot, images) = inspect_installation(root)?;
+        if snapshot.state == sc_launch::process::ProcessState::Unknown {
+            return Err(format!(
+                "launch.process_identity_unknown: Windows image list matched {}. Installation identity unavailable after two scans.",
+                images.join(", ")
+            ));
+        }
+        snapshot.ensure_stopped().map_err(|e| format!("{}: {e}", e.code()))?;
+    }
     #[cfg(not(windows))]
     let _ = root;
     Ok(())

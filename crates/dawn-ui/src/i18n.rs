@@ -103,8 +103,8 @@ pub fn tr(text: &str) -> &str {
         "检测到 SimCity 正在运行，请退出游戏后重试。" => {
             "SimCity is running. Exit the game and retry."
         }
-        "发现游戏进程，但看不到它的位置。请在任务管理器中检查 SimCity 是否已退出。" => {
-            "A game process was found but its location is unavailable. Check Task Manager for SimCity."
+        "未能确认当前游戏是否已退出。请稍后重试，或在通知详情中查看程序名。" => {
+            "Could not confirm whether this game has closed. Retry shortly or check notification details for the program name."
         }
         "暂时无法读取游戏状态，请稍后再试。" => {
             "Could not check game status. Try again shortly."

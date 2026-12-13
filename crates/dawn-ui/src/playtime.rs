@@ -122,14 +122,13 @@ impl DawnAppView {
             cx.notify();
             return;
         };
-        if self.launching.contains(&id)
-            || self.launch_status.waiting(&id)
-            || self.playtime.states.get(&id) == Some(&ProcessState::Running)
-        {
+        // The launch worker checks the installation again. A previous poll
+        // must not reject a fresh request after the game exits.
+        if self.launching.contains(&id) || self.launch_status.waiting(&id) {
             self.state.set_toast(
                 ToastLevel::Info,
-                "游戏已在运行",
-                "请在任务栏中切换到游戏窗口。",
+                "正在启动游戏",
+                "正在等待游戏打开，请留意 Windows 或 EA 的提示。",
             );
             cx.notify();
             return;
