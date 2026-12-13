@@ -25,7 +25,7 @@ const MESSAGES: &[(&str, &str)] = &[
         "尚未检测到游戏安装目录",
         "Game installation folder not found",
     ),
-    ("尚未定位存档目录", "Save folder not found"),
+    ("尚未定位存档文件夹", "Save folder not found"),
     (
         "`.scp` 目录尚未生成",
         "The .scp folder has not been created yet",
@@ -34,7 +34,7 @@ const MESSAGES: &[(&str, &str)] = &[
         "游戏正在运行，请先关闭 SimCity 再写入 .scp",
         "Close SimCity before writing .scp metadata",
     ),
-    ("游戏根目录不可用：{}", "Game folder unavailable: {}"),
+    ("游戏安装文件夹不可用：{}", "Game folder unavailable: {}"),
     ("读取 .scp 失败：{} ({})", "Failed to read .scp: {} ({})"),
     ("无法同步 .scp", "Could not sync .scp"),
     (
@@ -179,8 +179,8 @@ const MESSAGES: &[(&str, &str)] = &[
     ("写入设置失败：{}", "Failed to write settings: {}"),
     ("替换设置失败：{}", "Failed to replace settings: {}"),
     ("提交设置失败：{}", "Failed to save settings: {}"),
-    ("存档目录不存在：{}", "Save folder does not exist: {}"),
-    ("无法读取存档目录：{}", "Could not read save folder: {}"),
+    ("存档文件夹不存在：{}", "Save folder does not exist: {}"),
+    ("无法读取存档文件夹：{}", "Could not read save folder: {}"),
     ("缺少 misc/MetaData", "Missing misc/MetaData"),
     ("misc/MetaData 解析失败", "Could not parse misc/MetaData"),
     ("未发现城市槽位", "No city slots found"),
@@ -224,7 +224,7 @@ const MESSAGES: &[(&str, &str)] = &[
         "Mod files have changed; unable to uninstall safely",
     ),
     (
-        "Mod 文件必须位于当前游戏实例中",
+        "Mod 文件必须位于当前游戏中",
         "Mod files must be inside the current game installation",
     ),
     (
@@ -251,7 +251,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     ("场景 {}", "Scene {}"),
     (
-        "城市不属于当前存档身份",
+        "城市不属于当前存档分组",
         "The city does not belong to the selected save identity",
     ),
     (
@@ -266,33 +266,33 @@ const MESSAGES: &[(&str, &str)] = &[
     ("夜晚", "Night"),
     ("白天", "Day"),
     (
-        "存档身份有多个候选：请在实例设置中绑定具体分组；不会合并显示。",
+        "存档分组有多个，请在「游戏设置」里选一组查看。",
         "Multiple save identities match. Select a group in instance settings; groups will stay separate.",
     ),
     (
-        "存档身份未确定：请在实例设置中选择存档身份；不会显示其他分组。",
+        "存档分组未选定，请在「游戏设置」里选择要显示的存档。",
         "Save identity is unknown. Select an identity in instance settings; other groups are excluded.",
     ),
     (
-        "存档身份未确定：请选择可用的游戏实例。",
+        "存档分组未确定：请先在左侧选择游戏。",
         "Save identity is unknown. Select an available game instance.",
     ),
     (
-        "存档身份绑定冲突：{}，请重新设置实例。",
+        "存档分组不匹配：{}，请在「游戏设置」里重新选择存档分组。",
         "Save identity conflict: {}. Update instance settings.",
     ),
     (
-        "存档身份解析失败（{}）：{}",
+        "存档分组解析失败（{}）：{}",
         "Save identity resolution failed ({}): {}",
     ),
     (
-        "安装记录必须位于当前游戏实例中",
+        "安装记录必须位于当前游戏中",
         "The installation record must be inside the selected game installation",
     ),
     ("导入 SCMOD", "Import SCMOD"),
     ("就绪", "Ready"),
     (
-        "已从当前实例的内容列表移除，可重新导入安装。",
+        "已从当前游戏的内容列表移除，可重新导入安装。",
         "Removed from this instance's content list. You can import and install it again.",
     ),
     (
@@ -345,16 +345,16 @@ const MESSAGES: &[(&str, &str)] = &[
         "This content is installed. Use Uninstall.",
     ),
     (
-        "该城市不属于当前实例的存档身份，请重新扫描。",
+        "该城市不属于当前游戏的存档分组，请重新扫描。",
         "This city does not belong to the selected instance's save identity. Scan again.",
     ),
     ("路径不存在：{}", "Path does not exist: {}"),
     (
-        "选择包含 SimCityData 的游戏目录",
+        "选择游戏安装文件夹（看到 SimCityData 就停下）",
         "Choose a game folder containing SimCityData",
     ),
-    ("选择存档目录（Games）", "Choose the save folder (Games)"),
-    ("选择自定义实例图片", "Choose a custom instance image"),
+    ("选择存档文件夹（Games）", "Choose the save folder (Games)"),
+    ("选择自定义游戏图片", "Choose a custom instance image"),
     ("SCMOD 已是当前修订", "SCMOD is already at this revision"),
     ("SCMOD 更新成功", "SCMOD updated"),
     ("{} · 游戏进程已退出", "{} · Game process exited"),
@@ -369,7 +369,7 @@ const MESSAGES: &[(&str, &str)] = &[
         "{} members · {} marked as enabled",
     ),
     (
-        "{} 个播放集 · 当前实例",
+        "{} 个播放集 · 当前游戏",
         "{} collections · Current instance",
     ),
     ("{} 个文件", "{} files"),
@@ -382,13 +382,13 @@ const MESSAGES: &[(&str, &str)] = &[
     ("卸载失败", "Uninstall failed"),
     ("卸载此 Mod？", "Uninstall this mod?"),
     ("可更新", "Update available"),
-    ("存档身份", "Save identity"),
+    ("存档分组", "Save identity"),
     (
         "{} 个内容包 · 统一登记为 1 个 Mod",
         "Packages: {} · Registered as one mod",
     ),
     (
-        "将此未安装内容从当前实例的列表中移除？之后仍可重新导入并安装。",
+        "将此未安装内容从当前游戏的列表中移除？之后仍可重新导入并安装。",
         "Remove this uninstalled content from the current instance's list? You can import and install it again.",
     ),
     ("尚未检测到游戏启动", "Game startup not detected yet"),
@@ -398,10 +398,10 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     ("已选模组：{}", "Selected mods: {}"),
     ("强制移除", "Force remove"),
-    ("扫描根：{}", "Scan root: {}"),
+    ("存档文件夹：{}", "Save folder: {}"),
     ("显示 {}–{} / {} 项", "Showing {}–{} / {} items"),
     ("更新 {}", "Updated {}"),
-    ("更新到当前实例", "Update in current instance"),
+    ("更新到当前游戏", "Update in current instance"),
     ("正在启动 · ", "Starting · "),
     ("游戏", "Game"),
     ("游戏中 · ", "In game · "),
@@ -409,7 +409,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("移除此内容？", "Remove this content?"),
     ("设置文件：{}", "Settings file: {}"),
     (
-        "请重新选择当前实例中的模组。",
+        "请重新选择当前游戏中的模组。",
         "Select the mod again in the current instance.",
     ),
     (
@@ -424,9 +424,9 @@ const MESSAGES: &[(&str, &str)] = &[
         "已接入 OpenSCP SDK 0.3.9：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
         "OpenSCP SDK 0.3.9 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
     ),
-    ("游戏目录不可用", "Game folder unavailable"),
+    ("游戏文件夹不可用", "Game folder unavailable"),
     ("游戏程序不存在", "Game executable not found"),
-    ("请选择游戏实例", "Select a game instance"),
+    ("请先选择游戏", "Select a game instance"),
 ];
 
 pub(super) fn translate(text: &str) -> Option<String> {

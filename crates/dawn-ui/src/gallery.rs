@@ -259,7 +259,7 @@ impl DawnAppView {
                     .min_w_0()
                     .text_center()
                     .text_size(px(13.))
-                    .child(image.caption.localized()),
+                    .wrapped_text(image.caption.localized()),
             )
             .child(
                 secondary_button(&self.state.theme, tr("下一张"))

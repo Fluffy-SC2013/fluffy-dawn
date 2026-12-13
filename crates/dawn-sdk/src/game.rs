@@ -69,8 +69,26 @@ pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<u32, String
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW; no console helper.
     }
+    spawn_direct(command)
+}
+
+/// Direct launches run on a worker. Watch briefly for a loader error before
+/// handing long-running games to the background reaper. EA handoffs use elevate.
+pub fn spawn_direct(mut command: std::process::Command) -> Result<u32, String> {
     let mut child = command.spawn().map_err(launch_io_error)?;
     let pid = child.id();
+    for _ in 0..10 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if let Ok(Some(status)) = child.try_wait() {
+            if !status.success() {
+                return Err(format!(
+                    "游戏刚打开就异常退出。请用原来的快捷方式试一次，若仍打不开，请修复游戏。\n{status}"
+                ));
+            }
+            // A successful short-lived process may have handed off to another PID.
+            return Ok(pid);
+        }
+    }
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -94,6 +112,16 @@ fn launch_command(executable: &Path, box_id: Option<u64>) -> Result<std::process
 #[cfg(test)]
 mod launch_tests {
     use super::*;
+    #[test]
+    #[cfg(windows)]
+    fn direct_launch_reports_immediate_failure() {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("cmd.exe");
+        command
+            .creation_flags(0x08000000)
+            .args(["/d", "/c", "exit 7"]);
+        assert!(spawn_direct(command).unwrap_err().contains("异常退出"));
+    }
     #[test]
     fn map_runtime_keeps_its_path_directory_and_box_arguments() {
         let root = std::env::current_dir().unwrap().join("game with spaces");
@@ -127,13 +155,13 @@ pub fn select_launch_executable(
 ) -> Result<std::path::PathBuf, String> {
     let stock = stock
         .canonicalize()
-        .map_err(|_| "未找到游戏主程序，请检查游戏根目录。".to_string())?;
+        .map_err(|_| "未找到游戏主程序，请检查游戏安装文件夹。".to_string())?;
     if !stock.is_file()
         || !stock
             .file_name()
             .is_some_and(|n| n.eq_ignore_ascii_case("SimCity.exe"))
     {
-        return Err("未找到游戏主程序，请检查游戏根目录。".into());
+        return Err("未找到游戏主程序，请检查游戏安装文件夹。".into());
     }
     let Some(environment) = city_environment else {
         return Ok(stock);
@@ -157,8 +185,9 @@ pub fn select_launch_executable(
     if !required {
         return Ok(stock);
     }
-    openscp_sdk::distribution::install::effective_executable(data, None)
-        .map_err(|_| "地图运行程序不可用，请重新安装对应地图 SCMOD。".to_owned())
+    openscp_sdk::distribution::install::effective_executable(data, None).map_err(|_| {
+        "这座城市需要的地图程序缺失或无法通过检查。请重新安装这张地图的 SCMOD 文件。".to_owned()
+    })
 }
 
 // ERROR_ELEVATION_REQUIRED means Windows refused to create the process.

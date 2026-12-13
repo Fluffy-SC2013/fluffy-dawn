@@ -79,11 +79,20 @@ impl DawnAppView {
                                         dawn_app::NotificationCategory::Game, ToastLevel::Success,
                                         "游戏已成功退出", format!("{name} · 游戏进程已退出"), Some(name));
                                 }
-                                dawn_app::launch_status::LaunchEvent::TimedOut => {
+                                dawn_app::launch_status::LaunchEvent::Delayed |
+                                dawn_app::launch_status::LaunchEvent::TimedOut |
+                                dawn_app::launch_status::LaunchEvent::DetectionFailed => {
+                                    use dawn_app::launch_status::LaunchEvent;
+                                    let (title, detail) = match event {
+                                        LaunchEvent::DetectionFailed => ("无法确认游戏是否打开", "请先检查游戏是否已在运行，再点首页的「重新扫描」。"),
+                                        LaunchEvent::TimedOut => ("等了 3 分钟，仍未找到游戏", "请从原来的快捷方式启动一次。如果也打不开，请先修复游戏。"),
+                                        _ if result.as_ref().ok().is_none_or(|s| s.state == ProcessState::Unknown) =>
+                                            ("暂时无法检查游戏状态", "请查看任务栏是否已有游戏窗口。Dawn 会继续检查，请勿重复启动。"),
+                                        _ => ("还没看到游戏打开", "请检查任务栏里的授权或登录提示。如果游戏一闪就关，请用原来的快捷方式试一次。"),
+                                    };
                                     this.state.notify_event_for_instance(
                                         dawn_app::NotificationCategory::Game, ToastLevel::Warning,
-                                        "尚未检测到游戏启动",
-                                        format!("{name} · 请检查 EA 客户端、权限确认或云同步。后台仍会继续检测。"), Some(name));
+                                        title, format!("{}\n{name}", tr(detail)), Some(name));
                                 }
                                 _ => {}
                             }
@@ -108,6 +117,9 @@ impl DawnAppView {
         cx: &mut Context<Self>,
     ) {
         let Some(id) = self.state.settings.active_instance.clone() else {
+            self.state
+                .set_toast(ToastLevel::Warning, "启动游戏失败", "请先添加游戏");
+            cx.notify();
             return;
         };
         if self.launching.contains(&id)
@@ -117,8 +129,8 @@ impl DawnAppView {
         {
             self.state.set_toast(
                 ToastLevel::Info,
-                "该实例的游戏已在运行",
-                "该实例正在启动或运行，请稍候。",
+                "游戏已在运行",
+                "请在任务栏中切换到游戏窗口。",
             );
             cx.notify();
             return;
@@ -190,13 +202,6 @@ impl DawnAppView {
                 .gap(px(8.))
                 .child(pause_icon(self.state.theme.tokens.text))
                 .into_any_element();
-        }
-        if self.playtime.owned(id) {
-            return disabled_secondary_button(&self.state.theme, tr("检测暂不可用"))
-                .into_any_element();
-        }
-        if self.state.game().and_then(|g| g.exe.as_ref()).is_none() {
-            return play_button(&self.state.theme, false).into_any_element();
         }
         play_button(&self.state.theme, true)
             .id("launch-game")

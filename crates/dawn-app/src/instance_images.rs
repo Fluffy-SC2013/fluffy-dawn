@@ -19,7 +19,7 @@ impl DawnState {
         let title = if self.settings.locale == "en-US" {
             "Choose a custom instance image"
         } else {
-            "选择自定义实例图片"
+            "选择自定义游戏图片"
         };
         rfd::AsyncFileDialog::new()
             .set_title(title)
@@ -92,7 +92,7 @@ fn cache_image(source: &Path, root: &Path) -> Result<String, String> {
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             if fs::read(&destination).map_err(|e| e.to_string())? != bytes {
-                return Err("实例图片缓存校验失败".into());
+                return Err("游戏图片缓存校验失败".into());
             }
         }
         Err(e) => return Err(e.to_string()),

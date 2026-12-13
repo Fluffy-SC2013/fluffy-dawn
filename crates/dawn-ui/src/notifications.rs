@@ -141,7 +141,7 @@ impl DawnAppView {
                     this.state.set_toast(
                         ToastLevel::Error,
                         "无法安装原生 package",
-                        "请选择可用的游戏实例",
+                        "请先在左侧选择游戏",
                     );
                 }
                 let Some(target) = target else {
@@ -151,7 +151,7 @@ impl DawnAppView {
                     this.state.set_toast(
                         ToastLevel::Error,
                         "安装目标已改变",
-                        "请重新选择当前实例中的模组再安装。",
+                        "请重新选择当前游戏中的模组再安装。",
                     );
                     cx.notify();
                     return;
@@ -219,7 +219,7 @@ impl DawnAppView {
         let approve = tr("信任此文件并安装");
         let keep_title = tr("保留当前游戏的运行库？");
         let keep_warning = tr(
-            "Dawn 无法判断当前运行库的版本。该文件与本实例之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。",
+            "Dawn 无法判断当前运行库的版本。该文件与这个游戏之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。",
         );
         let keep = tr("保留现有文件并继续");
         let cancelled = tr("已取消安装");
@@ -386,18 +386,44 @@ impl DawnAppView {
             }))
             .on_click(cx.listener(|this, _, window, cx| this.open_notifications(window, cx)))
     }
+    pub(super) fn history_link(
+        &self,
+        id: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        history_label(&self.state.theme)
+            .id(id)
+            .role(gpui::Role::Button)
+            .focusable()
+            .tab_stop(true)
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    this.open_notifications(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_click(cx.listener(|this, _, window, cx| this.open_notifications(window, cx)))
+    }
     fn open_notifications(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.return_focus = window.focused(cx);
         self.notifications_open = true;
+        self.expanded_notice = None;
+        self.notification_category = None;
+        self.notification_result = None;
+        self.scrollers.borrow_mut().remove("notification-history");
+        self.state.notifications.popups.clear();
+        self.state.dismiss_toast();
         self.state.mark_notifications_read();
         window.focus(&self.modal_focus, cx);
+        cx.notify();
+    }
+    fn toggle_notice(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.expanded_notice = (self.expanded_notice != Some(id)).then_some(id);
         cx.notify();
     }
     pub(super) fn notification_panel(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.state.theme.tokens;
 
-        // Dawn · warm minimal desktop panel. Underlined sources, compact status filters,
-        // then a dated log with a fixed time column instead of stacked cards.
         let status = |level| match level {
             ToastLevel::Success => (tr("成功"), t.success),
             ToastLevel::Error => (tr("失败"), t.danger),
@@ -406,6 +432,7 @@ impl DawnAppView {
         };
         let dot = |color| div().flex_none().size(px(7.)).rounded_full().bg(rgb(color));
         let mut categories = div()
+            .flex_wrap()
             .flex_none()
             .flex()
             .gap(px(8.))
@@ -451,9 +478,10 @@ impl DawnAppView {
                     }))
                     .hover(move |s| s.bg(rgb(t.surface_hover)).text_color(rgb(t.text)))
                     .focus(move |s| s.bg(rgb(t.surface_hover)).border_color(rgb(t.ring)))
-                    .child(label)
+                    .child(single_line(label.to_owned()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.notification_category = category;
+                        this.expanded_notice = None;
                         this.scrollers.borrow_mut().remove("notification-history");
                         cx.notify();
                     })),
@@ -513,15 +541,22 @@ impl DawnAppView {
                     .hover(move |s| s.bg(rgb(t.surface_hover)).text_color(rgb(t.text)))
                     .focus(move |s| s.border_color(rgb(t.ring)))
                     .when_some(level, |s, v| s.child(dot(status(v).1)))
-                    .child(label)
+                    .child(single_line(label.to_owned()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.notification_result = level;
+                        this.expanded_notice = None;
                         this.scrollers.borrow_mut().remove("notification-history");
                         cx.notify();
                     })),
             );
         }
-        let mut messages = div().flex().flex_col().pr(px(6.));
+        let mut messages = div()
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .pr(px(6.));
         let mut last_date = String::new();
         for item in &self.state.notifications.items {
             if self
@@ -550,81 +585,30 @@ impl DawnAppView {
                 );
                 last_date = date.to_owned();
             }
-            let (label, color) = status(item.level);
-            let detail = i18n::message(&item.detail);
-            messages = messages.child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_start()
-                    .gap(px(12.))
-                    .py(px(10.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(42.))
-                            .text_size(px(13.))
-                            .text_color(rgb(t.text_muted))
-                            .child(time.to_owned()),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(10.))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .text_size(px(14.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(breakable_content_text(&i18n::message(
-                                                &item.title,
-                                            ))),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(6.))
-                                            .text_size(px(12.))
-                                            .text_color(rgb(t.text))
-                                            .child(dot(color))
-                                            .child(label),
-                                    ),
-                            )
-                            .when(!detail.is_empty(), |s| {
-                                s.child(
-                                    div()
-                                        .text_size(px(13.))
-                                        .line_height(relative(1.5))
-                                        .text_color(rgb(t.text_muted))
-                                        .child(breakable_content_text(&detail)),
-                                )
-                            })
-                            .when_some(
-                                item.instance.as_ref().filter(|name| {
-                                    !name.is_empty() && !detail.contains(name.as_str())
-                                }),
-                                |s, name| {
-                                    s.child(
-                                        div()
-                                            .text_size(px(12.))
-                                            .text_color(rgb(t.text_muted))
-                                            .child(breakable_content_text(name)),
-                                    )
-                                },
-                            ),
-                    ),
-            );
+            let (_, color) = status(item.level);
+            let id = item.id;
+            let expanded = self.expanded_notice == Some(id);
+            let brief = notice::summarize(item.level, &item.title, &item.detail);
+            let interactive = brief.has_details;
+            let row = notice_card(&self.state.theme, item, brief, time, color, expanded)
+                .id(gpui::SharedString::from(format!("notice-{id}")))
+                .when(interactive, |row| {
+                    row.role(gpui::Role::Button)
+                        .aria_expanded(expanded)
+                        .focusable()
+                        .tab_stop(true)
+                        .cursor_pointer()
+                        .hover(move |style| style.border_color(rgb(t.primary)))
+                        .focus(move |style| style.border_color(rgb(t.ring)))
+                        .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                this.toggle_notice(id, cx);
+                                cx.stop_propagation();
+                            }
+                        }))
+                        .on_click(cx.listener(move |this, _, _, cx| this.toggle_notice(id, cx)))
+                });
+            messages = messages.child(row);
         }
         if last_date.is_empty() {
             messages = messages.child(
@@ -719,6 +703,7 @@ impl DawnAppView {
                                 .focus(move |s| s.border_color(rgb(t.ring)))
                                 .press_feedback()
                                 .on_click(cx.listener(|this, _, _, cx| {
+                                    this.expanded_notice = None;
                                     this.state.clear_notifications();
                                     cx.notify();
                                 })),
@@ -758,4 +743,98 @@ fn mixed_drop_routes_each_file_once() {
     assert_eq!(batch.archives, ["a.SCMOD", "c.scmod"].map(PathBuf::from));
     assert_eq!(batch.packages, [PathBuf::from("b.Package")]);
     assert_eq!(batch.unsupported, ["bad.zip", "no_ext"].map(PathBuf::from));
+}
+
+pub(super) fn history_label(theme: &Theme) -> Div {
+    let t = theme.tokens;
+    div()
+        .self_start()
+        .py(px(3.))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .text_color(rgb(t.accent_foreground))
+        .hover(move |s| s.text_color(rgb(t.text)))
+        .focus(move |s| s.text_color(rgb(t.text)))
+        .child(tr("查看通知"))
+}
+
+pub(super) fn notice_card(
+    theme: &Theme,
+    item: &dawn_app::SystemNotification,
+    brief: notice::Notice,
+    time: &str,
+    color: u32,
+    expanded: bool,
+) -> Div {
+    let t = theme.tokens;
+    let heading = div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .child(div().flex_none().rounded_full().size(px(7.)).bg(rgb(color)))
+        .child(
+            div()
+                .flex_1()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .wrapped_text(brief.title),
+        )
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(t.text_subtle))
+                .child(time.to_owned()),
+        )
+        .when(brief.has_details, |row| {
+            row.child(saves::disclosure_chevron(expanded, t.text_muted))
+        });
+    div()
+        .w_full()
+        .min_w_0()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .px(px(16.))
+        .py(px(13.))
+        .rounded_lg()
+        .border_1()
+        .border_color(rgb(t.border))
+        .bg(rgb(t.surface_elevated))
+        .child(heading)
+        .child(
+            div()
+                .pl(px(17.))
+                .text_size(px(13.))
+                .line_height(relative(1.5))
+                .text_color(rgb(t.text_muted))
+                .wrapped_text(brief.description),
+        )
+        .when(expanded && brief.has_details, |card| {
+            card.child(
+                div()
+                    .mt(px(6.))
+                    .rounded_md()
+                    .bg(rgb(t.bg))
+                    .p(px(12.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr("详细信息")),
+                    )
+                    .child(
+                        div()
+                            .font_family(tk::FONT_MONO)
+                            .text_size(px(12.))
+                            .text_color(rgb(t.text_muted))
+                            .line_height(relative(1.55))
+                            .wrapped_text(&item.detail),
+                    ),
+            )
+        })
 }

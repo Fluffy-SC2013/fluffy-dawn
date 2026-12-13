@@ -11,6 +11,26 @@ pub(super) fn scan_selected(settings: &Settings) -> ScanSnapshot {
         ScanSnapshot::default()
     }
 }
+pub fn check_installation(root: &Path) -> Result<PathBuf, String> {
+    if !root.is_absolute() || !root.is_dir() {
+        return Err("找不到游戏安装文件夹。请检查硬盘是否已连接，再点「浏览」重新选择。".into());
+    }
+    if !root.join("SimCityData").is_dir() {
+        if root
+            .parent()
+            .is_some_and(|parent| parent.join("SimCityData").is_dir())
+        {
+            return Err("选得太深了。请返回上一层，选中能看到 SimCityData 的文件夹。".into());
+        }
+        return Err(
+            "这里没有 SimCityData。请打开游戏安装文件夹，看到 SimCityData 后直接点「选择文件夹」。"
+                .into(),
+        );
+    }
+    platform::installation_executable(root).ok_or_else(||
+        "找到了 SimCityData，但缺少 SimCity.exe。请检查是否选对了游戏安装文件夹，或修复游戏后重试。".into())
+}
+
 impl DawnState {
     pub fn active_instance(&self) -> Option<&GameInstance> {
         self.settings.current_instance()
@@ -24,8 +44,8 @@ impl DawnState {
         let title = match (self.settings.locale == "en-US", saves) {
             (true, false) => "Choose the game folder containing SimCityData",
             (true, true) => "Choose the save folder (Games)",
-            (false, false) => "选择包含 SimCityData 的游戏目录",
-            (false, true) => "选择存档目录（Games）",
+            (false, false) => "选择游戏安装文件夹（看到 SimCityData 就停下）",
+            (false, true) => "选择存档文件夹（Games）",
         };
         rfd::AsyncFileDialog::new().set_title(title)
     }
@@ -36,17 +56,28 @@ impl DawnState {
         instance.name = instance.name.trim().to_string();
         instance.version_label = instance.version_label.trim().to_string();
         if instance.name.is_empty() || instance.name.chars().count() > 80 {
-            return Err("实例名称需要 1–80 个字符".into());
+            return Err("请给游戏起个名字，最多 80 个字。".into());
         }
-        let root = Path::new(instance.game_root.trim())
+        let folder = Path::new(instance.game_root.trim().trim_matches('"'));
+        check_installation(folder)?;
+        let root = folder
             .canonicalize()
-            .map_err(|_| "游戏目录不存在".to_string())?;
-        if !root.join("SimCityData").is_dir() {
-            return Err("请选择包含 SimCityData 的游戏根目录".into());
+            .map_err(|_| "无法打开游戏安装文件夹，请检查读取权限。")?;
+        let saves = Path::new(instance.save_root.trim().trim_matches('"'));
+        if !saves.is_absolute() || saves.is_file() {
+            return Err(
+                "请点「浏览」选择存档文件夹，通常是「文档」里的 SimCity 下的 Games。".into(),
+            );
         }
-        if !Path::new(instance.save_root.trim()).is_absolute() {
-            return Err("请选择存档目录的绝对路径".into());
+        if saves.join("SimCityData").is_dir()
+            || saves
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("SimCityData"))
+            || saves.join("SimCity.exe").is_file()
+        {
+            return Err("存档位置选成了游戏文件夹。请改选「文档」里的 SimCity 下的 Games，或选择你存放城市的文件夹。".into());
         }
+        instance.save_root = saves.to_string_lossy().into_owned();
         let canonical = root.to_string_lossy();
         instance.game_root = if let Some(unc) = canonical.strip_prefix(r"\\?\UNC\") {
             format!(r"\\{unc}")
@@ -64,9 +95,8 @@ impl DawnState {
                 .and_then(|name| self.instance_image_path(name))
                 .is_none()
         {
-            return Err("请重新选择自定义实例图片".into());
+            return Err("请重新选择自定义游戏图片".into());
         }
-        instance.save_root = instance.save_root.trim().to_string();
         if self.settings.instances.iter().any(|i| {
             i.id != instance.id
                 && Path::new(&i.game_root).canonicalize().is_ok_and(|p| {
@@ -74,7 +104,7 @@ impl DawnState {
                         .eq_ignore_ascii_case(&root.to_string_lossy())
                 })
         }) {
-            return Err("这个游戏目录已有实例，请选择另一个版本的目录".into());
+            return Err("这个游戏已经添加过了，请在左侧选择它。".into());
         }
         if instance.id.is_empty() {
             instance.id = format!(
@@ -104,7 +134,7 @@ impl DawnState {
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
         if !self.settings.instances.iter().any(|i| i.id == id) {
-            return Err("未找到游戏实例".into());
+            return Err("在列表里找不到这个游戏".into());
         }
         let mut next = self.settings.clone();
         next.active_instance = Some(id.into());
@@ -136,9 +166,30 @@ impl DawnState {
 mod tests {
     use super::*;
     #[test]
-    fn switching_and_forgetting_instances_keeps_installations_separate() {
+    fn check_game_folder_levels_and_missing_files() {
+        let root =
+            std::env::temp_dir().join(format!("Dawn {}：Cites of Tomorrow", std::process::id()));
+        let data = root.join("SimCityData");
+        fs::create_dir_all(&data).unwrap();
+        assert!(check_installation(&data).unwrap_err().contains("上一层"));
+        assert!(
+            check_installation(&root)
+                .unwrap_err()
+                .contains("SimCity.exe")
+        );
+        fs::create_dir_all(root.join("SimCity")).unwrap();
+        let exe = root.join("SimCity/SimCity.exe");
+        fs::write(&exe, b"fixture").unwrap();
+        assert_eq!(check_installation(&root).unwrap(), exe);
+        fs::remove_file(exe).unwrap();
+        fs::remove_dir(root.join("SimCity")).unwrap();
+        fs::remove_dir(data).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+    fn fixture(suite: &str) -> (PathBuf, DawnState) {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tmp/instance-scope-20261203")
+            .join(suite)
             .join(format!(
                 "{}-{}",
                 std::process::id(),
@@ -149,6 +200,8 @@ mod tests {
             let game = root.join(name);
             let saves = root.join(format!("saves-{name}"));
             fs::create_dir_all(game.join("SimCityData")).unwrap();
+            fs::create_dir_all(game.join("SimCity")).unwrap();
+            fs::write(game.join("SimCity/SimCity.exe"), b"fixture").unwrap();
             fs::create_dir_all(&saves).unwrap();
             fs::write(
                 game.join("SimCityData").join(format!("{name}.package")),
@@ -170,7 +223,7 @@ mod tests {
         settings.sync_instance_paths();
         let store = SettingsStore::new(root.join("config/settings.json"));
         store.save(&settings).unwrap();
-        let mut state = DawnState {
+        let state = DawnState {
             page: Page::Home,
             theme: Theme::resolve(settings.look, settings.accent),
             scan: scan_selected(&settings),
@@ -190,8 +243,46 @@ mod tests {
             notifications: Default::default(),
             store,
         };
+        (root, state)
+    }
+
+    #[test]
+    fn switch_palette_preserves_mode_and_restores_saved_settings() {
+        let (_, mut state) = fixture("palettes");
+        state.set_accent(AccentPreset::Amber);
+        let blue = state.theme.tokens.bg;
+        state.set_palette(Palette::Sunrise);
+        assert_ne!(blue, state.theme.tokens.bg);
+        state.set_palette(Palette::Brand);
+        assert_eq!(blue, state.theme.tokens.bg);
+        assert_eq!(state.theme.accent, AccentPreset::Amber);
+        state.set_look(Look::Light);
+        state.set_palette(Palette::Ocean);
+        let saved = state.store.load();
+        assert_eq!(saved.look, Look::Light);
+        assert_eq!(saved.palette, Palette::Ocean);
+        let restored = Theme::resolve(saved.look, saved.accent).with_palette(saved.palette);
+        assert_eq!(restored.tokens.bg, state.theme.tokens.bg);
+        state.reset_theme();
+        state.set_palette(Palette::Sunrise);
+        state.set_palette(Palette::Brand);
+        assert_eq!(state.theme.accent, AccentPreset::OpenScpBlue);
+        assert!(state.notifications.popups.is_empty());
+    }
+
+    #[test]
+    fn switching_and_forgetting_instances_keeps_installations_separate() {
+        let (root, mut state) = fixture("instances");
         assert_eq!(state.scan.packages[0].name, "A.package");
         let mut other = state.settings.instances[1].clone();
+        let mut mistaken = other.clone();
+        mistaken.save_root = mistaken.game_root.clone();
+        assert!(
+            state
+                .save_instance(mistaken)
+                .unwrap_err()
+                .contains("存档位置")
+        );
         other.name = "B edited".into();
         state.save_instance(other).unwrap();
         let saved = state.store.load();
@@ -219,8 +310,8 @@ mod tests {
 
 impl DawnState {
     pub fn selected_save_context(&self) -> Result<dawn_sdk::save_context::Context, String> {
-        let instance = self.active_instance().ok_or("请选择游戏实例")?;
-        let game = self.game().ok_or("游戏目录不可用")?;
+        let instance = self.active_instance().ok_or("请先选择游戏")?;
+        let game = self.game().ok_or("游戏文件夹不可用")?;
         dawn_sdk::resolve_save_context(
             Path::new(game.exe.as_deref().ok_or("游戏程序不存在")?),
             Path::new(&game.data_dir),

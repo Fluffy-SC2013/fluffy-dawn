@@ -1,5 +1,18 @@
 use super::*;
 
+pub fn launch_error(error: &str) -> String {
+    if error.contains("os error 1223") {
+        return "已取消 Windows 授权。要启动游戏，请重试并确认授权。".into();
+    }
+    if error == "Another content operation is in progress" {
+        return "正在更新游戏文件，请稍后再试。".into();
+    }
+    if error.is_ascii() || error.contains("os error") {
+        return format!("无法打开游戏。请检查文件权限，或用原来的快捷方式试一次。\n{error}");
+    }
+    error.to_owned()
+}
+
 /// These declarations request installer adapters, not separately installed mods.
 pub fn installer_capability(id: &str) -> Option<&'static str> {
     match id {
@@ -109,7 +122,7 @@ impl DawnState {
         self.set_toast(
             ToastLevel::Success,
             "内容已移除",
-            "已从当前实例的内容列表移除，可重新导入安装。",
+            "已从当前游戏的内容列表移除，可重新导入安装。",
         );
         Ok(())
     }
@@ -161,15 +174,11 @@ impl DawnState {
     ) -> Result<u32, String> {
         match result {
             Ok(started) => {
-                self.status = if self.settings.locale == "en-US" {
-                    format!("Game process started · PID {}", started.pid)
-                } else {
-                    format!("已创建游戏进程 · PID {}", started.pid)
-                };
+                self.status = "正在等待游戏打开，请留意 Windows 或 EA 的提示。".into();
                 self.notify_event_for_instance(
                     NotificationCategory::Game,
-                    ToastLevel::Success,
-                    "游戏进程已启动",
+                    ToastLevel::Info,
+                    "正在启动游戏",
                     self.status.clone(),
                     instance,
                 );
@@ -181,12 +190,25 @@ impl DawnState {
                     NotificationCategory::Game,
                     ToastLevel::Error,
                     "启动游戏失败",
-                    error.clone(),
+                    launch_error(&error),
                     instance,
                 );
                 Err(error)
             }
         }
+    }
+    fn checked_game_exe(&self) -> Result<PathBuf, String> {
+        let instance = self.active_instance().ok_or("请先添加游戏")?;
+        let exe = super::instances::check_installation(Path::new(&instance.game_root))?;
+        if self
+            .game()
+            .and_then(|game| game.exe.as_deref())
+            .map(Path::new)
+            != Some(exe.as_path())
+        {
+            return Err("游戏文件已变化，请在首页点「重新扫描」后再启动。".into());
+        }
+        Ok(exe)
     }
     pub fn execute_launch(&self, box_id: Option<u64>) -> Result<StartedGame, String> {
         self.execute_launch_authorized(box_id, false)
@@ -199,11 +221,8 @@ impl DawnState {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
-        let game = self.game().ok_or("未找到游戏主程序，请检查游戏根目录。")?;
-        let stock = game
-            .exe
-            .as_deref()
-            .ok_or("未找到游戏主程序，请检查游戏根目录。")?;
+        let stock = self.checked_game_exe()?;
+        let game = self.game().ok_or("请先添加游戏")?;
         let environment = if let Some(box_id) = box_id {
             let matches: Vec<_> = self
                 .scan
@@ -255,7 +274,7 @@ impl DawnState {
             .collect();
         let executable = dawn_sdk::select_launch_executable(
             Path::new(&game.data_dir),
-            Path::new(stock),
+            &stock,
             environment,
             &map_environments,
         )?;
@@ -273,7 +292,7 @@ impl DawnState {
                         .find(|c| c.box_id == Some(box_id))
                         .map(|c| (r, c))
                 })
-                .ok_or("城市不属于当前存档身份")?;
+                .ok_or("城市不属于当前存档分组")?;
             let handle = dawn_sdk::scoped_city(
                 &context,
                 Path::new(&region.path),
@@ -295,16 +314,11 @@ impl DawnState {
             command
                 .current_dir(executable.parent().ok_or("Missing executable directory")?)
                 .args(plan.args());
-            let mut child = command.spawn().map_err(dawn_sdk::launch_io_error)?;
-            let pid = child.id();
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-            pid
+            dawn_sdk::spawn_direct(command)?
         } else {
             #[cfg(windows)]
             if authorized {
-                let args = dawn_sdk::launch_arguments(Path::new(stock), None)?;
+                let args = dawn_sdk::launch_arguments(&stock, None)?;
                 let pid = platform::launcher::elevate(&executable, &args)?;
                 return Ok(StartedGame { pid, executable });
             }

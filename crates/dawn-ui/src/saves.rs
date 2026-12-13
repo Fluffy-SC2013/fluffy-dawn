@@ -121,10 +121,13 @@ impl DawnAppView {
                     .min_w_0()
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(breakable_content_text(&name)),
+                    .wrapped_text(&name)
+                    .min_w(px(156.)),
             )
             .child(
                 div()
+                    .flex_none()
+                    .whitespace_nowrap()
                     .text_size(px(11.))
                     .text_color(rgb(t.text_subtle))
                     .child(format!(
@@ -142,54 +145,62 @@ impl DawnAppView {
                             tr("状态未知")
                         }
                     )),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(6.))
-                    .child(chip(
-                        &self.state.theme,
-                        format!(
-                            "{} · {}",
-                            tr("人口"),
-                            city.population.map_or("—".into(), |v| v.to_string())
-                        ),
-                        t.accent_foreground,
-                        t.accent_weak,
-                    ))
-                    .child(chip(
-                        &self.state.theme,
-                        format!(
-                            "{} · § {}",
-                            tr("资金"),
-                            city.simoleons.map_or("—".into(), |v| v.to_string())
-                        ),
-                        t.accent_foreground,
-                        t.accent_weak,
-                    ))
-                    .child(chip(
-                        &self.state.theme,
-                        format!(
-                            "{} · {}",
-                            tr("市长支持率"),
-                            city.mayor_rating.map_or("—".into(), |v| v.to_string())
-                        ),
-                        t.accent_foreground,
-                        t.accent_weak,
-                    )),
             );
+        // Wrap whole metrics in the city row, never the text inside a metric.
+        let metrics = div()
+            .flex_none()
+            .max_w_full()
+            .flex()
+            .flex_wrap()
+            .gap(px(6.))
+            .child(chip(
+                &self.state.theme,
+                format!(
+                    "{} · {}",
+                    tr("人口"),
+                    city.population.map_or("—".into(), |v| v.to_string())
+                ),
+                t.accent_foreground,
+                t.accent_weak,
+            ))
+            .child(chip(
+                &self.state.theme,
+                format!(
+                    "{} · § {}",
+                    tr("资金"),
+                    city.simoleons.map_or("—".into(), |v| v.to_string())
+                ),
+                t.accent_foreground,
+                t.accent_weak,
+            ))
+            .child(chip(
+                &self.state.theme,
+                format!(
+                    "{} · {}",
+                    tr("市长支持率"),
+                    city.mayor_rating.map_or("—".into(), |v| v.to_string())
+                ),
+                t.accent_foreground,
+                t.accent_weak,
+            ));
+        header = header.child(metrics);
+        let can_launch = city
+            .box_id
+            .is_some_and(|id| id > 0 && id <= u32::MAX as u64)
+            && self.state.game().and_then(|g| g.exe.as_ref()).is_some();
+        let mut actions = div().flex().flex_none().gap(px(12.)).items_center();
         if expandable {
             let path = PathBuf::from(&region.path);
             let slot = city.uid.unwrap() as u64;
             let click_key = key.clone();
             let keyboard_key = key.clone();
             let keyboard_path = path.clone();
-            header = header.child(
+            actions = actions.child(
                 secondary_button(
                     &self.state.theme,
                     if expanded { tr("收起") } else { tr("详情") },
                 )
+                .flex_none()
                 .flex_row_reverse()
                 .gap(px(6.))
                 .child(disclosure_chevron(expanded, t.text))
@@ -215,14 +226,11 @@ impl DawnAppView {
                 })),
             );
         }
-        if city
-            .box_id
-            .is_some_and(|id| id > 0 && id <= u32::MAX as u64)
-            && self.state.game().and_then(|g| g.exe.as_ref()).is_some()
-        {
+        if can_launch {
             let box_id = city.box_id;
-            header = header.child(
+            actions = actions.child(
                 secondary_button(&self.state.theme, tr("继续城市"))
+                    .flex_none()
                     .id(("launch-city", index))
                     .press_feedback()
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -230,6 +238,9 @@ impl DawnAppView {
                         cx.notify();
                     })),
             );
+        }
+        if expandable || can_launch {
+            header = header.child(actions);
         }
         let mut panel = div()
             .w_full()
@@ -249,7 +260,7 @@ impl DawnAppView {
             Some(PreviewState::Failed(error)) => div()
                 .text_size(px(12.))
                 .text_color(rgb(t.warning))
-                .child(format!(
+                .wrapped_text(format!(
                     "{}: {}",
                     tr("存档详情读取失败，收起后展开可重试"),
                     i18n::save_preview_error(error)
@@ -363,7 +374,7 @@ impl DawnAppView {
                         div()
                             .text_size(px(12.))
                             .text_color(rgb(t.text_muted))
-                            .child(if note == "No city snapshot is available" {
+                            .wrapped_text(if note == "No city snapshot is available" {
                                 tr("尚无城市快照，仅显示元数据。").to_string()
                             } else {
                                 i18n::save_preview_error(note).to_string()

@@ -25,18 +25,121 @@ pub(super) struct InstanceForm {
 impl DawnAppView {
     pub(super) fn first_instance_home(&self, cx: &mut Context<Self>) -> Div {
         let t = self.state.theme.tokens;
-        div().w_full().flex().flex_col().gap(px(24.))
-            .child(div().relative().w_full().min_h(px(390.)).rounded_xl().overflow_hidden().bg(rgb(t.surface))
-                .child(rounded_image(self.city_image.clone()).absolute().inset_0().rounded_xl().size_full().object_fit(gpui::ObjectFit::Cover))
-                .child(div().absolute().inset_0().rounded_xl().size_full().bg(linear_gradient(90.,linear_color_stop(gpui::rgba((t.bg<<8)|0xF5),0.),linear_color_stop(gpui::rgba((t.bg<<8)|0x85),1.))))
-                .child(div().relative().p(px(36.)).max_w(px(650.)).flex().flex_col().gap(px(20.))
-                    .child(eyebrow(&self.state.theme,tr("从一个游戏实例开始")))
-                    .child(div().text_size(px(36.)).font_weight(FontWeight::BOLD).child(tr("你的游戏，你的城市。")))
-                    .child(div().text_size(px(14.)).text_color(rgb(t.text_muted)).line_height(relative(1.7)).child(tr("选择一个已有的 SimCity 安装目录，为它起个名字。你可以为原版、离线版和测试版分别创建实例。")))
-                    .child(primary_button(&self.state.theme,tr("创建第一个实例")).id("home-create-first-instance").press_feedback().self_start()
-                        .on_click(cx.listener(|this,_,window,cx|this.open_instance_form(None,window,cx))))
-                    .child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(tr("游戏和存档保留在你选择的目录中。")))))
-            .child(div().text_size(px(13.)).text_color(rgb(t.text_muted)).line_height(relative(1.7)).child(tr("实例保存游戏路径、版本备注和存档目录。创建后可随时从左侧切换，并在实例设置中修改。")))
+        let steps = [
+            (
+                tr("找到游戏装在哪儿"),
+                tr(
+                    "先在电脑上安装好 SimCity。打开游戏安装文件夹，看到 SimCityData 就停下，不用点进去。",
+                ),
+                tr(r"比如看到 D:\Games\SimCity\SimCityData，就选 D:\Games\SimCity。"),
+            ),
+            (
+                tr("把游戏添加到 Dawn"),
+                tr(
+                    "点「添加游戏」，给游戏起个名字。在「游戏安装文件夹」旁点「浏览」，选择上一步找到的文件夹。",
+                ),
+                tr("存档文件夹通常不用改。Dawn 会保留游戏和存档原来的位置。"),
+            ),
+            (
+                tr("回到首页，开始游戏"),
+                tr("填好后点「添加游戏」保存。回到首页，点「开始游戏」，留意 Windows 的授权提示。"),
+                tr("选错了也能改。在首页点「游戏设置」，重新选择文件夹即可。"),
+            ),
+        ];
+        let (title, body, example) = steps[self.guide_step];
+        let mut actions = div().flex().flex_wrap().gap(px(10.)).items_center();
+        if self.guide_step > 0 {
+            actions = actions.child(
+                secondary_button(&self.state.theme, tr("上一步"))
+                    .id("guide-back")
+                    .press_feedback()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.guide_step = this.guide_step.saturating_sub(1);
+                        cx.notify();
+                    })),
+            );
+        }
+        if self.guide_step + 1 < steps.len() {
+            actions = actions.child(
+                secondary_button(&self.state.theme, tr("下一步"))
+                    .id("guide-next")
+                    .press_feedback()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.guide_step = (this.guide_step + 1).min(2);
+                        cx.notify();
+                    })),
+            );
+        }
+        actions = actions.child(
+            primary_button(&self.state.theme, tr("添加游戏"))
+                .id("home-create-first-instance")
+                .press_feedback()
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.open_instance_form(None, window, cx)),
+                ),
+        );
+        div()
+            .relative()
+            .w_full()
+            .min_h(px(390.))
+            .rounded_xl()
+            .overflow_hidden()
+            .bg(rgb(t.surface))
+            .child(
+                rounded_image(self.city_image.clone())
+                    .absolute()
+                    .inset_0()
+                    .rounded_xl()
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Cover),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_xl()
+                    .size_full()
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(gpui::rgba((t.bg << 8) | 0xFA), 0.),
+                        linear_color_stop(gpui::rgba((t.bg << 8) | 0xB5), 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .relative()
+                    .p(px(36.))
+                    .max_w(px(650.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(20.))
+                    .child(eyebrow(
+                        &self.state.theme,
+                        &format!("{}   {} / 3", tr("首次使用"), self.guide_step + 1),
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(30.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .line_height(relative(1.7))
+                            .child(body),
+                    )
+                    .child(
+                        div()
+                            .rounded_lg()
+                            .p(px(14.))
+                            .bg(rgb(t.surface))
+                            .text_size(px(13.))
+                            .line_height(relative(1.6))
+                            .child(example),
+                    )
+                    .child(actions),
+            )
     }
     pub(super) fn open_instance_form(
         &mut self,
@@ -59,7 +162,7 @@ impl DawnAppView {
             })
             .unwrap_or_else(|| {
                 [
-                    String::new(),
+                    tr("我的 SimCity").to_owned(),
                     String::new(),
                     String::new(),
                     self.state.default_save_folder(),
@@ -126,7 +229,9 @@ impl DawnAppView {
                     if let Some(path) = path {
                         let value = path.path().to_string_lossy().into_owned();
                         form.fields[index].update(cx, |field, cx| field.emplace(&value, cx));
-                        form.error = None;
+                        if index == 2 {
+                            form.error = dawn_app::check_installation(path.path()).err();
+                        }
                     }
                 }
                 cx.notify();
@@ -274,7 +379,7 @@ impl DawnAppView {
         let create = div()
             .id("instance-create")
             .role(gpui::Role::Button)
-            .aria_label(tr("新建实例"))
+            .aria_label(tr("添加游戏"))
             .focusable()
             .tab_stop(true)
             .press_feedback()
@@ -327,7 +432,7 @@ impl DawnAppView {
                         .flex_none()
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr("新建实例")),
+                        .child(tr("添加游戏")),
                 )
             })
             .on_click(cx.listener(|this, _, window, cx| this.open_instance_form(None, window, cx)));
@@ -451,7 +556,7 @@ impl DawnAppView {
                             div()
                                 .id(gpui::SharedString::from(format!("instance-edit-{edit_id}")))
                                 .role(gpui::Role::Button)
-                                .aria_label(format!("{} · {}", tr("实例设置"), instance.name))
+                                .aria_label(format!("{} · {}", tr("游戏设置"), instance.name))
                                 .focusable()
                                 .tab_stop(true)
                                 .press_feedback()
@@ -485,14 +590,14 @@ impl DawnAppView {
                     .text_size(px(12.))
                     .text_color(rgb(t.text_muted))
                     .p(px(8.))
-                    .child(tr("为你的第一个游戏版本创建实例。")),
+                    .child(tr("点「+」添加已安装的游戏。")),
             );
         }
         // Keep the page gutter fixed. Only the overlay changes width.
         div()
             .id("instance-rail")
             .track_focus(&self.rail_focus)
-            .aria_label(tr("游戏实例"))
+            .aria_label(tr("已添加的游戏"))
             .absolute()
             .left(px(RAIL_MARGIN))
             .top_0()
@@ -539,7 +644,7 @@ impl DawnAppView {
                 div()
                     .text_size(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(if form.fields[0].read(cx).as_str().is_empty() {
+                    .wrapped_text(if form.fields[0].read(cx).as_str().is_empty() {
                         tr("我的 SimCity").into()
                     } else {
                         form.fields[0].read(cx).as_str().to_string()
@@ -551,7 +656,7 @@ impl DawnAppView {
                     .text_color(rgb(t.text_muted))
                     .line_height(relative(1.6))
                     .child(tr(
-                        "一个实例对应一个已有的游戏安装。切换实例时，内容和存档目录随之切换。",
+                        "请选能看到 SimCityData 的那一层。不要选 SimCityData 本身，也不要选存档文件夹。",
                     )),
             );
         let mut icons = div().flex().flex_wrap().gap(px(6.));
@@ -620,7 +725,7 @@ impl DawnAppView {
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(t.text_muted))
-                    .child(tr("实例图标")),
+                    .child(tr("游戏图标")),
             )
             .child(icons)
             .child(
@@ -631,10 +736,10 @@ impl DawnAppView {
             );
         let mut inputs = div().flex_1().min_w_0().flex().flex_col().gap(px(16.));
         for (index, label, placeholder) in [
-            (0, "实例名称", "我的 SimCity"),
+            (0, "游戏名称", "我的 SimCity"),
             (1, "版本备注（可选）", "例如：原版 / 离线版 / 测试版"),
-            (2, "游戏根目录", "包含 SimCityData 的文件夹"),
-            (3, "存档目录", "例如：Documents\\SimCity\\Games"),
+            (2, "游戏安装文件夹", "看到 SimCityData 后，选当前文件夹"),
+            (3, "存档文件夹", "例如：Documents\\SimCity\\Games"),
         ] {
             let field = &form.fields[index];
             let mut row = div().flex().items_center().gap(px(8.)).child(
@@ -706,26 +811,17 @@ impl DawnAppView {
             );
         }
         inputs = inputs.child(div().flex().flex_col().gap(px(8.))
-            .child(if i18n::is_english() {"Save identity"} else {"存档身份"})
+            .child(tr("要显示哪组存档"))
             .child(identity_choices)
             .child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).child(
-                if i18n::is_english() {"Select the local creator-name convention explicitly. Ambiguous groups stay separate; this does not verify the active game account."}
-                else {"已知版本备注会应用对应的本机分类；手动选择优先。多个同类分组不会合并，此选择不代表已验证游戏当前账号。"})));
-        inputs=inputs.child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).line_height(relative(1.6)).child(tr("这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；同一目录的不同身份分别浏览。")));
-        if let Some(error) = &form.error {
-            inputs = inputs.child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(rgb(t.danger))
-                    .child(i18n::message(error)),
-            );
-        }
+                tr("找不到自己的城市时，试试切换存档分组。这里只改变 Dawn 显示的存档，不会切换游戏账号。"))));
+        inputs=inputs.child(div().text_size(px(11.)).text_color(rgb(t.text_muted)).line_height(relative(1.6)).child(tr("存档文件夹通常不用改。这里仅决定 Dawn 从哪里读取存档，游戏仍会保存在原来的位置。")));
         if form.forget {
             inputs = inputs.child(
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(t.warning))
-                    .child(tr("只移除实例记录，游戏文件、模组和存档都会保留。")),
+                    .child(tr("只从 Dawn 列表移除，游戏、模组和存档都会保留。")),
             );
         }
         let mut footer = div()
@@ -739,9 +835,9 @@ impl DawnAppView {
                 secondary_button(
                     &self.state.theme,
                     if form.forget {
-                        tr("确认移除实例")
+                        tr("确认移除")
                     } else {
-                        tr("移除实例记录")
+                        tr("从列表移除")
                     },
                 )
                 .id("instance-forget")
@@ -789,9 +885,9 @@ impl DawnAppView {
                     primary_button(
                         &self.state.theme,
                         if editing {
-                            tr("保存实例")
+                            tr("保存设置")
                         } else {
-                            tr("创建实例")
+                            tr("添加游戏")
                         },
                     )
                     .id("instance-save")
@@ -859,9 +955,9 @@ impl DawnAppView {
                                 .text_size(px(24.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(if editing {
-                                    tr("实例设置")
+                                    tr("游戏设置")
                                 } else {
-                                    tr("新建游戏实例")
+                                    tr("添加游戏")
                                 }),
                         )
                         .child(
@@ -889,6 +985,14 @@ impl DawnAppView {
                                 .child(inputs),
                         ),
                 )
+                .children(form.error.as_ref().map(|error| {
+                    div()
+                        .text_size(px(13.))
+                        .text_color(rgb(t.danger))
+                        .wrapped_text(i18n::message(
+                            notice::guidance(error).unwrap_or("操作未完成，请检查设置后重试。"),
+                        ))
+                }))
                 .child(footer),
             "instance-dialog-enter",
             self.modal_closing,

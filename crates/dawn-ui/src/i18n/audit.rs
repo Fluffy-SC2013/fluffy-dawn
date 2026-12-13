@@ -80,7 +80,7 @@ impl<'ast> Visit<'ast> for Audit {
         // Native language names and internal prefix used to select diagnostic banners.
         if matches!(
             value.as_str(),
-            "简体中文" | "中 / EN" | "中文 / EN" | "存档身份"
+            "简体中文" | "中 / EN" | "中文 / EN" | "存档分组"
         ) {
             return;
         }

@@ -2,6 +2,7 @@
 
 pub mod format;
 mod game;
+pub use game::installation_executable;
 mod packages;
 mod paths;
 mod saves;
@@ -51,10 +52,7 @@ pub fn scan_with_identity(
                 Ok(context) => saves::scan_context(&context),
                 Err(error) => (vec![], vec![error]),
             },
-            None => (
-                vec![],
-                vec!["存档身份未确定：请选择可用的游戏实例。".into()],
-            ),
+            None => (vec![], vec!["存档分组未确定：请先在左侧选择游戏。".into()]),
         }
     };
 

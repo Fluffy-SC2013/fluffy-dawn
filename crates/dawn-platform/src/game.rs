@@ -58,18 +58,7 @@ fn normalize(path: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 fn build_installation(root: PathBuf, data_dir: PathBuf, source: String) -> GameInstallation {
-    let exe = [
-        root.join("SimCity.exe"),
-        root.join("SimCity").join("SimCity.exe"),
-        root.join("SimCityUserData")
-            .join("Patches")
-            .join("UpdatedApp")
-            .join("SimCity.exe"),
-    ]
-    .into_iter()
-    .find(|candidate| candidate.is_file())
-    .map(|path| path.to_string_lossy().into_owned());
-
+    let exe = installation_executable(&root).map(|path| path.to_string_lossy().into_owned());
     let mut products = vec!["base".to_string()];
     if data_dir.join("SimCityDataEP1.package").is_file() {
         products.push("ep1".to_string());
@@ -258,4 +247,17 @@ mod tests {
         assert!(!path.exists());
         assert!(detect(Some(path.to_str().unwrap())).is_none());
     }
+}
+
+pub fn installation_executable(root: &Path) -> Option<PathBuf> {
+    [
+        root.join("SimCity.exe"),
+        root.join("SimCity").join("SimCity.exe"),
+        root.join("SimCityUserData")
+            .join("Patches")
+            .join("UpdatedApp")
+            .join("SimCity.exe"),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
 }

@@ -89,7 +89,7 @@ impl DawnAppView {
             self.state.set_toast(
                 ToastLevel::Error,
                 "安装目标已改变",
-                "请重新选择当前实例中的模组。",
+                "请重新选择当前游戏中的模组。",
             );
         } else if let Err(error) = if form.installed {
             self.state.uninstall_mod(&id)
@@ -163,11 +163,11 @@ impl DawnAppView {
                         (true,true) => "Uninstall this mod?", (true,false) => "卸载此 Mod？",
                         (false,true) => "Remove this content?", (false,false) => "移除此内容？",
                     }))
-                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(form.name.clone()))
+                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).wrapped_text(&form.name))
                 .child(div().text_size(px(14.)).line_height(relative(1.6)).text_color(rgb(t.text_muted))
                     .child(if !form.installed {
                         if i18n::is_english() { "Remove this uninstalled content from the current instance's list? You can import and install it again." }
-                        else { "将此未安装内容从当前实例的列表中移除？之后仍可重新导入并安装。" }
+                        else { "将此未安装内容从当前游戏的列表中移除？之后仍可重新导入并安装。" }
                     } else if i18n::is_english() {
                         "Removing this mod may affect saves that use it, causing missing content or loading failures. It will also be removed from all playsets. You can install it again."
                     } else {
@@ -202,6 +202,21 @@ impl DawnAppView {
         cx: &mut Context<Self>,
     ) {
         if self.launch_confirmation.is_some() || self.modal_closing {
+            return;
+        }
+        if self
+            .state
+            .settings
+            .active_instance
+            .as_deref()
+            .is_some_and(|id| self.playtime.owned(id))
+        {
+            self.state.set_toast(
+                ToastLevel::Warning,
+                "无法确认游戏是否打开",
+                "请先检查游戏是否已在运行，再点首页的「重新扫描」。",
+            );
+            cx.notify();
             return;
         }
         self.launch_tracked_game_authorized(box_id, false, window, cx);

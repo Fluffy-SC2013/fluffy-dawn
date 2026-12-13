@@ -8,6 +8,220 @@ pub fn tr(text: &str) -> &str {
         return text;
     }
     match text {
+        "缺少配套模组或版本不匹配，请检查模组要求。" => {
+            "Check for missing mods or incompatible versions."
+        }
+        "模组文件已变化，请重新导入。" => "The mod file changed. Import it again.",
+        "请在「游戏设置」里重新选择游戏安装文件夹。" => {
+            "Select the installation folder again in Game settings."
+        }
+        "模组安装记录已变化，请重新扫描。" => {
+            "Mod records changed. Rescan your game."
+        }
+        "已打开" => "Opened",
+        "游戏刚打开就异常退出" => "Game closed immediately",
+        "没有安装新的模组。" => "No new mods were installed.",
+        "请稍后重试。如果仍然失败，请查看详细信息。" => {
+            "Try again later. If it keeps failing, check the details."
+        }
+        "有一条新的操作记录。" => "A new activity has been recorded.",
+        "请查看详细信息后再继续。" => "Check the details before continuing.",
+        "查看通知" => "View notifications",
+        "详细信息" => "Details",
+        "操作未完成，请检查设置后重试。" => "Check your settings and try again.",
+        "请检查文件夹是否可以读写。" => {
+            "Check that you can read and write to the folder."
+        }
+        "模组与当前游戏不兼容，请核对游戏版本和所需资料片。" => {
+            "This mod is incompatible. Check the game version and required expansions."
+        }
+        "游戏刚打开就退出了，请用原来的快捷方式试一次。" => {
+            "The game closed immediately. Try your usual shortcut."
+        }
+        "没有权限打开文件，请检查文件夹权限。" => {
+            "Access denied. Check folder permissions."
+        }
+        "文件正被占用，请关闭游戏后重试。" => {
+            "File in use. Close the game and try again."
+        }
+        "找不到文件，请检查文件位置后重试。" => {
+            "File not found. Check its location and try again."
+        }
+        "磁盘空间不足，请清理空间后重试。" => "Free up disk space and try again.",
+        "上次安装中断了，请重新安装。" => {
+            "Installation was interrupted. Please reinstall."
+        }
+        "无法确认游戏文件是否完整，请修复游戏后重试。" => {
+            "Unable to verify game files. Repair the game and try again."
+        }
+        "模组安装失败" => "Mod installation failed",
+        "请检查模组是否完整，再重新安装。" => "Check the mod files and reinstall.",
+        "模组导入失败" => "Mod import failed",
+        "请重新下载模组文件后再导入。" => {
+            "Download the mod again and retry importing it."
+        }
+        "无法导入这个文件" => "Cannot import this file",
+        "请选择 .scmod 或 .package 文件。" => "Choose a .scmod or .package file.",
+        "请选择其他文件夹" => "Choose another folder",
+        "请选择游戏安装文件夹里的模组位置。" => {
+            "Choose a mod folder inside the game installation."
+        }
+        "已切换游戏" => "Game changed",
+        "请重新选择要安装的模组。" => "Select the mod to install again.",
+        "这个模组已经安装。" => "This mod is already installed.",
+        "模组已安装" => "Mod installed",
+        "无法确认兼容性，建议先备份存档。" => {
+            "Compatibility unknown. Back up your saves first."
+        }
+        "模组已导入" => "Mod imported",
+        "在「我的内容」中选择模组即可安装。" => {
+            "Select the mod in My Content to install it."
+        }
+        "下次启动游戏时生效。" => "Changes take effect next time you start the game.",
+        "模组已更新" => "Mod updated",
+        "无需更新" => "No update needed",
+        "已安装的版本和导入的版本相同。" => {
+            "The installed and imported versions match."
+        }
+        "正在安装模组" => "Installing mod",
+        "正在检查游戏文件，请稍候。" => "Checking game files. Please wait.",
+        "正在检查文件" => "Checking files",
+        "模组卸载失败" => "Could not uninstall mod",
+        "请关闭游戏后再试。" => "Close the game and try again.",
+        "模组已卸载" => "Mod uninstalled",
+        "需要时可以重新安装。" => "You can reinstall it later.",
+        "需要时可以重新导入。" => "You can import it again later.",
+        "请换一张图片重试。" => "Try another image.",
+        "请检查名称和所选模组后重试。" => {
+            "Check the name and selected mods, then try again."
+        }
+        "请刷新播放集后重试。" => "Refresh playsets and try again.",
+        "播放集已保存" => "Playset saved",
+        "游戏文件没有改变。" => "Game files are unchanged.",
+        "播放集已删除" => "Playset deleted",
+        "模组文件已保留。" => "Your mod files were kept.",
+        "模组列表已更新" => "Mod list updated",
+        "可以查看当前游戏的模组了。" => "The selected game's mods are ready to view.",
+        "模组列表更新失败" => "Could not update mod list",
+        "请检查游戏文件夹是否可以读写。" => {
+            "Check that you can read and write to the game folder."
+        }
+        "无法最小化到托盘" => "Cannot minimize to tray",
+        "可以继续使用启动器。" => "You can keep using the launcher.",
+        "请检查游戏安装文件夹，或用原来的快捷方式试一次。" => {
+            "Check the installation folder or try your usual shortcut."
+        }
+        "请留意任务栏里的授权或登录提示。" => {
+            "Check the taskbar for permission or sign-in prompts."
+        }
+        "游戏已退出" => "Game closed",
+        "现在可以管理模组了。" => "You can manage mods now.",
+        "请先在任务栏查看游戏是否正在运行。" => {
+            "Check the taskbar to see if the game is running."
+        }
+        "游戏启动超时" => "Game startup timed out",
+        "请用原来的快捷方式试一次。" => "Try your usual shortcut.",
+        "仍在等待游戏打开" => "Waiting for the game",
+        "扫描完成" => "Scan complete",
+        "游戏和存档列表已刷新。" => "Game and save lists refreshed.",
+        "已打开文件夹" => "Folder opened",
+        "请在文件资源管理器中查看。" => "Check File Explorer.",
+        "操作未完成" => "Action failed",
+        "需要留意" => "Something needs attention",
+        "操作已完成" => "Action completed",
+        "可在通知中心查看记录。" => "Check notifications for the record.",
+
+        "找到游戏装在哪儿" => "Find your installed game",
+        "先在电脑上安装好 SimCity。打开游戏安装文件夹，看到 SimCityData 就停下，不用点进去。" => {
+            "Install SimCity first. Open its installation folder and look for SimCityData. Stop there without opening SimCityData."
+        }
+        r"比如看到 D:\Games\SimCity\SimCityData，就选 D:\Games\SimCity。" => {
+            r"Example: if you see D:\Games\SimCity\SimCityData, choose D:\Games\SimCity."
+        }
+        "把游戏添加到 Dawn" => "Add your game",
+        "点「添加游戏」，给游戏起个名字。在「游戏安装文件夹」旁点「浏览」，选择上一步找到的文件夹。" => {
+            "Click Add game. Give it a name, then click Browse next to the installation folder. Choose the folder from step 1."
+        }
+        "存档文件夹通常不用改。Dawn 会保留游戏和存档原来的位置。" => {
+            "Keep the default save folder unless you moved your saves. Dawn leaves your files in place."
+        }
+        "回到首页，开始游戏" => "Start playing",
+        "填好后点「添加游戏」保存。回到首页，点「开始游戏」，留意 Windows 的授权提示。" => {
+            "Click Add game to save. On Home, click the play button and check for a Windows prompt."
+        }
+        "选错了也能改。在首页点「游戏设置」，重新选择文件夹即可。" => {
+            "To correct a folder later, open Game settings on Home."
+        }
+        "要显示哪组存档" => "Save group",
+        "找不到自己的城市时，试试切换存档分组。这里只改变 Dawn 显示的存档，不会切换游戏账号。" => {
+            "Missing cities? Try another save group. This only changes what Dawn shows, without switching your game account."
+        }
+        "选择游戏安装文件夹（看到 SimCityData 就停下）" => {
+            "Choose the folder containing SimCityData"
+        }
+
+        "游戏刚打开就异常退出。请用原来的快捷方式试一次，若仍打不开，请修复游戏。" => {
+            "The game closed immediately. Try your usual shortcut. If that fails too, repair the game."
+        }
+        "存档位置选成了游戏文件夹。请改选「文档」里的 SimCity 下的 Games，或选择你存放城市的文件夹。" => {
+            "You selected the game folder for saves. Choose Games under Documents → SimCity or your own save folder."
+        }
+        "添加游戏" => "Add game",
+        "上一步" => "Back",
+        "下一步" => "Next",
+        "首次使用" => "Getting started",
+        "请先添加游戏" => "Add a game first",
+        "正在启动游戏" => "Starting game",
+        "正在等待游戏打开，请留意 Windows 或 EA 的提示。" => {
+            "Waiting for the game to open. Check for prompts from Windows or EA."
+        }
+        "找不到游戏安装文件夹。请检查硬盘是否已连接，再点「浏览」重新选择。" => {
+            "Game folder unavailable. Check the drive connection and click Browse to select it again."
+        }
+        "选得太深了。请返回上一层，选中能看到 SimCityData 的文件夹。" => {
+            "Go up one level and choose the folder containing SimCityData."
+        }
+        "这里没有 SimCityData。请打开游戏安装文件夹，看到 SimCityData 后直接点「选择文件夹」。" => {
+            "SimCityData is missing here. When you see SimCityData, click Select Folder without opening it."
+        }
+        "找到了 SimCityData，但缺少 SimCity.exe。请检查是否选对了游戏安装文件夹，或修复游戏后重试。" => {
+            "Found SimCityData but no SimCity.exe. Check the installation folder or repair your game."
+        }
+        "游戏文件已变化，请在首页点「重新扫描」后再启动。" => {
+            "Game files changed. Rescan on Home before starting."
+        }
+        "无法打开游戏安装文件夹，请检查读取权限。" => {
+            "Check read permissions for the game folder."
+        }
+        "无法确认游戏是否打开" => "Unable to confirm startup",
+        "请先检查游戏是否已在运行，再点首页的「重新扫描」。" => {
+            "Check whether the game is running, then click Rescan on Home."
+        }
+        "等了 3 分钟，仍未找到游戏" => "Game not detected after 3 minutes",
+        "请从原来的快捷方式启动一次。如果也打不开，请先修复游戏。" => {
+            "Try your usual shortcut. If that fails too, repair the game."
+        }
+        "暂时无法检查游戏状态" => "Game status unavailable",
+        "请查看任务栏是否已有游戏窗口。Dawn 会继续检查，请勿重复启动。" => {
+            "Check the taskbar. Dawn is still checking, so please wait before starting again."
+        }
+        "还没看到游戏打开" => "Still waiting for the game",
+        "请检查任务栏里的授权或登录提示。如果游戏一闪就关，请用原来的快捷方式试一次。" => {
+            "Check the taskbar for permission or sign-in prompts. If the game closes immediately, try your usual shortcut."
+        }
+        "无法确认这个版本的游戏文件是否完整。请检查 SimCity 文件夹里的 1911.dll，或修复游戏。" => {
+            "Cannot verify this edition. Check 1911.dll in the SimCity folder or repair your game."
+        }
+        "已取消 Windows 授权。要启动游戏，请重试并确认授权。" => {
+            "Windows authorization was cancelled. Try again and approve the prompt to launch."
+        }
+        "正在更新游戏文件，请稍后再试。" => {
+            "Game files are being updated. Try again shortly."
+        }
+        "无法打开游戏。请检查文件权限，或用原来的快捷方式试一次。" => {
+            "Check file permissions or try your usual shortcut."
+        }
+
         "仅有安装记录；重新导入原始 SCMOD 可补全展示资料。" => {
             "Only the installation record is available. Reimport the original SCMOD to restore presentation details."
         }
@@ -15,16 +229,16 @@ pub fn tr(text: &str) -> &str {
             "The city save has changed. Refresh the save list."
         }
         "正在启动…" => "Starting…",
-        "该实例正在启动或运行，请稍候。" => {
+        "请在任务栏中切换到游戏窗口。" => {
             "This instance is starting or running. Please wait."
         }
-        "未找到游戏主程序，请检查游戏根目录。" => {
+        "未找到游戏主程序，请检查游戏安装文件夹。" => {
             "Game executable not found. Check the game root directory."
         }
         "无法唯一定位城市存档，请刷新存档列表。" => {
             "Could not uniquely locate the city save. Refresh the save list."
         }
-        "地图运行程序不可用，请重新安装对应地图 SCMOD。" => {
+        "这座城市需要的地图程序缺失或无法通过检查。请重新安装这张地图的 SCMOD 文件。" => {
             "Map runtime is unavailable. Reinstall the corresponding map SCMOD."
         }
         "滚轮缩放 · 按住拖动平移 · ← / → 翻页 · + / − 缩放 · 0 重置 · Esc 关闭" => {
@@ -119,7 +333,7 @@ pub fn tr(text: &str) -> &str {
         "资源图显示原始网格分布，不代表地形截图或现实单位。" => {
             "Resource images show raw simulation grids, not terrain screenshots or physical units."
         }
-        "该实例的游戏已在运行" => "This instance is already running",
+        "游戏已在运行" => "This instance is already running",
         "游戏中" => "In game",
         "检测暂不可用" => "Status unavailable",
         "启动器累计游玩" => "Launcher play time",
@@ -231,7 +445,7 @@ pub fn tr(text: &str) -> &str {
         "SCMOD 导入成功" => "SCMOD imported",
         "SCMOD 导入失败" => "SCMOD import failed",
         "安装目标已改变" => "Install target changed",
-        "请重新选择当前实例中的模组再安装。" => {
+        "请重新选择当前游戏中的模组再安装。" => {
             "Select the mod in the current instance and try again."
         }
         "游戏进程已启动" => "Game process started",
@@ -242,11 +456,11 @@ pub fn tr(text: &str) -> &str {
         "内容操作进行中，请完成后再编辑播放集" => {
             "Wait for the content operation to finish before editing collections"
         }
-        "请选择可用的游戏实例" => "Select an available game instance",
+        "请先在左侧选择游戏" => "Select an available game instance",
         "播放集不存在，请重新扫描" => "Collection not found. Scan again.",
         "副本" => "Copy",
         "播放集配方已保存，尚未启用" => "Collection saved, but not activated",
-        "播放集保存在所选游戏实例中，请先创建或选择一个实例。" => {
+        "请先添加或选择游戏，再为它创建播放集。" => {
             "Create or select an instance to manage its collections."
         }
         "保存配方，准备下一次游玩" => "Prepare a collection for your next session",
@@ -278,7 +492,7 @@ pub fn tr(text: &str) -> &str {
         }
         "保存后不会自动启用" => "Saving does not activate this collection",
         "保存配方" => "Save recipe",
-        "当前实例已改变，请重新打开播放集编辑器" => {
+        "当前游戏已改变，请重新打开播放集编辑器" => {
             "The selected instance changed. Reopen the collection editor."
         }
         "请先关闭游戏，再保存播放集" => "Close the game before changing collections",
@@ -301,17 +515,17 @@ pub fn tr(text: &str) -> &str {
         "模组版本已改变，请重新打开编辑器" => {
             "A mod version changed. Reopen the editor."
         }
-        "播放集元数据目录必须位于当前实例中" => {
+        "播放集元数据目录必须位于当前游戏中" => {
             "Collection metadata must stay within the selected instance folder"
         }
-        "实例图片缓存校验失败" => "The cached instance image failed verification",
+        "游戏图片缓存校验失败" => "The cached instance image failed verification",
         "图片尺寸过大，请选择不超过 1600 万像素的图片" => {
             "Choose an image with at most 16 million pixels"
         }
         "无法读取图片" => "Could not read the image",
         "请选择 PNG、JPEG 或 WebP 图片" => "Choose a PNG, JPEG or WebP image",
         "图片不能超过 16 MB" => "The image must be 16 MB or smaller",
-        "请重新选择自定义实例图片" => "Choose the custom instance image again",
+        "请重新选择自定义游戏图片" => "Choose the custom instance image again",
         "点击 + 选择自定义图片" => "Click + to choose a custom image",
         "资金" => "Funds",
         "开始游戏" => "Play",
@@ -319,69 +533,53 @@ pub fn tr(text: &str) -> &str {
         "运行时模组" => "Runtime mod",
         "道路" => "Road",
         "建筑" => "Building",
-        "这里只登记路径，不复制游戏或移动存档。存档目录用于 Dawn 浏览，不改变游戏的保存位置；同一目录的不同身份分别浏览。" => {
-            "This registers paths without copying files. The save folder is used for browsing in Dawn and does not change where the game saves. Instances using the same folder share saves."
+        "存档文件夹通常不用改。这里仅决定 Dawn 从哪里读取存档，游戏仍会保存在原来的位置。" => {
+            "Keep the default save folder in most cases. This only changes where Dawn looks for saves."
         }
-        "安装到当前实例" => "Install to selected instance",
+        "安装到当前游戏" => "Install to selected instance",
         "安装目标" => "Install target",
-        "未找到游戏实例" => "Game instance not found",
-        "这个游戏目录已有实例，请选择另一个版本的目录" => {
+        "在列表里找不到这个游戏" => "Game instance not found",
+        "这个游戏已经添加过了，请在左侧选择它。" => {
             "An instance already uses this game folder. Choose another installation."
         }
-        "请选择存档目录的绝对路径" => "Choose an absolute path for the save folder",
-        "请选择包含 SimCityData 的游戏根目录" => {
+        "请点「浏览」选择存档文件夹，通常是「文档」里的 SimCity 下的 Games。" => {
+            "Choose an absolute path for the save folder"
+        }
+        "请选择包含 SimCityData 的游戏安装文件夹" => {
             "Choose a game folder containing SimCityData"
         }
-        "游戏目录不存在" => "The game folder does not exist",
-        "实例名称需要 1–80 个字符" => "Use 1–80 characters for the instance name",
-        "请先创建或选择游戏实例" => "Create or select a game instance first",
-        "未选择实例" => "No instance selected",
-        "实例保存游戏路径、版本备注和存档目录。创建后可随时从左侧切换，并在实例设置中修改。" => {
-            "An instance remembers game and save folders and a version label. Switch instances from the left, or edit them in Instance settings."
+        "游戏文件夹不存在" => "The game folder does not exist",
+        "请给游戏起个名字，最多 80 个字。" => {
+            "Use 1–80 characters for the instance name"
         }
-        "游戏和存档保留在你选择的目录中。" => {
-            "Your game and saves stay in the folders you choose."
-        }
-        "创建第一个实例" => "Create your first instance",
-        "选择一个已有的 SimCity 安装目录，为它起个名字。你可以为原版、离线版和测试版分别创建实例。" => {
-            "Choose an existing SimCity installation and give it a name. Keep separate instances for vanilla, offline and testing versions."
-        }
-        "你的游戏，你的城市。" => "Your game. Your cities.",
-        "从一个游戏实例开始" => "START WITH A GAME INSTANCE",
-        "创建实例" => "Create instance",
-        "保存实例" => "Save instance",
+        "请先添加或选择游戏" => "Create or select a game instance first",
+        "未选择游戏" => "No instance selected",
+        "保存设置" => "Save settings",
         "取消" => "Cancel",
         "Ctrl + Enter 保存" => "Ctrl + Enter to save",
-        "移除实例记录" => "Remove instance registration",
-        "确认移除实例" => "Confirm removal",
-        "只移除实例记录，游戏文件、模组和存档都会保留。" => {
+        "从列表移除" => "Remove from list",
+        "确认移除" => "Confirm removal",
+        "只从 Dawn 列表移除，游戏、模组和存档都会保留。" => {
             "Only the instance registration is removed. Game files, mods and saves are kept."
         }
-        "这里只登记路径，不复制游戏或移动存档。多个实例选择相同存档目录时，会共享这些存档。" => {
-            "This registers paths without copying the game or moving saves. Instances using the same save folder share those saves."
+        "请选能看到 SimCityData 的那一层。不要选 SimCityData 本身，也不要选存档文件夹。" => {
+            "Choose the folder containing SimCityData. Do not select SimCityData itself or your save folder."
         }
-        "一个实例对应一个已有的游戏安装。切换实例时，内容和存档目录随之切换。" => {
-            "Each instance points to an existing game installation. Content and save folders follow your selection."
-        }
-        "实例图标" => "Instance icon",
+        "游戏图标" => "Game icon",
         "浏览…" => "Browse…",
         "例如：Documents\\SimCity\\Games" => "e.g. Documents\\SimCity\\Games",
-        "包含 SimCityData 的文件夹" => "Folder containing SimCityData",
-        "游戏根目录" => "Game folder",
+        "看到 SimCityData 后，选当前文件夹" => "Folder containing SimCityData",
+        "游戏安装文件夹" => "Game folder",
         "例如：原版 / 离线版 / 测试版" => "e.g. Vanilla / Offline / Testing",
         "版本备注（可选）" => "Version label (optional)",
-        "实例名称" => "Instance name",
+        "游戏名称" => "Game name",
         "我的 SimCity" => "My SimCity",
-        "当前游戏实例" => "CURRENT INSTANCE",
-        "新建游戏实例" => "New game instance",
-        "为你的第一个游戏版本创建实例。" => {
-            "Create an instance for your first game installation."
-        }
-        "实例设置" => "Instance settings",
-        "游戏实例" => "Game instances",
+        "当前游戏" => "CURRENT GAME",
+        "点「+」添加已安装的游戏。" => "Click + to add an installed game.",
+        "游戏设置" => "Game settings",
+        "已添加的游戏" => "Game instances",
         "小时" => "h",
         "分钟" => "min",
-        "新建实例" => "Add instance",
         "← / → 翻页 · Esc 关闭" => "← / → to browse · Esc to close",
         "下一张" => "Next image",
         "上一张" => "Previous image",
@@ -397,7 +595,7 @@ pub fn tr(text: &str) -> &str {
         }
         "信任此文件并安装" => "Trust this file and install",
         "保留当前游戏的运行库？" => "Keep the runtime in this game installation?",
-        "Dawn 无法判断当前运行库的版本。该文件与本实例之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。" => {
+        "Dawn 无法判断当前运行库的版本。该文件与这个游戏之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。" => {
             "Dawn cannot determine this runtime’s version. The file matches this instance’s previous record. If you know it supports this map, you can keep it for this installation only. Cancel if unsure."
         }
         "保留现有文件并继续" => "Keep existing file and continue",
@@ -457,14 +655,14 @@ pub fn tr(text: &str) -> &str {
         "把喜欢的模组搭配在一起。" => "Bring your favorite mods together.",
         "浏览模组 →" => "Browse mods →",
         "已找到游戏 · 本地内容已更新" => "Game found · Local content refreshed",
-        "未找到游戏，请前往设置检查安装目录" => {
+        "找不到游戏程序，请点「游戏设置」检查安装文件夹" => {
             "Game not found. Check the installation folder in Settings."
         }
         "重新扫描" => "Scan again",
-        "已打开游戏目录" => "Game folder opened",
+        "已打开游戏文件夹" => "Game folder opened",
         "openscp-sdk 未接入" => "Preview · SDK unavailable",
         "关闭" => "Close",
-        "游戏目录中的包" => "Local game packages",
+        "游戏文件夹中的包" => "Local game packages",
         "只读扫描；未登记包不会被删除或覆盖。" => {
             "Read-only scan. Unmanaged packages are kept intact."
         }
@@ -514,8 +712,8 @@ pub fn tr(text: &str) -> &str {
         "警告" => "Warning",
         "错误" => "Error",
         "恢复默认" => "Reset appearance",
-        "游戏目录" => "Game folder",
-        "存档目录" => "Save folder",
+        "游戏文件夹" => "Game folder",
+        "存档文件夹" => "Save folder",
         "重新检测" => "Find game again",
         "游戏侧元数据" => "Game metadata",
         "目录" => "Folder",
@@ -530,7 +728,7 @@ pub fn tr(text: &str) -> &str {
         "正常" => "Healthy",
         "不完整" => "Incomplete",
         "不可读" => "Unreadable",
-        "打开存档目录" => "Open saves folder",
+        "打开存档文件夹" => "Open saves folder",
         "已打开区域存档" => "Region folder opened",
         "已打开原生 package 所在目录" => "Package folder opened",
         "v0.1.0 · 只读预览版" => "v0.1.0 · Preview",
@@ -545,7 +743,7 @@ pub fn tr(text: &str) -> &str {
         "SimCityData 中没有顶层 .package" => "No packages in SimCityData",
         "兼容性未知" => "Compatibility unknown",
         "打开位置" => "Show folder",
-        "已打开存档目录" => "Saves folder opened",
+        "已打开存档文件夹" => "Saves folder opened",
         "尚未发现区域存档" => "No cities found",
         "启动游戏并保存一个离线城市后，这里会出现区域卡片。" => {
             "Save an offline city in the game to see it here."
@@ -561,13 +759,13 @@ pub fn tr(text: &str) -> &str {
         "fluffy-dawn v0.1.0 · 无 SDK 预览版 · Windows x64" => {
             "fluffy-dawn v0.1.0 · Preview · Windows x64"
         }
-        "安装、依赖求解、资源重叠与卸载将在 openscp-sdk 接入后启用。当前列表只展示游戏目录里已有的 .package。" => {
+        "安装、依赖求解、资源重叠与卸载将在 openscp-sdk 接入后启用。当前列表只展示游戏文件夹里已有的 .package。" => {
             "SCMOD management requires the SDK. Existing local packages are shown below."
         }
         "兼容历史存量：原生 .package 没有清单、依赖或冲突信息；安装时由你指定目标文件夹。" => {
             "Legacy packages have no manifest or dependency information. Choose their destination when installing."
         }
-        "选择 .package 文件和游戏目录内的目标文件夹；Dawn 会记录路径与哈希，并在 .scp 中维护。" => {
+        "选择 .package 文件和游戏文件夹内的目标文件夹；Dawn 会记录路径与哈希，并在 .scp 中维护。" => {
             "Choose a .package and its destination inside the game folder. Dawn tracks the file in .scp."
         }
         "区域级备份、恢复与导入导出将在下一阶段接入；当前先保证扫描与目录定位可用。" => {
@@ -606,7 +804,7 @@ pub fn tr(text: &str) -> &str {
             "Check your game environment and find issues to resolve."
         }
         "让启动器更适合你。" => "Make this launcher your own.",
-        "打开游戏目录" => "Open game folder",
+        "打开游戏文件夹" => "Open game folder",
         "主题" => "Theme",
         "动效" => "Motion",
         "完整动画" => "Full motion",
@@ -649,7 +847,7 @@ pub fn tr(text: &str) -> &str {
         }
         "界面语言" => "Language",
         "主题色" => "Accent color",
-        "之后仍可在右上角切换语言，在设置中调整主题色。" => {
+        "之后仍可在右上角切换语言，在设置中调整强调色。" => {
             "You can change the language in the upper right and the accent color in Settings later."
         }
         "设置未能保存，请重试" => "Could not save your choices. Please try again.",

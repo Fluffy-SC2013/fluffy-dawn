@@ -170,10 +170,10 @@ impl DawnAppView {
                                 .max_w_full()
                                 .text_size(px(24.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(breakable_content_text(&i18n::collection_name(
+                                .wrapped_text(&i18n::collection_name(
                                     &playset.name,
                                     playset.id == "default" && playset.name == "原版体验",
-                                ))),
+                                )),
                         )
                         .child(
                             chip(
@@ -193,7 +193,7 @@ impl DawnAppView {
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(t.text_muted))
-                        .child(format!(
+                        .wrapped_text(format!(
                             "ID: {} · {}",
                             playset.id,
                             format_ms(Some(playset.updated_at_ms))
@@ -203,11 +203,7 @@ impl DawnAppView {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(t.text_muted))
-                        .child(breakable_content_text(&format!(
-                            "{}: {}",
-                            tr("配方哈希"),
-                            playset.package_set_hash
-                        ))),
+                        .wrapped_text(&format!("{}: {}", tr("配方哈希"), playset.package_set_hash)),
                 );
             if playset.members.is_empty() {
                 body = body.child(div().p(px(18.)).child(tr("空播放集")));
@@ -240,7 +236,7 @@ impl DawnAppView {
                                 div()
                                     .text_size(px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(breakable_content_text(name)),
+                                    .wrapped_text(name),
                             )
                             .child(chip(
                                 &self.state.theme,
@@ -256,13 +252,13 @@ impl DawnAppView {
                     .child(
                         div()
                             .text_size(px(12.))
-                            .child(format!("{} · {}", member.version, dependency)),
+                            .wrapped_text(format!("{} · {}", member.version, dependency)),
                     )
                     .child(
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(t.text_muted))
-                            .child(breakable_content_text(&member.mod_id)),
+                            .wrapped_text(&member.mod_id),
                     );
                 if let Some(module) = module {
                     row = row.child(
@@ -276,7 +272,7 @@ impl DawnAppView {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(t.text_muted))
-                            .child(breakable_content_text(path)),
+                            .wrapped_text(path),
                     );
                 }
                 body = body.child(row);
@@ -381,7 +377,7 @@ impl DawnAppView {
             return;
         }
         if self.state.game().is_none() {
-            self.state.status = tr("请选择可用的游戏实例").into();
+            self.state.status = tr("请先在左侧选择游戏").into();
             cx.notify();
             return;
         }
@@ -517,15 +513,15 @@ impl DawnAppView {
             return card(&self.state.theme).child(empty_state(
                 &self.state.theme,
                 "+",
-                tr("请选择可用的游戏实例"),
-                tr("播放集保存在所选游戏实例中，请先创建或选择一个实例。"),
+                tr("请先在左侧选择游戏"),
+                tr("请先添加或选择游戏，再为它创建播放集。"),
             ));
         };
         let mut root=div().w_full().flex().flex_col().gap(px(20.))
             .child(div().flex().flex_wrap().items_center().justify_between().gap(px(12.))
-                .child(div().flex().flex_col().gap(px(6.))
+                .child(div().min_w_0().max_w_full().flex().flex_col().gap(px(6.))
                     .child(section_title(&self.state.theme,instance.name.clone()))
-                    .child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(if i18n::is_english(){format!("{} collections · This instance",self.state.playsets.len())} else {format!("{} 个播放集 · 当前实例",self.state.playsets.len())})))
+                    .child(div().text_size(px(12.)).text_color(rgb(t.text_muted)).child(if i18n::is_english(){format!("{} collections · This instance",self.state.playsets.len())} else {format!("{} 个播放集 · 当前游戏",self.state.playsets.len())})))
                 .child(primary_button(&self.state.theme,tr("新建播放集")).id("playset-create").press_feedback().focusable().tab_stop(true)
                     .on_key_down(cx.listener(|this,event:&gpui::KeyDownEvent,window,cx|{if matches!(event.keystroke.key.as_str(),"enter"|"space") {this.open_playset(EditorMode::New,window,cx);cx.stop_propagation();}}))
                     .on_click(cx.listener(|this,_,window,cx|this.open_playset(EditorMode::New,window,cx)))))
@@ -590,7 +586,7 @@ impl DawnAppView {
                         .text_size(px(20.))
                         .line_height(relative(1.25))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(breakable_content_text(&name)),
+                        .wrapped_text(&name),
                 )
                 .child(
                     div()
@@ -635,7 +631,7 @@ impl DawnAppView {
                         .text_size(px(12.))
                         .line_height(relative(1.5))
                         .text_color(rgb(t.text_muted))
-                        .child(names.join(" · ")),
+                        .wrapped_text(names.join(" · ")),
                 );
             }
             let view_id = playset.id.clone();
@@ -696,7 +692,7 @@ impl DawnAppView {
                     div()
                         .text_color(rgb(t.warning))
                         .text_size(px(12.))
-                        .child(i18n::message(&self.state.scp.detail())),
+                        .wrapped_text(i18n::message(&self.state.scp.detail())),
                 ),
             );
         }
@@ -795,7 +791,7 @@ impl DawnAppView {
                                 div()
                                     .text_size(px(11.))
                                     .text_color(rgb(t.text_muted))
-                                    .child(module.version.clone()),
+                                    .wrapped_text(&module.version),
                             ),
                     )
                     .when(selected, |row| {
@@ -895,7 +891,9 @@ impl DawnAppView {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(t.danger))
-                    .child(i18n::message(error)),
+                    .wrapped_text(i18n::message(
+                        notice::guidance(error).unwrap_or("操作未完成，请检查设置后重试。"),
+                    )),
             );
         }
         if form.delete_confirm {

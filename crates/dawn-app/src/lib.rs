@@ -3,6 +3,7 @@
 pub mod catalog;
 mod instance_images;
 mod instances;
+pub use instances::check_installation;
 mod notifications;
 mod playsets;
 pub mod playtime;
@@ -18,6 +19,7 @@ pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
 pub use dawn_store::GameInstance;
 pub use playsets::PlaysetDraft;
 pub use runtime_review::RuntimeReview;
+pub use scmod::launch_error;
 pub use scmod::{StartedGame, installer_capability, installer_capability_supported};
 
 use dawn_domain::{
@@ -278,6 +280,8 @@ impl DawnState {
 
     pub fn reset_theme(&mut self) {
         self.settings.palette = Palette::Brand;
+        self.settings.palette_accents.clear();
+        self.settings.glow = Settings::default().glow;
         self.settings.motion = true;
         self.settings.gradients = true;
         self.settings.look = Look::Dark;
@@ -292,7 +296,6 @@ impl DawnState {
             .palette_accents
             .insert(self.settings.palette.label().into(), self.settings.accent);
         self.settings.palette = palette;
-        self.settings.look = Look::Dark;
         self.settings.accent = self
             .settings
             .palette_accents
@@ -351,9 +354,7 @@ impl DawnState {
             "en-US"
         }
         .into();
-        if let Err(error) = self.store.save(&self.settings) {
-            self.status = error;
-        }
+        self.persist_settings();
     }
 
     pub fn set_auto_tray(&mut self, enabled: bool) {
@@ -361,17 +362,10 @@ impl DawnState {
         self.persist_settings();
     }
     fn persist_settings(&mut self) {
+        // The changed control already confirms success. Avoid generating a
+        // duplicate history entry and covering the next setting with a toast.
         if let Err(error) = self.store.save(&self.settings) {
-            self.status = error;
-        } else {
-            self.status = format!(
-                "外观已保存 · {} / {}",
-                match self.settings.look {
-                    Look::Dark => "深色",
-                    Look::Light => "浅色",
-                },
-                self.settings.accent.label()
-            );
+            self.set_toast(ToastLevel::Error, "设置未能保存，请重试", error);
         }
     }
 
@@ -393,7 +387,7 @@ impl DawnState {
 
     pub fn open_save_root(&self) -> Result<(), String> {
         if self.scan.save_root.is_empty() {
-            return Err("尚未定位存档目录".to_string());
+            return Err("尚未定位存档文件夹".to_string());
         }
         platform::open_path(std::path::Path::new(&self.scan.save_root))
     }
@@ -435,7 +429,7 @@ impl DawnState {
         let root = PathBuf::from(&game.root);
         let root_canon = root
             .canonicalize()
-            .map_err(|error| format!("游戏根目录不可用：{error}"))?;
+            .map_err(|error| format!("游戏安装文件夹不可用：{error}"))?;
         let existing = if root_canon.join(dawn_scp::SCP_DIR).is_dir() {
             match dawn_scp::read(&root_canon) {
                 Ok(read) => Some(read),
@@ -584,7 +578,7 @@ impl DawnState {
         let root = PathBuf::from(&game.root);
         let root_canon = root
             .canonicalize()
-            .map_err(|error| format!("游戏根目录不可用：{error}"))?;
+            .map_err(|error| format!("游戏安装文件夹不可用：{error}"))?;
         let target_canon = target_dir
             .canonicalize()
             .map_err(|error| format!("目标文件夹不可用：{error}"))?;
@@ -771,7 +765,7 @@ impl DawnState {
         let root = PathBuf::from(&game.root);
         let root_canon = root
             .canonicalize()
-            .map_err(|error| format!("游戏根目录不可用：{error}"))?;
+            .map_err(|error| format!("游戏安装文件夹不可用：{error}"))?;
         let read = dawn_scp::read(&root_canon)
             .map_err(|error| format!("读取 .scp 失败：{} ({})", error, error.code()))?;
         let Some(module) = read
@@ -818,7 +812,7 @@ impl DawnState {
                     .canonicalize()
                     .map_err(|e| file_error(&e.to_string(), &path))?;
                 if !path.starts_with(&root_canon) || !path.is_file() {
-                    return Err(file_error("Mod 文件必须位于当前游戏实例中", &path));
+                    return Err(file_error("Mod 文件必须位于当前游戏中", &path));
                 }
                 if sha256_file(&path).map_err(|e| file_error(&e, &path))? != file.sha256 {
                     return Err(file_error("Mod 文件已被修改，无法安全卸载", &path));
@@ -845,7 +839,7 @@ impl DawnState {
             if receipt.exists() {
                 let receipt = receipt.canonicalize().map_err(|e| e.to_string())?;
                 if !receipt.starts_with(&root_canon) {
-                    return Err("安装记录必须位于当前游戏实例中".into());
+                    return Err("安装记录必须位于当前游戏中".into());
                 }
                 paths.push(receipt);
             }
@@ -999,7 +993,7 @@ impl DawnState {
         if let Some(game) = self.game() {
             items.push(DiagnosticItem {
                 level: DiagnosticLevel::Info,
-                title: "游戏目录".to_string(),
+                title: "游戏文件夹".to_string(),
                 detail: format!(
                     "SimCityData：{} · exe：{}",
                     game.data_dir,
