@@ -7,7 +7,8 @@ pub struct RuntimeReview {
     pub(super) pending: Option<ReleaseRequest>,
     approved: Vec<ReleaseRequest>,
     pub(super) existing: Option<String>,
-    preserve: Option<String>,
+    pub(super) preserve: Option<String>,
+    pub(super) replace: Option<String>,
 }
 
 impl Default for RuntimeReview {
@@ -18,6 +19,7 @@ impl Default for RuntimeReview {
             approved: Vec::new(),
             existing: None,
             preserve: None,
+            replace: None,
         }
     }
 }
@@ -41,12 +43,16 @@ impl RuntimeReview {
     }
 
     pub(super) fn request_existing(&mut self, hash: &str) {
-        if self.file.is_some() && self.preserve.is_none() {
+        if self.preserve.is_none() && self.replace.is_none() {
             self.existing = Some(hash.to_owned());
         }
     }
     pub fn existing_file(&self) -> Option<&str> {
         self.existing.as_deref()
+    }
+
+    pub fn approve_replacement(&mut self) {
+        self.replace = self.existing.take();
     }
 
     pub fn approve_pending(&mut self) {
@@ -60,10 +66,13 @@ impl RuntimeReview {
     }
 
     pub(super) fn configure(&self, catalog: &mut RuntimeCatalog) -> Result<(), String> {
+        if let Some(hash) = &self.preserve {
+            catalog.preserve_existing(hash);
+        }
+        if let Some(hash) = &self.replace {
+            catalog.replace_existing(hash);
+        }
         if let Some(file) = &self.file {
-            if let Some(hash) = &self.preserve {
-                catalog.preserve_existing(hash);
-            }
             for (contract, hash) in read_pins(file)? {
                 catalog.trust_release(&contract, &hash)?;
             }
@@ -91,6 +100,83 @@ impl RuntimeReview {
         }
         write_pins(file, &pins)
     }
+}
+
+// Never take a backup path from a mod. The only restorable destination is
+// the previously verified d3d9.dll of this installation.
+fn graphics_backup(data: &Path, root: &Path, hash: &str) -> Result<PathBuf, String> {
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("graphics_backup_invalid".into());
+    }
+    let key = Sha256::digest(root.to_string_lossy().to_ascii_lowercase().as_bytes());
+    Ok(data
+        .join("backups/graphics")
+        .join(format!("{key:x}"))
+        .join(format!("{hash}.bak")))
+}
+
+pub(super) fn backup_graphics(data: &Path, root: &Path, hash: &str) -> Result<(), String> {
+    let file = root
+        .join("SimCity/d3d9.dll")
+        .canonicalize()
+        .map_err(|_| "graphics_file_changed")?;
+    if !file.starts_with(root) || sha256_file(&file)? != hash {
+        return Err("graphics_file_changed".into());
+    }
+    let backup = graphics_backup(data, root, hash)?;
+    let parent = backup.parent().unwrap();
+    fs::create_dir_all(parent).map_err(|_| "graphics_backup_failed")?;
+    if !parent
+        .canonicalize()
+        .map_err(|_| "graphics_backup_failed")?
+        .starts_with(data.canonicalize().map_err(|_| "graphics_backup_failed")?)
+    {
+        return Err("graphics_backup_invalid".into());
+    }
+    if !backup.exists() {
+        let mut source = fs::File::open(file).map_err(|_| "graphics_backup_failed")?;
+        let mut out = fs::File::create_new(&backup).map_err(|_| "graphics_backup_failed")?;
+        let copied = std::io::copy(&mut source, &mut out).and_then(|_| out.sync_all());
+        drop(out);
+        if copied.is_err() || sha256_file(&backup).as_deref() != Ok(hash) {
+            let _ = fs::remove_file(&backup);
+            return Err("graphics_backup_failed".into());
+        }
+    }
+    verified_graphics_backup(data, root, hash).map(|_| ())
+}
+
+pub(super) fn verified_graphics_backup(
+    data: &Path,
+    root: &Path,
+    hash: &str,
+) -> Result<PathBuf, String> {
+    let backup = graphics_backup(data, root, hash)?;
+    let canonical = backup
+        .canonicalize()
+        .map_err(|_| "graphics_backup_invalid")?;
+    if !canonical.starts_with(data.canonicalize().map_err(|_| "graphics_backup_invalid")?)
+        || sha256_file(&canonical).as_deref() != Ok(hash)
+    {
+        return Err("graphics_backup_invalid".into());
+    }
+    Ok(canonical)
+}
+
+pub(super) fn restore_graphics(
+    original: &Path,
+    destination: &Path,
+    hash: &str,
+) -> Result<(), String> {
+    let mut input = fs::File::open(original).map_err(|_| "graphics_backup_invalid")?;
+    let mut out = fs::File::create_new(destination).map_err(|_| "graphics_restore_failed")?;
+    let copied = std::io::copy(&mut input, &mut out).and_then(|_| out.sync_all());
+    drop(out);
+    if copied.is_err() || sha256_file(destination).as_deref() != Ok(hash) {
+        let _ = fs::remove_file(destination);
+        return Err("graphics_restore_failed".into());
+    }
+    Ok(())
 }
 
 // Keep executable approvals outside the installation, mod cache and game directory.

@@ -25,6 +25,7 @@ pub struct RuntimeCatalog {
     releases: Vec<(u32, String, String)>,
     pending: std::sync::OnceLock<ReleaseRequest>,
     preserve: Option<String>,
+    replace: Option<String>,
     unknown_installed: std::sync::OnceLock<String>,
 }
 
@@ -63,6 +64,7 @@ impl Default for RuntimeCatalog {
             ],
             pending: Default::default(),
             preserve: None,
+            replace: None,
             unknown_installed: Default::default(),
         }
     }
@@ -76,7 +78,15 @@ impl RuntimeCatalog {
     /// A one-transaction decision about a file already on disk. It never
     /// authorizes the same bytes as an incoming archive member.
     pub fn preserve_existing(&mut self, sha256: &str) {
+        self.replace = None;
         self.preserve = Some(sha256.to_owned());
+    }
+
+    /// The host has backed up this specific local file after user confirmation.
+    /// Incoming executable trust is still checked independently.
+    pub fn replace_existing(&mut self, sha256: &str) {
+        self.preserve = None;
+        self.replace = Some(sha256.to_owned());
     }
 
     pub fn unknown_installed(&self) -> Option<&str> {
@@ -128,9 +138,16 @@ impl RuntimeCatalog {
                 })
         };
         let required = revision(incoming)?;
+        if let Some(expected) = self.replace.as_ref().or(self.preserve.as_ref())
+            && expected != installed
+            && self.releases.iter().all(|(_, _, hash)| hash != installed)
+        {
+            return Err("graphics_file_changed".into());
+        }
         match revision(installed) {
             Ok(current) => Ok(current >= required),
             Err(_) if self.preserve.as_deref() == Some(installed) => Ok(true),
+            Err(_) if self.replace.as_deref() == Some(installed) => Ok(false),
             Err(error) => {
                 let _ = self.unknown_installed.set(installed.to_owned());
                 Err(error)
@@ -318,6 +335,16 @@ mod tests {
         let mut catalog = RuntimeCatalog::default();
         assert!(catalog.keep_installed(&local, R8_DLL_SHA256).is_err());
         assert_eq!(catalog.unknown_installed(), Some(local.as_str()));
+        let mut switch = RuntimeCatalog::default();
+        switch.replace_existing(&local);
+        assert!(!switch.keep_installed(&local, R8_DLL_SHA256).unwrap());
+        assert_eq!(
+            switch
+                .keep_installed(&digest(b"changed"), R8_DLL_SHA256)
+                .unwrap_err(),
+            "graphics_file_changed"
+        );
+        assert!(switch.keep_installed(R8_DLL_SHA256, &local).is_err());
         catalog.preserve_existing(&local);
         assert!(catalog.keep_installed(&local, R8_DLL_SHA256).unwrap());
         assert!(

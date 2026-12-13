@@ -411,6 +411,17 @@ impl DawnState {
             let refs = runtime_references(&item, &root, &installed);
             deployments.insert(digest.to_owned(), (item, refs));
         }
+        if let Some(hash) = &review.preserve
+            && dawn_sdk::hash_file(&root.join("SimCity/d3d9.dll"))
+                .ok()
+                .as_ref()
+                != Some(hash)
+        {
+            return Err("graphics_file_changed".into());
+        }
+        if let Some(hash) = &review.replace {
+            runtime_review::backup_graphics(&self.data_dir, &root, hash)?;
+        }
         let now = platform::format::now_ms();
         let mut playsets = existing
             .as_ref()
@@ -490,6 +501,7 @@ impl DawnState {
                             })?
                             .to_owned();
                         files.push(dawn_scp::ScpFile {
+                            restore_sha256: None,
                             release_path: payload.path.clone(),
                             install_name: name,
                             install_path: relative_install_path(&root, path)?,
@@ -550,6 +562,21 @@ impl DawnState {
                 for id in &changed {
                     sync_runtime_refs(&root, &mut installed, id)?;
                 }
+                if review.replace.is_some() || review.preserve.is_some() {
+                    for file in installed
+                        .iter_mut()
+                        .flat_map(|m| &mut m.runtime_files)
+                        .filter(|f| f.install_path.eq_ignore_ascii_case("SimCity/d3d9.dll"))
+                    {
+                        file.restore_sha256.clone_from(&review.replace);
+                        file.role = if review.replace.is_some() {
+                            "shared-runtime"
+                        } else {
+                            "external-runtime"
+                        }
+                        .into();
+                    }
+                }
                 let pos = playsets
                     .iter()
                     .position(|p| p.id == active)
@@ -577,26 +604,12 @@ impl DawnState {
         {
             review.request(request);
         }
-        // Only offer to retain an external provider already recorded for this
-        // instance. A changed or unrelated DLL remains a hard stop.
-        if let Err(error) = &result
-            && std::env::var_os("DAWN_NATIVE_8K_TRUST").is_none()
+        // First installs have neither an OpenSCP INI nor an inventory entry.
+        // The SDK only sets this after checking the incoming DLL independently.
+        if result.is_err()
             && let Some(hash) = graph
                 .native_releases()
                 .and_then(|catalog| catalog.unknown_installed())
-            && *error == format!("Unrecognized SimCity/d3d9.dll (SHA-256 {hash}). File preserved.")
-            && root.join("SimCity/OpenSCP-map-runtime.ini").is_file()
-            && existing.as_ref().is_some_and(|read| {
-                read.installed
-                    .iter()
-                    .flat_map(|m| &m.runtime_files)
-                    .any(|f| {
-                        f.install_path == "SimCity/d3d9.dll"
-                            && f.kind == "bundled-runtime"
-                            && f.role == "external-runtime"
-                            && f.sha256 == hash
-                    })
-            })
         {
             review.request_existing(hash);
         }
@@ -1111,6 +1124,85 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE and DAWN_CONFLICT_MAP"]
+    fn first_install_with_graphics_plugin() -> Result<(), String> {
+        check_first_install(true)
+    }
+
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE and DAWN_CONFLICT_MAP"]
+    fn first_install_without_graphics_plugin() -> Result<(), String> {
+        check_first_install(false)
+    }
+
+    fn check_first_install(with_plugin: bool) -> Result<(), String> {
+        let (mut state, game, target, data_dir) = fixture_state();
+        let source =
+            PathBuf::from(std::env::var_os("OPENSCP_FIXTURE").unwrap()).join("SimCityData");
+        for name in [
+            "version_data.txt",
+            "SimCity_Game.package",
+            "SimCity_App.package",
+        ] {
+            fs::copy(source.join(name), target.join(name)).unwrap();
+        }
+        let archive = PathBuf::from(std::env::var_os("DAWN_CONFLICT_MAP").unwrap());
+        let pkg = dawn_sdk::import_archive(&archive, &data_dir.join("scmod"))?;
+        let dll = game.join("SimCity/D3D9.dll");
+        let original = b"inert preexisting graphics plugin";
+        if with_plugin {
+            fs::write(&dll, original).unwrap();
+            fs::write(game.join("SimCity/ReShade.ini"), b"user settings").unwrap();
+        }
+        let pins = data_dir.join("isolated-pins.json");
+        let mut review = RuntimeReview::isolated(pins.clone());
+        let attempt = |state: &mut DawnState, review: &mut RuntimeReview| {
+            state.install_scmod_reviewed(&pkg.archive_hash, review)
+        };
+        let mut result = attempt(&mut state, &mut review);
+        if review.pending().is_some() {
+            review.approve_pending();
+            result = attempt(&mut state, &mut review);
+        }
+        if !with_plugin {
+            result?;
+            assert!(dll.is_file());
+            assert!(review.existing_file().is_none());
+            state.uninstall_mod(&pkg.id)?;
+            assert!(!dll.exists());
+            fs::remove_dir_all(game.parent().unwrap()).unwrap();
+            return Ok(());
+        }
+        let error = result.unwrap_err();
+        assert_eq!(fs::read(&dll).unwrap(), original);
+        assert_eq!(
+            review.existing_file(),
+            Some(dawn_sdk::hash_file(&dll)?.as_str()),
+            "{error}"
+        );
+        review.approve_pending();
+        attempt(&mut state, &mut review)?;
+        assert_eq!(fs::read(&dll).unwrap(), original);
+        state.uninstall_mod(&pkg.id)?;
+        assert_eq!(fs::read(&dll).unwrap(), original);
+        let mut review = RuntimeReview::isolated(pins);
+        let error = attempt(&mut state, &mut review).unwrap_err();
+        assert!(review.existing_file().is_some(), "{error}");
+        review.approve_replacement();
+        attempt(&mut state, &mut review)?;
+        assert_ne!(fs::read(&dll).unwrap(), original);
+        fs::remove_file(&dll).unwrap();
+        state.uninstall_mod(&pkg.id)?;
+        assert_eq!(fs::read(&dll).unwrap(), original);
+        assert_eq!(
+            fs::read(game.join("SimCity/ReShade.ini")).unwrap(),
+            b"user settings"
+        );
+        fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        Ok(())
+    }
+
     fn check_real_install(prefixes: &[&str], legacy: bool) -> Result<(), String> {
         let (mut state, game, target, data_dir) = fixture_state();
         let source =
@@ -1364,6 +1456,7 @@ mod tests {
         let hash = dawn_sdk::hash_file(&source).unwrap();
         fs::rename(&source, stage.join(format!("{hash}.package"))).unwrap();
         let file = dawn_scp::ScpFile {
+            restore_sha256: None,
             release_path: "fixture".into(),
             install_name: "OpenSCP_fixture.package".into(),
             install_path: "SimCityData/OpenSCP_fixture.package".into(),
@@ -1454,6 +1547,7 @@ fn runtime_references(
                 && existing.is_none_or(|file| file.role == "external-runtime");
             let name = path.rsplit('/').next()?;
             Some(dawn_scp::ScpFile {
+                restore_sha256: existing.and_then(|file| file.restore_sha256.clone()),
                 release_path: format!("payload/runtime/{name}"),
                 install_name: name.into(),
                 install_path: path.into(),
@@ -1523,6 +1617,31 @@ mod runtime_lifecycle_tests {
         executable.install_name = "SimCity-HalfCoast-8192-Frontage.exe".into();
         executable.install_path = "SimCity/SimCity-HalfCoast-8192-Frontage.exe".into();
         refs.push(executable);
+        let graphics = game.join(if cfg!(windows) {
+            "SimCity/D3D9.dll"
+        } else {
+            "SimCity/d3d9.dll"
+        });
+        let game_root = game.canonicalize().unwrap();
+        let app_data = root.join("data");
+        fs::write(&graphics, b"original graphics").unwrap();
+        let original_hash = dawn_sdk::hash_file(&graphics).unwrap();
+        fs::write(&graphics, b"changed while deciding").unwrap();
+        assert_eq!(
+            runtime_review::backup_graphics(&app_data, &game_root, &original_hash).unwrap_err(),
+            "graphics_file_changed"
+        );
+        fs::write(&graphics, b"original graphics").unwrap();
+        runtime_review::backup_graphics(&app_data, &game_root, &original_hash).unwrap();
+        let original =
+            runtime_review::verified_graphics_backup(&app_data, &game_root, &original_hash)
+                .unwrap();
+        fs::write(&graphics, b"synthetic runtime").unwrap();
+        let mut hook = refs[0].clone();
+        hook.install_name = "d3d9.dll".into();
+        hook.install_path = "SimCity/d3d9.dll".into();
+        hook.restore_sha256 = Some(original_hash);
+        refs.push(hook);
         let mut modules: Vec<dawn_scp::InstalledMod> = (0..20)
             .map(|index| {
                 serde_json::from_value(serde_json::json!({
@@ -1615,8 +1734,18 @@ mod runtime_lifecycle_tests {
                 .uninstall_mod(&format!("org.dawn.provider-user{index}"))
                 .unwrap();
             assert!(runtime.is_file() && exe.is_file() && receipt.is_file());
+            assert_eq!(fs::read(&graphics).unwrap(), b"synthetic runtime");
         }
+        fs::write(&original, b"bad").unwrap();
+        assert_eq!(
+            state.uninstall_mod("org.dawn.provider-user19").unwrap_err(),
+            "graphics_backup_invalid"
+        );
+        assert_eq!(fs::read(&graphics).unwrap(), b"synthetic runtime");
+        assert!(runtime.is_file() && exe.is_file() && receipt.is_file());
+        fs::write(&original, b"original graphics").unwrap();
         state.uninstall_mod("org.dawn.provider-user19").unwrap();
+        assert_eq!(fs::read(&graphics).unwrap(), b"original graphics");
         assert!(!runtime.exists());
         assert!(!exe.exists() && !receipt.exists());
         let remaining = dawn_scp::read(&game).unwrap();

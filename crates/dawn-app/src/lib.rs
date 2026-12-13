@@ -665,6 +665,7 @@ impl DawnState {
             content_kinds: vec!["mixed".to_string()],
             dependencies: dawn_scp::ScpDependencies::default(),
             files: vec![dawn_scp::ScpFile {
+                restore_sha256: None,
                 release_path: file_name.clone(),
                 install_name: file_name.clone(),
                 install_path: install_path.clone(),
@@ -780,6 +781,7 @@ impl DawnState {
         let file_error =
             |reason: &str, path: &Path| format!("{reason}\nMod · {owner}\n{}", path.display());
         let mut paths = Vec::new();
+        let mut restore = None;
         for file in module.files.iter().chain(&module.runtime_files) {
             if (file.kind == "bundled-runtime" && file.role == "external-runtime")
                 || read.installed.iter().any(|other| {
@@ -788,7 +790,7 @@ impl DawnState {
                             .files
                             .iter()
                             .chain(&other.runtime_files)
-                            .any(|f| f.install_path == file.install_path)
+                            .any(|f| f.install_path.eq_ignore_ascii_case(&file.install_path))
                 })
             {
                 continue;
@@ -807,15 +809,41 @@ impl DawnState {
                 if sha256_file(&path).map_err(|e| file_error(&e, &path))? != file.sha256 {
                     return Err(file_error("Mod 文件已被修改，无法安全卸载", &path));
                 }
+                if let Some(hash) = &file.restore_sha256 {
+                    if !file.install_path.eq_ignore_ascii_case("SimCity/d3d9.dll")
+                        || !path.to_string_lossy().eq_ignore_ascii_case(
+                            &root_canon.join("SimCity/d3d9.dll").to_string_lossy(),
+                        )
+                    {
+                        return Err("graphics_backup_invalid".into());
+                    }
+                    let backup = runtime_review::verified_graphics_backup(
+                        &self.data_dir,
+                        &root_canon,
+                        hash,
+                    )?;
+                    restore = Some((backup, path.clone(), hash.clone()));
+                }
                 paths.push(path);
+            } else if let Some(hash) = &file.restore_sha256 {
+                // A removed map DLL still needs its original restored. Never follow
+                // a redirected game subdirectory to recreate a missing file.
+                let parent = root_canon.join("SimCity");
+                if !file.install_path.eq_ignore_ascii_case("SimCity/d3d9.dll")
+                    || parent.canonicalize().ok().as_ref() != Some(&parent)
+                {
+                    return Err("graphics_restore_failed".into());
+                }
+                let backup =
+                    runtime_review::verified_graphics_backup(&self.data_dir, &root_canon, hash)?;
+                restore = Some((backup, path, hash.clone()));
             }
         }
         // Remove the map receipt along with its last owned executable.
         if paths.iter().any(|path| {
             path.extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-        })
-            && let Ok(runtime) = dawn_sdk::effective_executable(Path::new(&game.data_dir), None)
+        }) && let Ok(runtime) = dawn_sdk::effective_executable(Path::new(&game.data_dir), None)
             && paths.contains(&runtime)
         {
             let receipt = root_canon.join(".openscp-map-runtime.json");
@@ -854,6 +882,16 @@ impl DawnState {
             }
             backups.push((source.clone(), backup));
         }
+        if let Some((backup, destination, hash)) = &restore
+            && let Err(error) = runtime_review::restore_graphics(backup, destination, hash)
+        {
+            for (source, copy) in &backups {
+                if !source.exists() {
+                    let _ = fs::copy(copy, source);
+                }
+            }
+            return Err(error);
+        }
         let mut installed = read.installed;
         installed.retain(|module| module.id != id);
         let mut playsets = read.playsets;
@@ -880,6 +918,12 @@ impl DawnState {
             playsets,
         };
         if let Err(error) = dawn_scp::write(&root_canon, &snapshot) {
+            if let Some((_, destination, hash)) = &restore
+                && !backups.iter().any(|(source, _)| source == destination)
+                && sha256_file(destination).as_ref() == Ok(hash)
+            {
+                let _ = fs::remove_file(destination);
+            }
             for (source, backup) in &backups {
                 let _ = fs::copy(backup, source);
             }

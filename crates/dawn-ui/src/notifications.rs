@@ -217,11 +217,17 @@ impl DawnAppView {
         );
         let cancel = tr("取消");
         let approve = tr("信任此文件并安装");
-        let keep_title = tr("保留当前游戏的运行库？");
-        let keep_warning = tr(
-            "Dawn 无法判断当前运行库的版本。该文件与这个游戏之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。",
+        let keep_title = tr("地图和现有插件需要同一个文件");
+        let keep_warning = format!(
+            "{}\n\n{}\n\n{}",
+            tr("游戏文件夹里已有 d3d9.dll，可能来自画面插件。这张地图也需要这个文件。"),
+            tr(
+                "选择「备份并切换」会使用地图的文件，原插件可能暂时失效。卸载最后一个需要该文件的模组后，Dawn 会恢复原文件。"
+            ),
+            tr("选择「保留原文件」会继续安装，但地图可能无法正常运行。"),
         );
-        let keep = tr("保留现有文件并继续");
+        let keep = tr("保留原文件");
+        let replace = tr("备份并切换");
         let cancelled = tr("已取消安装");
         cx.spawn(async move |this, cx| {
             let mut review = dawn_app::RuntimeReview::default();
@@ -244,38 +250,42 @@ impl DawnAppView {
                         ),
                         approve,
                     )
-                } else if let Some(fingerprint) = checked.existing_file() {
+                } else if checked.existing_file().is_some() {
                     let path = snapshot
                         .game()
                         .map(|g| PathBuf::from(&g.root).join("SimCity/d3d9.dll"))
                         .unwrap_or_default();
                     (
                         keep_title,
-                        format!(
-                            "{keep_warning}\n\nMod · {name}\n{}\nSHA-256 · {fingerprint}",
-                            path.display()
-                        ),
+                        format!("{keep_warning}\n\n{name}\n{}", path.display()),
                         keep,
                     )
                 } else {
                     break result;
                 };
+                let conflict = checked.existing_file().is_some();
                 let answer = cx.update_window(handle, |_, window, cx| {
+                    let mut choices = vec![
+                        gpui::PromptButton::Cancel(cancel.into()),
+                        gpui::PromptButton::Other(approve.into()),
+                    ];
+                    if conflict {
+                        choices.push(gpui::PromptButton::Other(replace.into()));
+                    }
                     window.prompt(
                         gpui::PromptLevel::Warning,
                         title,
                         Some(&detail),
-                        &[
-                            gpui::PromptButton::Cancel(cancel.into()),
-                            gpui::PromptButton::Other(approve.into()),
-                        ],
+                        &choices,
                         cx,
                     )
                 });
-                let approved = match answer {
-                    Ok(rx) => rx.await.ok() == Some(1),
-                    Err(_) => false,
+                let choice = match answer {
+                    Ok(rx) => rx.await.ok(),
+                    Err(_) => None,
                 };
+                let switch = conflict && choice == Some(2);
+                let approved = switch || choice == Some(1);
                 let unchanged = this
                     .update(cx, |this, _| {
                         this.state.active_instance() == snapshot.active_instance()
@@ -292,7 +302,11 @@ impl DawnAppView {
                     });
                     return;
                 }
-                checked.approve_pending();
+                if switch {
+                    checked.approve_replacement();
+                } else {
+                    checked.approve_pending();
+                }
                 review = checked;
             };
             let result = result.map_err(|error| {

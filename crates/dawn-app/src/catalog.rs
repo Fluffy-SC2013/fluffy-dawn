@@ -264,6 +264,7 @@ mod tests {
             dependencies: Default::default(),
             playsets: vec![],
             files: vec![dawn_scp::ScpFile {
+                restore_sha256: None,
                 release_path: "map_guess.package".into(),
                 install_name: "map_guess.package".into(),
                 install_path: "SimCityData/map_guess.package".into(),

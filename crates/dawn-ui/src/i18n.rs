@@ -67,7 +67,9 @@ pub fn tr(text: &str) -> &str {
             "Unable to verify game files. Repair the game and try again."
         }
         "模组安装失败" => "Mod installation failed",
-        "请检查模组是否完整，再重新安装。" => "Check the mod files and reinstall.",
+        "请查看通知详情，确认安装失败的原因。" => {
+            "Check the notification details to see why installation failed."
+        }
         "模组导入失败" => "Mod import failed",
         "请重新下载模组文件后再导入。" => {
             "Download the mod again and retry importing it."
@@ -618,11 +620,44 @@ pub fn tr(text: &str) -> &str {
             "Dawn cannot verify the publisher. This file runs with the game and is shared by maps. Check the fingerprint against the publisher’s copy. Cancel if you cannot verify the source. Dawn will remember this version and file for your Windows account."
         }
         "信任此文件并安装" => "Trust this file and install",
-        "保留当前游戏的运行库？" => "Keep the runtime in this game installation?",
-        "Dawn 无法判断当前运行库的版本。该文件与这个游戏之前记录的一致。如果你确认它兼容这张地图，可以只安装地图并保留该文件。此选择仅本次有效。不确定时请选择取消。" => {
-            "Dawn cannot determine this runtime’s version. The file matches this instance’s previous record. If you know it supports this map, you can keep it for this installation only. Cancel if unsure."
+        "地图和现有插件需要同一个文件" => {
+            "The map and an existing plug-in use the same file"
         }
-        "保留现有文件并继续" => "Keep existing file and continue",
+        "游戏文件夹里已有 d3d9.dll，可能来自画面插件。这张地图也需要这个文件。" => {
+            "Your game folder already contains d3d9.dll, possibly from a graphics plug-in. This map needs the same file."
+        }
+        "选择「备份并切换」会使用地图的文件，原插件可能暂时失效。卸载最后一个需要该文件的模组后，Dawn 会恢复原文件。" => {
+            "Back up and switch uses the map’s file and may temporarily disable the plug-in. Dawn will restore the original when you uninstall the last mod that needs this file."
+        }
+        "选择「保留原文件」会继续安装，但地图可能无法正常运行。" => {
+            "Keep original continues installation, but the map may not work correctly."
+        }
+        "原来的画面插件已变化，请重新点击安装。" => {
+            "The graphics plug-in changed. Start the installation again."
+        }
+        "画面插件的备份缺失或已变化。请恢复原备份后重试。" => {
+            "The graphics backup is missing or has changed. Restore the original backup and retry."
+        }
+        "无法备份画面插件。请检查磁盘空间和写入权限，或选择保留原文件。" => {
+            "Could not back up the plug-in. Check disk space and permissions, or choose Keep original."
+        }
+        "无法恢复画面插件，请关闭游戏和画面工具后重试。" => {
+            "Close the game and graphics tools, then try restoring the plug-in again."
+        }
+        "游戏中已有自定义地图配置。请先备份并移出 OpenSCP-map-runtime.ini，再重试。" => {
+            "Back up your custom OpenSCP-map-runtime.ini and move it out of the game folder before retrying."
+        }
+        "安装位置已有同名模组文件。请先备份并移出冲突文件。" => {
+            "A different mod file uses the same name. Back it up and move it out of the way."
+        }
+        "已安装的模组文件被修改过。请先备份并恢复原文件。" => {
+            "An installed mod has changed. Back it up and restore the original file."
+        }
+        "地图和已有画面插件使用同一个文件。请重新安装并选择如何处理。" => {
+            "The map and a graphics plug-in share a file. Retry and choose how to handle it."
+        }
+        "保留原文件" => "Keep original",
+        "备份并切换" => "Back up and switch",
         "已取消安装" => "Installation cancelled",
         "正在校验并安装…" => "Verifying and installing…",
         "请稍后重试" => "Please try again later",

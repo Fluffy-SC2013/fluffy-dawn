@@ -89,6 +89,9 @@ pub struct ScpDependency {
 pub struct ScpFile {
     /// Original path inside the `.scmod` container.
     pub release_path: String,
+    /// Original graphics plug-in retained by the launcher for last-owner uninstall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore_sha256: Option<String>,
     pub install_name: String,
     /// Path relative to the game root, e.g. `SimCityData/OpenSCP_<sha>.package`.
     pub install_path: String,
@@ -557,6 +560,11 @@ fn validate_mods(mods: &[InstalledMod]) -> Result<()> {
                 || file.install_name.contains('/')
                 || file.install_name.contains('\\')
                 || !is_sha256(&file.sha256)
+                || file.restore_sha256.as_ref().is_some_and(|hash| {
+                    !is_sha256(hash)
+                        || file.kind != "bundled-runtime"
+                        || !file.install_path.eq_ignore_ascii_case("SimCity/d3d9.dll")
+                })
                 || file.kind.trim().is_empty()
                 || file.role.trim().is_empty()
             {
@@ -728,6 +736,7 @@ mod tests {
 
     fn sample_snapshot() -> ScpSnapshot {
         let file = ScpFile {
+            restore_sha256: None,
             release_path: "payload/packages/OpenSCP_test.package".into(),
             install_name: "OpenSCP_test.package".into(),
             install_path: "SimCityData/OpenSCP_test.package".into(),

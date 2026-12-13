@@ -10,7 +10,29 @@ pub(super) struct Notice {
 
 fn reason(raw: &str) -> Option<&'static str> {
     let first = raw.lines().next()?.trim();
+    if first.starts_with("Unrecognized SimCity/d3d9.dll") {
+        return Some("地图和已有画面插件使用同一个文件。请重新安装并选择如何处理。");
+    }
     match first.split(':').next()? {
+        "graphics_file_changed" => return Some("原来的画面插件已变化，请重新点击安装。"),
+        "graphics_backup_invalid" => {
+            return Some("画面插件的备份缺失或已变化。请恢复原备份后重试。");
+        }
+        "graphics_backup_failed" => {
+            return Some("无法备份画面插件。请检查磁盘空间和写入权限，或选择保留原文件。");
+        }
+        "graphics_restore_failed" => return Some("无法恢复画面插件，请关闭游戏和画面工具后重试。"),
+        "Existing OpenSCP-map-runtime.ini has unknown settings" => {
+            return Some(
+                "游戏中已有自定义地图配置。请先备份并移出 OpenSCP-map-runtime.ini，再重试。",
+            );
+        }
+        "Native destination already owned by different bytes" => {
+            return Some("安装位置已有同名模组文件。请先备份并移出冲突文件。");
+        }
+        "Installed package changed" => {
+            return Some("已安装的模组文件被修改过。请先备份并恢复原文件。");
+        }
         "launch.game_running" => return Some("检测到 SimCity 正在运行，请退出游戏后重试。"),
         "launch.process_identity_unknown" => {
             return Some("未能确认当前游戏是否已退出。请稍后重试，或在通知详情中查看程序名。");
@@ -106,7 +128,7 @@ pub(super) fn summarize(level: ToastLevel, title: &str, data: &str) -> Notice {
     let (heading, hint) = match title {
         "设置未能保存，请重试" => ("设置未能保存，请重试", "请检查文件夹是否可以读写。"),
         "SCMOD 安装失败" | "无法安装原生 package" => {
-            ("模组安装失败", "请检查模组是否完整，再重新安装。")
+            ("模组安装失败", "请查看通知详情，确认安装失败的原因。")
         }
         "SCMOD 导入失败" => ("模组导入失败", "请重新下载模组文件后再导入。"),
         "仅支持 .scmod 和 .package" => ("无法导入这个文件", "请选择 .scmod 或 .package 文件。"),
@@ -245,6 +267,31 @@ mod tests {
                     code == "launch.game_running"
                 );
                 assert!(!notice.description.contains("diagnostic"));
+                assert!(notice.has_details);
+            }
+        }
+    }
+    #[test]
+    fn graphics_conflicts_keep_diagnostics_out_of_summary() {
+        for (locale, conflict, backup) in [
+            ("zh-CN", "画面插件", "备份"),
+            ("en-US", "plug-in", "backup"),
+        ] {
+            i18n::set_locale(locale);
+            for (code, key) in [
+                (
+                    "Unrecognized SimCity/d3d9.dll (SHA-256 secret). File preserved.",
+                    conflict,
+                ),
+                ("graphics_backup_invalid", backup),
+            ] {
+                let notice = summarize(
+                    ToastLevel::Error,
+                    "SCMOD 安装失败",
+                    &format!("{code}\nD:\\secret"),
+                );
+                assert!(notice.description.contains(key), "{}", notice.description);
+                assert!(!notice.description.contains("secret"));
                 assert!(notice.has_details);
             }
         }
