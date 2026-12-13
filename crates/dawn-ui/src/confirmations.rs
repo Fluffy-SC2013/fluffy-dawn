@@ -222,7 +222,11 @@ impl DawnAppView {
         self.launch_confirmation = Some(LaunchConfirmation {
             box_id,
             instance: self.state.settings.active_instance.clone(),
-            root: self.state.game().map(|g| g.root.clone()).unwrap_or_default(),
+            root: self
+                .state
+                .game()
+                .map(|g| g.root.clone())
+                .unwrap_or_default(),
             cancel,
             approve: cx.focus_handle(),
         });

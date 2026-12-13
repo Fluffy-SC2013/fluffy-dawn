@@ -58,6 +58,8 @@ Release builds store launcher data in `<installation folder>\data`, including se
 
 ## Installing 8K maps
 
+If the map needs a different `d3d9.dll`, choose **Back up and switch** to use the map’s file. Some effects may stop working until Dawn restores the original after you uninstall the last mod using the new file. **Keep original** continues installation, but the map may not work. You can also cancel.
+
 Dawn recognizes native runtime releases R5 through R8. You can skip intermediate releases. Installing an older map keeps a newer recognized runtime.
 
 For a new compatible release, compare the SHA-256 fingerprint shown by Dawn with one published independently by OpenSCP. Cancel if you cannot verify it. Dawn remembers the exact version and file for your Windows account. It rejects different bytes under a known version and incompatible installer interfaces.

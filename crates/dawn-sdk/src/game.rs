@@ -205,8 +205,14 @@ pub fn launch_io_error(error: std::io::Error) -> String {
 #[test]
 fn elevation_requires_a_windows_launch_request() {
     use std::io::Error;
-    assert_eq!(launch_io_error(Error::from_raw_os_error(740)), ELEVATION_REQUIRED);
+    assert_eq!(
+        launch_io_error(Error::from_raw_os_error(740)),
+        ELEVATION_REQUIRED
+    );
     for code in [2, 5, 193, 1223] {
-        assert_ne!(launch_io_error(Error::from_raw_os_error(code)), ELEVATION_REQUIRED);
+        assert_ne!(
+            launch_io_error(Error::from_raw_os_error(code)),
+            ELEVATION_REQUIRED
+        );
     }
 }

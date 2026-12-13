@@ -143,7 +143,9 @@ impl DawnAppView {
             .spawn(async move { snapshot.execute_launch_authorized(box_id, authorized) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
-            if !authorized && result.as_ref().err().map(String::as_str) == Some(dawn_sdk::ELEVATION_REQUIRED) {
+            if !authorized
+                && result.as_ref().err().map(String::as_str) == Some(dawn_sdk::ELEVATION_REQUIRED)
+            {
                 let _ = cx.update_window(launch_window, |_, window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         this.launching.remove(&id);

@@ -615,22 +615,22 @@ pub fn tr(text: &str) -> &str {
         "SDK 已接入；成员启停、完整兼容报告与播放集事务切换仍在开发中。" => {
             "The SDK is integrated. Enable/disable controls, full compatibility reports and transactional collection switching are still in development."
         }
-        "是否信任这个新版 OpenSCP 运行库？" => "Trust this new OpenSCP runtime?",
-        "Dawn 无法验证发布者。这个文件会随游戏运行，其他地图也会使用它。请与发布者提供的指纹核对。无法确认来源时，请取消安装。确认后，Dawn 会为当前 Windows 用户记住这个版本和文件。" => {
-            "Dawn cannot verify the publisher. This file runs with the game and is shared by maps. Check the fingerprint against the publisher’s copy. Cancel if you cannot verify the source. Dawn will remember this version and file for your Windows account."
+        "允许这个模组随游戏运行程序吗？" => {
+            "Allow this mod to run a program with the game?"
+        }
+        "Dawn 无法确认是谁发布了这个程序。不确定来源，请选「取消」。只有信任发布者并核对过下方的文件编号，才继续安装。该程序也会影响其他地图。Dawn 会为当前 Windows 账号记住对这个版本和文件的信任。" => {
+            "Dawn cannot verify the publisher. Choose Cancel if you are unsure. Continue only if you trust the publisher and have checked the file ID below against theirs. This program also affects other maps. Dawn remembers this version and file for your Windows account."
         }
         "信任此文件并安装" => "Trust this file and install",
-        "地图和现有插件需要同一个文件" => {
-            "The map and an existing plug-in use the same file"
+        "要使用新地图的画面文件吗？" => "Use the new map’s graphics file?",
+        "游戏里已有同名文件，可能是画面插件安装的。两个文件不能同时使用。" => {
+            "Your game already has a file with the same name, possibly from a graphics plug-in. Only one can be used at a time."
         }
-        "游戏文件夹里已有 d3d9.dll，可能来自画面插件。这张地图也需要这个文件。" => {
-            "Your game folder already contains d3d9.dll, possibly from a graphics plug-in. This map needs the same file."
+        "想玩新地图，选「备份并切换」。Dawn 会先保存原文件。原来的画面效果可能暂时消失，卸载最后一个使用新文件的模组后会自动恢复原文件。" => {
+            "To play the new map, choose Back up and switch. Dawn saves the original first. Some visual effects may stop working until Dawn restores the original when you uninstall the last mod using the new file."
         }
-        "选择「备份并切换」会使用地图的文件，原插件可能暂时失效。卸载最后一个需要该文件的模组后，Dawn 会恢复原文件。" => {
-            "Back up and switch uses the map’s file and may temporarily disable the plug-in. Dawn will restore the original when you uninstall the last mod that needs this file."
-        }
-        "选择「保留原文件」会继续安装，但地图可能无法正常运行。" => {
-            "Keep original continues installation, but the map may not work correctly."
+        "想保留现在的画面效果，选「保留原文件」。地图会继续安装，但可能无法正常运行。" => {
+            "To keep your current effects, choose Keep original. Installation will continue, but the map may not work correctly."
         }
         "原来的画面插件已变化，请重新点击安装。" => {
             "The graphics plug-in changed. Start the installation again."

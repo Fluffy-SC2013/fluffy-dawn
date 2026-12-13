@@ -25,7 +25,9 @@ pub struct GameInstance {
 impl GameInstance {
     /// Remarks are free text. Only an explicit choice binds a save group.
     pub fn effective_save_identity(&self) -> Option<&str> {
-        self.save_identity.as_deref().filter(|value| !value.is_empty())
+        self.save_identity
+            .as_deref()
+            .filter(|value| !value.is_empty())
     }
 }
 
