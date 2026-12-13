@@ -386,7 +386,7 @@ impl DawnState {
                 .and_then(|r| r.manifest.game.build_id.clone())
             {
                 Some(id) => id,
-                None => observed_build(&target, game.exe.as_deref().map(Path::new))?,
+                None => observed_build(&target),
             },
             products: game.products.iter().cloned().collect(),
         };
@@ -632,29 +632,20 @@ impl DawnState {
     }
 }
 
-// Historical OpenSCP exports use this compatibility label for the shipping build.
-fn observed_build(data: &Path, exe: Option<&Path>) -> Result<String, String> {
-    if let Ok(text) = fs::read_to_string(data.join("version_data.txt")) {
-        if let Some(build) = text
-            .lines()
-            .find_map(|l| l.strip_prefix("Build Version: ")?.split_whitespace().next())
-        {
-            return Ok(if build == "355857805" {
-                "openscp-local-development"
-            } else {
-                build
-            }
-            .into());
-        }
-    }
-    if exe
-        .and_then(|path| dawn_sdk::hash_file(path).ok())
-        .as_deref()
-        == Some("4e5f136a7bf58a52c4b97ed9c9a615a118d4a696e13aa8caa6a0a51fd4516d35")
-    {
-        return Ok("openscp-local-development".into());
-    }
-    Err("Unknown SimCity build".into())
+// Preserve the observed data build. A missing build cannot satisfy an explicit pin.
+fn observed_build(data: &Path) -> String {
+    fs::read_to_string(data.join("version_data.txt"))
+        .ok()
+        .and_then(|text| {
+            text.lines().find_map(|line| {
+                let (key, value) = line.split_once(':')?;
+                if key.trim() != "Build Version" {
+                    return None;
+                }
+                value.split_whitespace().next().map(str::to_owned)
+            })
+        })
+        .unwrap_or_default()
 }
 
 /// Publish without replacing any existing file, then commit the inventory.

@@ -602,3 +602,65 @@ fn bundled_ui_clean_install_reuse_conflict_and_rollback() {
         b"foreign runtime"
     );
 }
+
+#[test]
+#[ignore = "requires DAWN_TEST_MAP pointing to an OpenSCP 8K SCMOD"]
+fn resolve_local_development_map_on_observed_build() {
+    let root = root("observed-build");
+    let library = root.join("library");
+    let source = PathBuf::from(std::env::var_os("DAWN_TEST_MAP").unwrap());
+    let package = import_archive(&source, &library).unwrap();
+    assert_eq!(package.build_ids, ["openscp-local-development"]);
+    let targets = InstallTargets {
+        game_data: root.join("game/SimCityData"),
+        saves: root.join("saves"),
+        updates: Default::default(),
+    };
+    fs::create_dir_all(&targets.game_data).unwrap();
+    fs::create_dir_all(&targets.saves).unwrap();
+    let mut env = manager::Environment {
+        platform: "windows-x86".into(),
+        build_id: "unlisted-build".into(),
+        products: ["base".into()].into(),
+    };
+    let mut graph = resolve_install(&library, &package, &env, &targets).unwrap();
+    assert!(graph.native_releases().is_some());
+    manager::install(
+        &graph,
+        &targets,
+        &root.join("stage"),
+        &Default::default(),
+        &Default::default(),
+        |_, _, _| Ok(()),
+    ).unwrap();
+    let bin = root.join("game/SimCity");
+    assert!(bin.join("d3d9.dll").is_file());
+    assert!(bin.join("OpenSCP-map-runtime.ini").is_file());
+    assert!(!bin.join("SimCity.exe").exists());
+    env.products.clear();
+    assert!(matches!(resolve_install(&library, &package, &env, &targets),
+        Err(e) if e.starts_with("game_incompatible:")));
+    env.products.insert("base".into());
+    env.platform = "other".into();
+    assert!(matches!(resolve_install(&library, &package, &env, &targets),
+        Err(e) if e.starts_with("game_incompatible:")));
+}
+
+#[test]
+fn explicit_game_build_remains_required() {
+    let root = root("build-pin");
+    let source = fixture(&root, false);
+    let mut env = manager::Environment {
+        platform: "windows-x86".into(),
+        build_id: "fixture-build".into(),
+        products: ["base".into()].into(),
+    };
+    let check = |env: &manager::Environment| {
+        manager::Catalog::default().add(&source, env, &Default::default(), &Default::default())
+    };
+    check(&env).unwrap();
+    for build in ["different", ""] {
+        env.build_id = build.into();
+        assert!(check(&env).unwrap_err().starts_with("game_incompatible:"));
+    }
+}
