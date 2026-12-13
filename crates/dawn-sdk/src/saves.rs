@@ -74,7 +74,7 @@ pub fn scoped_city(
         .into_iter()
         .find(|r| r.directory() == region)
         .and_then(|r| r.cities.into_iter().find(|c| c.summary.slot_uid == slot))
-        .ok_or_else(|| "该城市不属于当前实例的存档身份，请重新扫描。".into())
+        .ok_or_else(|| "该城市不属于当前游戏的存档分组，请重新扫描。".into())
 }
 pub fn read_scoped_city_environment(
     context: &crate::save_context::Context,

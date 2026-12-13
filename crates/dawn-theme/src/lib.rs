@@ -161,35 +161,31 @@ impl Theme {
     }
 
     pub fn with_palette(mut self, palette: Palette) -> Self {
-        // Every visual surface follows the chosen accent; presets change depth only.
+        // A saved accent customizes controls, never the identity of a palette.
+        let (bg, surface, tint) = palette.colors();
         let base = self.accent_base;
         let t = &mut self.tokens;
         if self.look == Look::Dark {
-            let depth = if palette == Palette::Neon {
-                0.025
-            } else {
-                0.11
-            };
-            t.bg = mix(base, 0x0C0C0C, depth);
-            t.surface = mix(base, 0x171717, depth + 0.045);
-            t.surface_elevated = mix(base, 0x202020, depth + 0.06);
+            t.bg = bg;
+            t.surface = surface;
+            t.surface_elevated = mix(surface, 0xFFFFFF, 0.95);
             t.surface_hover = mix(base, t.surface, 0.18);
-            t.border = mix(base, 0x424242, 0.25);
-            t.border_strong = mix(base, 0x707070, 0.25);
-            t.text = mix(base, 0xFFFFFF, 0.025);
-            t.text_muted = mix(base, 0xCBCBCB, 0.14);
-            t.text_subtle = mix(base, 0xB4B4B4, 0.18);
+            t.border = mix(tint, 0x424242, 0.25);
+            t.border_strong = mix(tint, 0x707070, 0.25);
+            t.text = mix(tint, 0xFFFFFF, 0.025);
+            t.text_muted = mix(tint, 0xCBCBCB, 0.14);
+            t.text_subtle = mix(tint, 0xB4B4B4, 0.18);
             t.accent_weak = mix(base, t.surface, 0.22);
             t.accent_foreground = mix(base, 0xFFFFFF, 0.48);
             t.info = t.accent_foreground;
         } else {
-            t.bg = mix(base, 0xFFFFFF, 0.055);
-            t.surface = mix(base, 0xFFFFFF, 0.018);
-            t.surface_elevated = mix(base, 0xFFFFFF, 0.04);
+            t.bg = mix(tint, 0xFFFFFF, 0.095);
+            t.surface = mix(tint, 0xFFFFFF, 0.025);
+            t.surface_elevated = mix(tint, 0xFFFFFF, 0.05);
             t.surface_hover = mix(base, 0xFFFFFF, 0.11);
-            t.border = mix(base, 0xDDDDDD, 0.15);
-            t.text_muted = mix(base, 0x333333, 0.15);
-            t.text_subtle = mix(base, 0x444444, 0.15);
+            t.border = mix(tint, 0xDDDDDD, 0.15);
+            t.text_muted = mix(tint, 0x333333, 0.15);
+            t.text_subtle = mix(tint, 0x444444, 0.15);
             t.info = t.primary;
         }
         self
@@ -422,6 +418,32 @@ mod tests {
                 theme.tokens.surface_hover,
                 mix(accent.base_rgb(), theme.tokens.surface, 0.18)
             );
+        }
+    }
+
+    #[test]
+    fn palette_identity_is_independent_of_control_accent() {
+        for look in [Look::Dark, Look::Light] {
+            let mut surfaces = std::collections::HashSet::new();
+            for palette in Palette::ALL {
+                let reference = Theme::resolve(look, AccentPreset::Amber)
+                    .with_palette(palette)
+                    .tokens;
+                assert!(surfaces.insert((reference.bg, reference.surface)));
+                if look == Look::Dark {
+                    let (bg, surface, _) = palette.colors();
+                    assert_eq!((reference.bg, reference.surface), (bg, surface));
+                }
+                for accent in AccentPreset::ALL {
+                    let t = Theme::resolve(look, accent).with_palette(palette).tokens;
+                    assert_eq!((t.bg, t.surface), (reference.bg, reference.surface));
+                    assert!(contrast_ratio(t.text_muted, t.surface) >= 4.5);
+                    assert!(
+                        contrast_ratio(t.accent_foreground, t.accent_weak) >= 4.5,
+                        "{look:?} {palette:?} {accent:?}"
+                    );
+                }
+            }
         }
     }
 

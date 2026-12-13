@@ -1,4 +1,6 @@
 <p align="center">
+
+Current prerelease: **0.2.4-beta.1**.
   <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
 </p>
 
@@ -23,7 +25,7 @@ On first launch, choose a language and accent color before entering the home pag
 - **Cities and launch**: the SDK supplies region/city names, population, funds, mayor rating, and slot identity. Home launches the main menu; Cities resumes a selected city using its Box ID, never its slot UID. Missing fields remain unknown.
 - **Native packages**: install a chosen `.package` into a selected game folder and maintain its `.scp` record; removing a Dawn-registered native package keeps a backup. Unregistered files are never silently deleted or overwritten.
 - **Saves and environment**: scan regions and cities, inspect their status, open folders, and check the local environment.
-- **Language and appearance**: switch between Simplified Chinese and English in the upper right and retain the choice. Dawn Blue `#0878FE` is the default, with light/dark appearance, theme previews, per-theme accent memory, reduced motion, and gradient/glow controls. Ordinary surfaces and notices derive from the selected accent. Some underlying error messages retain their original language.
+- **Language and appearance**: switch between Simplified Chinese and English in the upper right and retain the choice. Dawn Blue `#0878FE` is the default, with light/dark appearance, theme previews, per-theme accent memory, reduced motion, and gradient/glow controls. Themes set page and card backgrounds. Accents color controls and selections. Switching themes preserves light or dark mode.
 
 Playset deployment, automatic save backups, and compatibility reports described below are design goals, not completed features.
 
@@ -53,6 +55,12 @@ Collections are stored per instance in `.scp`. Create an empty recipe, choose in
 The notification center filters by mods, game, system and result, keeping the latest 200 messages locally. SCMOD operations show progress and success/failure notifications. Unverified declared dependencies show their registration, version or file status. Users may explicitly continue installation with dependencies left unverified; file verification, path and overwrite protections remain enforced.
 
 Release builds store launcher data in `<installation folder>\data`, including settings, imported content, cached images, notifications and backups. Direct debug builds retain `%LOCALAPPDATA%\FluffyDawn`; an `installed.flag` or `portable.flag` beside the exe also selects the adjacent `data` folder. See [installer requirements and manual checks (中文)](docs/testing/data-directory.md).
+
+## Installing 8K maps
+
+Dawn recognizes native runtime releases R5 through R8. You can skip intermediate releases. Installing an older map keeps a newer recognized runtime.
+
+For a new compatible release, compare the SHA-256 fingerprint shown by Dawn with one published independently by OpenSCP. Cancel if you cannot verify it. Dawn remembers the exact version and file for your Windows account. It rejects different bytes under a known version and incompatible installer interfaces.
 
 ## MSI installer
 

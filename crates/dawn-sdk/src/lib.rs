@@ -7,9 +7,11 @@ mod process;
 mod saves;
 pub use distribution::*;
 pub use game::*;
+pub use openscp_sdk::distribution::install::native_8k::{ReleaseRequest, RuntimeCatalog};
 pub use openscp_sdk::distribution::install::{
-    InstallPlan, capability_version as installer_capability_version, effective_executable,
-    install_name, prepare as prepare_install, transaction as install_transaction,
+    InstallPlan, bundled::PROVIDERS, capability_version as installer_capability_version,
+    effective_executable, install_name, prepare as prepare_install,
+    transaction as install_transaction,
 };
 pub use process::*;
 pub use saves::*;
@@ -40,12 +42,13 @@ impl Sdk {
     pub fn capabilities(&self) -> Capabilities {
         Capabilities {
             scmod_install: true,
+            dependency_resolve: true,
             save_read: true,
             ..Capabilities::default()
         }
     }
     pub fn summary(&self) -> &'static str {
-        "openscp-sdk 0.3.3"
+        "openscp-sdk 0.3.9"
     }
 }
 
@@ -59,3 +62,5 @@ pub use openscp_sdk::distribution::update::{ModChange, ModInstallEvent};
 pub use openscp_sdk::save_context;
 mod save_identity;
 pub use save_identity::*;
+
+pub use openscp_sdk::distribution::{install::manager, manifest::Dependency};

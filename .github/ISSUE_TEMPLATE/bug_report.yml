@@ -50,8 +50,8 @@ body:
     id: version
     attributes:
       label: DAWN 版本 / 提交
-      description: 例如 v0.1.0 或 commit hash。
-      placeholder: v0.1.0 / 8ad7925
+      description: 例如 v0.2.0-beta.1 或 commit hash。
+      placeholder: v0.2.0-beta.1 / 8ad7925
     validations:
       required: true
 

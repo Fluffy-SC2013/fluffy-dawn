@@ -3,6 +3,7 @@
 pub mod catalog;
 mod instance_images;
 mod instances;
+pub use instances::check_installation;
 mod notifications;
 mod playsets;
 pub mod playtime;
@@ -11,11 +12,14 @@ mod process_guard;
 pub use notifications::{
     InstallAttempt, InstallPhase, NotificationCategory, NotificationCenter, SystemNotification,
 };
+mod runtime_review;
 mod scmod;
 pub use dawn_scp::Playset as ManagedPlayset;
 pub use dawn_sdk::{ImportedMod, Presentation, import_archive, load_library};
 pub use dawn_store::GameInstance;
 pub use playsets::PlaysetDraft;
+pub use runtime_review::RuntimeReview;
+pub use scmod::launch_error;
 pub use scmod::{StartedGame, installer_capability, installer_capability_supported};
 
 use dawn_domain::{
@@ -182,6 +186,12 @@ pub struct DawnState {
 
 impl DawnState {
     pub fn bootstrap() -> Self {
+        let (_, _, load) = Self::prepare_startup();
+        load()
+    }
+
+    /// Read display preferences before scheduling game and library scans off the UI thread.
+    pub fn prepare_startup() -> (Theme, bool, impl FnOnce() -> Self + Send + 'static) {
         let data_dir = platform::app_data_dir();
         let config_dir = data_dir.join("config");
         let _ = std::fs::create_dir_all(&config_dir);
@@ -189,41 +199,43 @@ impl DawnState {
         let store = SettingsStore::new(settings_path.clone());
         let settings = store.load();
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
-        let scan = instances::scan_selected(&settings);
-        let (scp, native_mods, installed) = read_scp(&scan);
-        let (playsets, playset) = playsets::load_selected(&scan);
-        let (library, presentations) = presentation::load(&data_dir, &scan, &installed);
+        (theme.clone(), settings.motion, move || {
+            let scan = instances::scan_selected(&settings);
+            let (scp, native_mods, installed) = read_scp(&scan);
+            let (playsets, playset) = playsets::load_selected(&scan);
+            let (library, presentations) = presentation::load(&data_dir, &scan, &installed);
 
-        let status = if scan.game.is_some() {
-            format!(
-                "就绪 · 已检测游戏 · {} 个区域存档 · {} 个未登记包",
-                scan.saves.len(),
-                scan.packages.len()
-            )
-        } else {
-            "就绪 · 未检测到 SimCity 2013；当前为只读扫描".to_string()
-        };
+            let status = if scan.game.is_some() {
+                format!(
+                    "就绪 · 已检测游戏 · {} 个区域存档 · {} 个未登记包",
+                    scan.saves.len(),
+                    scan.packages.len()
+                )
+            } else {
+                "就绪 · 未检测到 SimCity 2013；当前为只读扫描".to_string()
+            };
 
-        Self {
-            page: Page::Home,
-            settings,
-            theme,
-            scan,
-            notifications: NotificationCenter::load(&data_dir),
-            data_dir,
-            settings_path,
-            sdk: Sdk,
-            status,
-            playset,
-            playsets,
-            scp,
-            native_mods,
-            installed,
-            library,
-            presentations,
-            toast: None,
-            store,
-        }
+            Self {
+                page: Page::Home,
+                settings,
+                theme,
+                scan,
+                notifications: NotificationCenter::load(&data_dir),
+                data_dir,
+                settings_path,
+                sdk: Sdk,
+                status,
+                playset,
+                playsets,
+                scp,
+                native_mods,
+                installed,
+                library,
+                presentations,
+                toast: None,
+                store,
+            }
+        })
     }
 
     pub fn refresh(&mut self) {
@@ -268,6 +280,8 @@ impl DawnState {
 
     pub fn reset_theme(&mut self) {
         self.settings.palette = Palette::Brand;
+        self.settings.palette_accents.clear();
+        self.settings.glow = Settings::default().glow;
         self.settings.motion = true;
         self.settings.gradients = true;
         self.settings.look = Look::Dark;
@@ -282,7 +296,6 @@ impl DawnState {
             .palette_accents
             .insert(self.settings.palette.label().into(), self.settings.accent);
         self.settings.palette = palette;
-        self.settings.look = Look::Dark;
         self.settings.accent = self
             .settings
             .palette_accents
@@ -341,23 +354,18 @@ impl DawnState {
             "en-US"
         }
         .into();
-        if let Err(error) = self.store.save(&self.settings) {
-            self.status = error;
-        }
+        self.persist_settings();
     }
 
+    pub fn set_auto_tray(&mut self, enabled: bool) {
+        self.settings.auto_tray = enabled;
+        self.persist_settings();
+    }
     fn persist_settings(&mut self) {
+        // The changed control already confirms success. Avoid generating a
+        // duplicate history entry and covering the next setting with a toast.
         if let Err(error) = self.store.save(&self.settings) {
-            self.status = error;
-        } else {
-            self.status = format!(
-                "外观已保存 · {} / {}",
-                match self.settings.look {
-                    Look::Dark => "深色",
-                    Look::Light => "浅色",
-                },
-                self.settings.accent.label()
-            );
+            self.set_toast(ToastLevel::Error, "设置未能保存，请重试", error);
         }
     }
 
@@ -379,7 +387,7 @@ impl DawnState {
 
     pub fn open_save_root(&self) -> Result<(), String> {
         if self.scan.save_root.is_empty() {
-            return Err("尚未定位存档目录".to_string());
+            return Err("尚未定位存档文件夹".to_string());
         }
         platform::open_path(std::path::Path::new(&self.scan.save_root))
     }
@@ -421,7 +429,7 @@ impl DawnState {
         let root = PathBuf::from(&game.root);
         let root_canon = root
             .canonicalize()
-            .map_err(|error| format!("游戏根目录不可用：{error}"))?;
+            .map_err(|error| format!("游戏安装文件夹不可用：{error}"))?;
         let existing = if root_canon.join(dawn_scp::SCP_DIR).is_dir() {
             match dawn_scp::read(&root_canon) {
                 Ok(read) => Some(read),
@@ -527,16 +535,35 @@ impl DawnState {
         source: PathBuf,
         target_dir: PathBuf,
     ) -> Result<(), String> {
+        let file = source.display().to_string();
+        self.install_native_package_inner(source, target_dir)
+            .map_err(|error| {
+                let (level, title) = match error.as_str() {
+                    "该 package 已由 Dawn 管理" => (ToastLevel::Info, "无需重复安装"),
+                    "请选择 SimCityData、SimCityUserData 或它们的子目录"
+                    | "不能把 package 安装到 .scp 元数据目录" => {
+                        (ToastLevel::Error, "目标文件夹不合适")
+                    }
+                    _ => (ToastLevel::Error, "无法安装原生 package"),
+                };
+                let detail = format!("{error}\n{file}");
+                self.set_toast(level, title, detail.clone());
+                detail
+            })
+    }
+
+    fn install_native_package_inner(
+        &mut self,
+        source: PathBuf,
+        target_dir: PathBuf,
+    ) -> Result<(), String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
         let Some(game) = self.scan.game.clone() else {
-            let message = "尚未检测到游戏安装目录".to_string();
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-            return Err(message);
+            return Err("尚未检测到游戏安装目录".to_string());
         };
         if let Err(message) = self.ensure_selected_game_stopped() {
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
             return Err(message);
         }
 
@@ -545,32 +572,24 @@ impl DawnState {
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("package"))
         {
-            let message = "请选择 .package 文件".to_string();
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-            return Err(message);
+            return Err("请选择 .package 文件".to_string());
         }
 
         let root = PathBuf::from(&game.root);
         let root_canon = root
             .canonicalize()
-            .map_err(|error| format!("游戏根目录不可用：{error}"))?;
+            .map_err(|error| format!("游戏安装文件夹不可用：{error}"))?;
         let target_canon = target_dir
             .canonicalize()
             .map_err(|error| format!("目标文件夹不可用：{error}"))?;
         if !target_canon.starts_with(&root_canon) {
-            let message = "目标文件夹必须位于游戏安装目录内".to_string();
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-            return Err(message);
+            return Err("目标文件夹必须位于游戏安装目录内".to_string());
         }
         if target_canon == root_canon {
-            let message = "请选择 SimCityData、SimCityUserData 或它们的子目录".to_string();
-            self.set_toast(ToastLevel::Error, "目标文件夹不合适", message.clone());
-            return Err(message);
+            return Err("请选择 SimCityData、SimCityUserData 或它们的子目录".to_string());
         }
         if target_canon.starts_with(root_canon.join(dawn_scp::SCP_DIR)) {
-            let message = "不能把 package 安装到 .scp 元数据目录".to_string();
-            self.set_toast(ToastLevel::Error, "目标文件夹不合适", message.clone());
-            return Err(message);
+            return Err("不能把 package 安装到 .scp 元数据目录".to_string());
         }
 
         let file_name = source
@@ -580,9 +599,7 @@ impl DawnState {
             .into_owned();
         let final_path = target_canon.join(&file_name);
         if final_path.exists() {
-            let message = format!("目标已存在同名文件：{}", final_path.display());
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-            return Err(message);
+            return Err(format!("目标已存在同名文件：{}", final_path.display()));
         }
         let size = fs::metadata(&source)
             .map_err(|error| format!("读取源文件失败：{error}"))?
@@ -593,9 +610,7 @@ impl DawnState {
             match dawn_scp::read(&root_canon) {
                 Ok(read) => Some(read),
                 Err(error) => {
-                    let message = format!("读取 .scp 失败：{} ({})", error, error.code());
-                    self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-                    return Err(message);
+                    return Err(format!("读取 .scp 失败：{} ({})", error, error.code()));
                 }
             }
         } else {
@@ -611,9 +626,7 @@ impl DawnState {
             .unwrap_or_default();
         let local_id = format!("local.{sha256}");
         if installed.iter().any(|module| module.id == local_id) {
-            let message = "该 package 已由 Dawn 管理".to_string();
-            self.set_toast(ToastLevel::Info, "无需重复安装", message.clone());
-            return Err(message);
+            return Err("该 package 已由 Dawn 管理".to_string());
         }
 
         let now = platform::format::now_ms();
@@ -646,6 +659,7 @@ impl DawnState {
             .unwrap_or_else(|| file_name.clone());
         let install_path = relative_install_path(&root_canon, &final_path)?;
         installed.push(dawn_scp::InstalledMod {
+            runtime_files: vec![],
             id: local_id.clone(),
             version: "0.0.0-local".to_string(),
             origin: dawn_scp::ModOrigin::NativePackage,
@@ -685,23 +699,15 @@ impl DawnState {
         if temp_path.exists() {
             let _ = fs::remove_file(&temp_path);
         }
-        fs::copy(&source, &temp_path).map_err(|error| {
-            let message = format!("复制 package 失败：{error}");
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-            message
-        })?;
+        fs::copy(&source, &temp_path).map_err(|error| format!("复制 package 失败：{error}"))?;
         let copied_sha = sha256_file(&temp_path)?;
         if copied_sha != sha256 {
             let _ = fs::remove_file(&temp_path);
-            let message = "复制后的 package 校验失败".to_string();
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-            return Err(message);
+            return Err("复制后的 package 校验失败".to_string());
         }
         if let Err(error) = fs::rename(&temp_path, &final_path) {
             let _ = fs::remove_file(&temp_path);
-            let message = format!("提交 package 失败：{error}");
-            self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-            return Err(message);
+            return Err(format!("提交 package 失败：{error}"));
         }
 
         let snapshot = dawn_scp::ScpSnapshot {
@@ -743,9 +749,7 @@ impl DawnState {
             }
             Err(error) => {
                 let _ = fs::remove_file(&final_path);
-                let message = format!("写入 .scp 失败：{} ({})", error, error.code());
-                self.set_toast(ToastLevel::Error, "无法安装原生 package", message.clone());
-                Err(message)
+                Err(format!("写入 .scp 失败：{} ({})", error, error.code()))
             }
         }
     }
@@ -761,7 +765,7 @@ impl DawnState {
         let root = PathBuf::from(&game.root);
         let root_canon = root
             .canonicalize()
-            .map_err(|error| format!("游戏根目录不可用：{error}"))?;
+            .map_err(|error| format!("游戏安装文件夹不可用：{error}"))?;
         let read = dawn_scp::read(&root_canon)
             .map_err(|error| format!("读取 .scp 失败：{} ({})", error, error.code()))?;
         let Some(module) = read
@@ -777,27 +781,57 @@ impl DawnState {
             platform::format::now_ms(),
             std::process::id()
         ));
+        let name = self.content_text(&module.name);
+        let owner = if name.is_empty() || name == id {
+            id.to_string()
+        } else {
+            format!("{name} ({id})")
+        };
+        let file_error =
+            |reason: &str, path: &Path| format!("{reason}\nMod · {owner}\n{}", path.display());
         let mut paths = Vec::new();
-        for file in &module.files {
-            let path = root_canon.join(&file.install_path);
-            if path.exists() {
-                let path = path.canonicalize().map_err(|e| e.to_string())?;
-                if !path.starts_with(&root_canon) || !path.is_file() {
-                    return Err("Mod 文件必须位于当前游戏实例中".into());
-                }
-                if sha256_file(&path)? != file.sha256 {
-                    return Err("Mod 文件已被修改，无法安全卸载".into());
-                }
-                if read.installed.iter().any(|other| {
+        for file in module.files.iter().chain(&module.runtime_files) {
+            if (file.kind == "bundled-runtime" && file.role == "external-runtime")
+                || read.installed.iter().any(|other| {
                     other.id != id
                         && other
                             .files
                             .iter()
+                            .chain(&other.runtime_files)
                             .any(|f| f.install_path == file.install_path)
-                }) {
-                    return Err("其他 Mod 也在使用该文件，无法卸载".into());
+                })
+            {
+                continue;
+            }
+            let path = root_canon.join(&file.install_path);
+            if path
+                .try_exists()
+                .map_err(|e| file_error(&e.to_string(), &path))?
+            {
+                let path = path
+                    .canonicalize()
+                    .map_err(|e| file_error(&e.to_string(), &path))?;
+                if !path.starts_with(&root_canon) || !path.is_file() {
+                    return Err(file_error("Mod 文件必须位于当前游戏中", &path));
+                }
+                if sha256_file(&path).map_err(|e| file_error(&e, &path))? != file.sha256 {
+                    return Err(file_error("Mod 文件已被修改，无法安全卸载", &path));
                 }
                 paths.push(path);
+            }
+        }
+        // Remove the map receipt along with its last owned executable.
+        if paths.iter().any(|p| {
+            p.file_name()
+                .is_some_and(|n| n == "SimCity-HalfCoast-8192-Frontage.exe")
+        }) {
+            let receipt = root_canon.join(".openscp-map-runtime.json");
+            if receipt.exists() {
+                let canonical = receipt.canonicalize().map_err(|e| e.to_string())?;
+                if !canonical.starts_with(&root_canon) || !canonical.is_file() {
+                    return Err("Runtime receipt must remain inside the game root".into());
+                }
+                paths.push(canonical);
             }
         }
         if module.origin == dawn_scp::ModOrigin::Scmod {
@@ -805,7 +839,7 @@ impl DawnState {
             if receipt.exists() {
                 let receipt = receipt.canonicalize().map_err(|e| e.to_string())?;
                 if !receipt.starts_with(&root_canon) {
-                    return Err("安装记录必须位于当前游戏实例中".into());
+                    return Err("安装记录必须位于当前游戏中".into());
                 }
                 paths.push(receipt);
             }
@@ -821,7 +855,7 @@ impl DawnState {
                 for (source, backup) in &backups {
                     let _ = fs::copy(backup, source);
                 }
-                return Err(format!("卸载失败：{error}"));
+                return Err(file_error(&format!("卸载失败：{error}"), source));
             }
             backups.push((source.clone(), backup));
         }
@@ -959,7 +993,7 @@ impl DawnState {
         if let Some(game) = self.game() {
             items.push(DiagnosticItem {
                 level: DiagnosticLevel::Info,
-                title: "游戏目录".to_string(),
+                title: "游戏文件夹".to_string(),
                 detail: format!(
                     "SimCityData：{} · exe：{}",
                     game.data_dir,
@@ -995,7 +1029,7 @@ impl DawnState {
         items.push(DiagnosticItem {
             level: DiagnosticLevel::Ok,
             title: "OpenSCP SDK".to_string(),
-            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.3.3 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.3.3：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
+            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.3.9 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.3.9：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
                 .to_string(),
         });
 

@@ -138,7 +138,8 @@ fn old_scmod_without_optional_media_imports_and_corrupt_archive_is_rejected() {
     assert!(package.presentation.avatar.is_none());
     assert!(package.presentation.gallery.is_empty());
     fs::write(&path, b"not a zip archive").unwrap();
-    assert!(import_archive(&path, &library).is_err());
+    let error = import_archive(&path, &library).unwrap_err();
+    assert!(error.contains(path.to_string_lossy().as_ref()), "{error}");
     assert_eq!(fs::read_dir(&library).unwrap().count(), 1);
 }
 #[test]
@@ -430,4 +431,236 @@ fn sdk_installation_guard_separates_roots_and_includes_renamed_runtimes() {
             .ensure_stopped()
             .is_err()
     );
+}
+
+#[test]
+fn bundled_ui_clean_install_reuse_conflict_and_rollback() {
+    let root = root("bundled-ui");
+    let original = fixture(&root, false);
+    let mut source = codec::verify(
+        fs::File::open(original).unwrap(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    let mut manifest = source.manifest().clone();
+    let mut native = Vec::new();
+    source
+        .copy_file(&manifest.files[0].path, &mut native, &Default::default())
+        .unwrap();
+    let ui = openscp_sdk::package::write_uncompressed_overlay(&[]).unwrap();
+    let ui_path = "payload/runtime/panel.package";
+    let hash = Sha256Digest::of(&ui);
+    manifest.files.push(
+        serde_json::from_value(serde_json::json!({
+            "path":ui_path,"sha256":hash,"size":ui.len(),"kind":"opaque",
+            "role":"bundled-runtime","target":"none"
+        }))
+        .unwrap(),
+    );
+    manifest.extensions.insert(
+        "org.openscp.bundled-runtime".into(),
+        serde_json::json!({
+            "version":1,"runtime":null,"ui":[{"name":"openscp-panel-runtime-v1.package",
+            "candidate":ui_path,"sha256":hash}]
+        }),
+    );
+    let mut sources = Sources(BTreeMap::from([
+        (manifest.files[0].path.clone(), native),
+        (ui_path.into(), ui.clone()),
+    ]));
+    let game = root.join("game/SimCityData");
+    let saves = root.join("saves");
+    fs::create_dir_all(&game).unwrap();
+    fs::create_dir_all(&saves).unwrap();
+    let targets = InstallTargets {
+        game_data: game.clone(),
+        saves,
+        updates: Default::default(),
+    };
+    // A candidate in the container (even with an optional requirement) must
+    // not make an ordinary asset take ownership of an existing panel.
+    let panel = game.join("openscp-panel-runtime-v1.package");
+    let optional = codec::manifest::Dependency {
+        id: "org.openscp.panel-runtime".into(),
+        version: ">=1.0.0 <2.0.0".into(),
+    };
+    manifest.runtime.optional.push(optional.clone());
+    let (bytes, _) = codec::write(
+        Cursor::new(Vec::new()),
+        &manifest,
+        &mut sources,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    let plain = root.join("ordinary.scmod");
+    fs::write(&plain, bytes.into_inner()).unwrap();
+    let isolated = root.join("ordinary/SimCityData");
+    fs::create_dir_all(&isolated).unwrap();
+    let existing = isolated.join(panel.file_name().unwrap());
+    fs::write(&existing, b"another mod's panel").unwrap();
+    let staging = root.join("ordinary-stage");
+    let plan = prepare_archive(
+        &plain,
+        &InstallTargets {
+            game_data: isolated,
+            saves: root.join("saves"),
+            updates: Default::default(),
+        },
+        &staging,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(plan.shared_ui().as_array().unwrap().is_empty());
+    assert!(plan.runtime().is_null());
+    install_archive_with_event(&plan, &staging, |_, _| Ok(())).unwrap();
+    assert_eq!(fs::read(existing).unwrap(), b"another mod's panel");
+    manifest.runtime.optional.clear();
+    manifest.runtime.requires.push(optional);
+    for (index, id) in [
+        "org.dawn.first",
+        "org.dawn.first",
+        "org.dawn.second",
+        "org.dawn.second",
+    ]
+    .iter()
+    .enumerate()
+    {
+        manifest.id = (*id).into();
+        if index == 3 {
+            manifest.version = "1.2.4".into();
+        }
+        let (bytes, _) = codec::write(
+            Cursor::new(Vec::new()),
+            &manifest,
+            &mut sources,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        let archive = root.join(format!("{index}.scmod"));
+        fs::write(&archive, bytes.into_inner()).unwrap();
+        let stage = root.join(format!("stage{index}"));
+        fs::create_dir_all(&stage).unwrap();
+        let plan = prepare_archive(
+            &archive,
+            &targets,
+            &stage,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        let modified = fs::metadata(&panel).and_then(|m| m.modified()).ok();
+        install_archive_with_event(&plan, &stage, |_, _| Ok(())).unwrap();
+        if let Some(before) = modified {
+            assert_eq!(fs::metadata(&panel).unwrap().modified().unwrap(), before);
+        }
+        assert_eq!(
+            fs::read(game.join("openscp-panel-runtime-v1.package")).unwrap(),
+            ui
+        );
+    }
+    // A host commit failure must preserve both shared bytes and the old receipt.
+    let receipt = installed_receipt(&game, "org.dawn.second");
+    let old = fs::read(&receipt).unwrap();
+    let stage = root.join("rollback");
+    fs::create_dir_all(&stage).unwrap();
+    let plan = prepare_archive(
+        &root.join("3.scmod"),
+        &targets,
+        &stage,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(
+        install_archive_with_event(&plan, &stage, |_, _| Err::<(), _>("host failure".into()))
+            .is_err()
+    );
+    assert_eq!(fs::read(receipt).unwrap(), old);
+    fs::write(
+        game.join("openscp-panel-runtime-v1.package"),
+        b"foreign runtime",
+    )
+    .unwrap();
+    let stage = root.join("conflict");
+    fs::create_dir_all(&stage).unwrap();
+    assert!(
+        prepare_archive(
+            &root.join("3.scmod"),
+            &targets,
+            &stage,
+            &Default::default(),
+            &Default::default()
+        )
+        .is_err()
+    );
+    assert_eq!(
+        fs::read(game.join("openscp-panel-runtime-v1.package")).unwrap(),
+        b"foreign runtime"
+    );
+}
+
+#[test]
+#[ignore = "requires DAWN_TEST_MAP pointing to an OpenSCP 8K SCMOD"]
+fn resolve_local_development_map_on_observed_build() {
+    let root = root("observed-build");
+    let library = root.join("library");
+    let source = PathBuf::from(std::env::var_os("DAWN_TEST_MAP").unwrap());
+    let package = import_archive(&source, &library).unwrap();
+    assert_eq!(package.build_ids, ["openscp-local-development"]);
+    let targets = InstallTargets {
+        game_data: root.join("game/SimCityData"),
+        saves: root.join("saves"),
+        updates: Default::default(),
+    };
+    fs::create_dir_all(&targets.game_data).unwrap();
+    fs::create_dir_all(&targets.saves).unwrap();
+    let mut env = manager::Environment {
+        platform: "windows-x86".into(),
+        build_id: "unlisted-build".into(),
+        products: ["base".into()].into(),
+    };
+    let mut graph = resolve_install(&library, &package, &env, &targets).unwrap();
+    assert!(graph.native_releases().is_some());
+    manager::install(
+        &graph,
+        &targets,
+        &root.join("stage"),
+        &Default::default(),
+        &Default::default(),
+        |_, _, _| Ok(()),
+    ).unwrap();
+    let bin = root.join("game/SimCity");
+    assert!(bin.join("d3d9.dll").is_file());
+    assert!(bin.join("OpenSCP-map-runtime.ini").is_file());
+    assert!(!bin.join("SimCity.exe").exists());
+    env.products.clear();
+    assert!(matches!(resolve_install(&library, &package, &env, &targets),
+        Err(e) if e.starts_with("game_incompatible:")));
+    env.products.insert("base".into());
+    env.platform = "other".into();
+    assert!(matches!(resolve_install(&library, &package, &env, &targets),
+        Err(e) if e.starts_with("game_incompatible:")));
+}
+
+#[test]
+fn explicit_game_build_remains_required() {
+    let root = root("build-pin");
+    let source = fixture(&root, false);
+    let mut env = manager::Environment {
+        platform: "windows-x86".into(),
+        build_id: "fixture-build".into(),
+        products: ["base".into()].into(),
+    };
+    let check = |env: &manager::Environment| {
+        manager::Catalog::default().add(&source, env, &Default::default(), &Default::default())
+    };
+    check(&env).unwrap();
+    for build in ["different", ""] {
+        env.build_id = build.into();
+        assert!(check(&env).unwrap_err().starts_with("game_incompatible:"));
+    }
 }

@@ -255,6 +255,7 @@ mod tests {
             modified_ms: Some(5),
         });
         let module = InstalledMod {
+            runtime_files: vec![],
             id: "typed-asset".into(),
             version: "1".into(),
             origin: ModOrigin::NativePackage,
@@ -366,6 +367,7 @@ mod revision_tests {
         assert_eq!(rows[0].id, "org.test.filter");
         assert_eq!(rows[0].archive_hash.as_deref(), Some("new"));
         let installed = InstalledMod {
+            runtime_files: vec![],
             id: "org.test.filter".into(),
             version: "1.2.0".into(),
             origin: ModOrigin::Scmod,

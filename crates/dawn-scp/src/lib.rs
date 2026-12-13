@@ -121,6 +121,9 @@ pub struct InstalledMod {
     pub dependencies: ScpDependencies,
     #[serde(default)]
     pub files: Vec<ScpFile>,
+    /// Shared prebuilt dependencies, excluded from playset toggling.
+    #[serde(default)]
+    pub runtime_files: Vec<ScpFile>,
     /// Playsets that currently reference this mod (denormalized hint).
     #[serde(default)]
     pub playsets: Vec<String>,
@@ -542,13 +545,13 @@ fn validate_mods(mods: &[InstalledMod]) -> Result<()> {
                 module.id
             )));
         }
-        if module.files.is_empty() {
+        if module.files.is_empty() && module.runtime_files.is_empty() {
             return Err(ScpError::InvalidLayout(format!(
                 "mod {} has no files",
                 module.id
             )));
         }
-        for file in &module.files {
+        for file in module.files.iter().chain(&module.runtime_files) {
             if !valid_rel_path(&file.release_path)
                 || !valid_rel_path(&file.install_path)
                 || file.install_name.contains('/')
@@ -558,8 +561,8 @@ fn validate_mods(mods: &[InstalledMod]) -> Result<()> {
                 || file.role.trim().is_empty()
             {
                 return Err(ScpError::InvalidLayout(format!(
-                    "invalid file in mod {}",
-                    module.id
+                    "invalid file in mod {} (installed.json): {} -> {} [{}]",
+                    module.id, file.release_path, file.install_path, file.install_name
                 )));
             }
         }
@@ -751,6 +754,7 @@ mod tests {
                 content_kinds: vec!["building".into()],
                 dependencies: ScpDependencies::default(),
                 files: vec![file],
+                runtime_files: vec![],
                 playsets: vec!["default".into()],
             }],
             playsets: vec![Playset {
@@ -767,6 +771,21 @@ mod tests {
                     dependencies_ok: Some(true),
                 }],
             }],
+        }
+    }
+
+    #[test]
+    fn invalid_file_identifies_owner_and_paths() {
+        let mut snapshot = sample_snapshot();
+        snapshot.installed[0].files[0].sha256.clear();
+        let error = validate_mods(&snapshot.installed).unwrap_err().to_string();
+        for value in [
+            "org.example.hope-building",
+            "payload/packages/OpenSCP_test.package",
+            "SimCityData/OpenSCP_test.package",
+            "installed.json",
+        ] {
+            assert!(error.contains(value), "{error}");
         }
     }
 
