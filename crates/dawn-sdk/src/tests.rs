@@ -35,6 +35,16 @@ fn fixture(root: &std::path::Path, media: bool) -> PathBuf {
     fixture_kind(root, media, "building", "content-addressed")
 }
 fn fixture_kind(root: &std::path::Path, media: bool, kind: &str, policy: &str) -> PathBuf {
+    fixture_build(root, media, kind, policy, "fixture-build")
+}
+
+fn fixture_build(
+    root: &std::path::Path,
+    media: bool,
+    kind: &str,
+    policy: &str,
+    build: &str,
+) -> PathBuf {
     let bytes = openscp_sdk::package::write_uncompressed_overlay(&[
         openscp_sdk::package::OverlayEntry::new(
             openscp_sdk::package::ResourceId {
@@ -55,7 +65,7 @@ fn fixture_kind(root: &std::path::Path, media: bool, kind: &str, policy: &str) -
     let mut manifest = serde_json::json!({"format":"openscp.distribution","format_version":1,"id":"org.dawn.fixture","version":"1.2.3",
         "name":{"zh-CN":"测试模组","en-US":"Fixture mod"},"description":{"zh-CN":"用于测试媒体展示。","en-US":"Presentation fixture."},
         "authors":[{"name":"Dawn tests"}],"license":"MIT","content_kinds":[kind],
-        "runtime":{"game":{"id":"simcity-2013","platforms":["windows-x86"],"build_ids":["fixture-build"],"required_products":["base"]}}});
+        "runtime":{"game":{"id":"simcity-2013","platforms":["windows-x86"],"build_ids":[build],"required_products":["base"]}}});
     if media {
         for (index, name) in [
             "avatar", "day", "night", "scene3", "scene4", "scene5", "scene6", "scene7", "scene8",
@@ -632,18 +642,23 @@ fn resolve_local_development_map_on_observed_build() {
         &Default::default(),
         &Default::default(),
         |_, _, _| Ok(()),
-    ).unwrap();
+    )
+    .unwrap();
     let bin = root.join("game/SimCity");
     assert!(bin.join("d3d9.dll").is_file());
     assert!(bin.join("OpenSCP-map-runtime.ini").is_file());
     assert!(!bin.join("SimCity.exe").exists());
     env.products.clear();
-    assert!(matches!(resolve_install(&library, &package, &env, &targets),
-        Err(e) if e.starts_with("game_incompatible:")));
+    assert!(
+        matches!(resolve_install(&library, &package, &env, &targets),
+        Err(e) if e.starts_with("game_incompatible:"))
+    );
     env.products.insert("base".into());
     env.platform = "other".into();
-    assert!(matches!(resolve_install(&library, &package, &env, &targets),
-        Err(e) if e.starts_with("game_incompatible:")));
+    assert!(
+        matches!(resolve_install(&library, &package, &env, &targets),
+        Err(e) if e.starts_with("game_incompatible:"))
+    );
 }
 
 #[test]
@@ -659,8 +674,49 @@ fn explicit_game_build_remains_required() {
         manager::Catalog::default().add(&source, env, &Default::default(), &Default::default())
     };
     check(&env).unwrap();
-    for build in ["different", ""] {
+    for (build, reason) in [("different", "build"), ("", "unknown_build")] {
         env.build_id = build.into();
-        assert!(check(&env).unwrap_err().starts_with("game_incompatible:"));
+        assert!(
+            check(&env)
+                .unwrap_err()
+                .starts_with(&format!("game_incompatible: {reason}:"))
+        );
     }
+}
+
+#[test]
+fn portable_mod_allows_unlisted_or_missing_build_but_checks_products_and_platform() {
+    let root = root("portable-compatibility");
+    let source = fixture_build(
+        &root,
+        false,
+        "building",
+        "content-addressed",
+        "openscp-local-development",
+    );
+    let mut env = manager::Environment {
+        platform: "windows-x86".into(),
+        build_id: String::new(),
+        products: ["base".into()].into(),
+    };
+    let check = |env: &manager::Environment| {
+        manager::Catalog::default().add(&source, env, &Default::default(), &Default::default())
+    };
+    for build in ["", "7.1.3", "custom-edition"] {
+        env.build_id = build.into();
+        check(&env).unwrap();
+    }
+    env.products.clear();
+    assert!(
+        check(&env)
+            .unwrap_err()
+            .starts_with("game_incompatible: product:")
+    );
+    env.products.insert("base".into());
+    env.platform = "other".into();
+    assert!(
+        check(&env)
+            .unwrap_err()
+            .starts_with("game_incompatible: platform:")
+    );
 }

@@ -124,7 +124,6 @@ impl DawnAppView {
         };
         if self.launching.contains(&id)
             || self.launch_status.waiting(&id)
-            || self.playtime.owned(&id)
             || self.playtime.states.get(&id) == Some(&ProcessState::Running)
         {
             self.state.set_toast(
@@ -140,11 +139,6 @@ impl DawnAppView {
         let requested_root = self.state.game().map(|g| g.root.clone());
         let snapshot = self.state.clone();
         let instance_name = self.state.active_instance().map(|i| i.name.clone());
-        let launched_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis()
-            .min(u64::MAX as u128) as u64;
         let task = cx
             .background_executor()
             .spawn(async move { snapshot.execute_launch_authorized(box_id, authorized) });
@@ -166,17 +160,12 @@ impl DawnAppView {
             }
             let _ = this.update(cx, |this, cx| {
                 this.launching.remove(&id);
-                if let Ok(started) = &result {
+                if result.is_ok() {
                     this.launch_status.requested(
                         id.clone(),
                         this.playtime.observation_time(std::time::Instant::now()),
                     );
-                    this.playtime.launched(
-                        id,
-                        started.executable.clone(),
-                        started.pid,
-                        launched_ms,
-                    );
+                    this.playtime.launched(id);
                 }
                 let _ = this
                     .state

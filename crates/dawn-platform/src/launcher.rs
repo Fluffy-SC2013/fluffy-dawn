@@ -10,7 +10,7 @@ use windows_sys::Win32::{
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(Some(0)).collect()
 }
-pub fn elevate(exe: &Path, args: &[String]) -> Result<u32, String> {
+pub fn elevate(exe: &Path, args: &[String]) -> Result<(), String> {
     // SDK launch arguments contain only switches and numeric IDs. Reject quotes.
     if args.iter().any(|a| a.contains(['"', '\\'])) {
         return Err("Invalid launch argument".into());
@@ -43,12 +43,8 @@ pub fn elevate(exe: &Path, args: &[String]) -> Result<u32, String> {
         if info.hProcess.is_null() {
             return Err("Windows did not return a game process handle".into());
         }
-        let pid = GetProcessId(info.hProcess);
         CloseHandle(info.hProcess);
-        if pid == 0 {
-            return Err("Windows did not return a game process ID".into());
-        }
-        Ok(pid)
+        Ok(())
     }
 }
 static MAIN: AtomicIsize = AtomicIsize::new(0);

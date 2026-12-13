@@ -127,12 +127,7 @@ fn read_snapshot(root: &Path, game: &GameInstallation) -> Result<dawn_scp::ScpSn
         Err(dawn_scp::ScpError::NotInitialized) if !root.join(dawn_scp::SCP_DIR).exists() => {
             Ok(dawn_scp::ScpSnapshot {
                 generated_at_ms: platform::format::now_ms(),
-                game: dawn_scp::ScpGame {
-                    id: "simcity-2013".into(),
-                    data_dir: relative_data_dir(root, game),
-                    build_id: None,
-                    products: game.products.clone(),
-                },
+                game: current_game_metadata(root, game),
                 active_playset: Some("default".into()),
                 package_set_hash: dawn_scp::empty_package_set_hash(),
                 installed: vec![],

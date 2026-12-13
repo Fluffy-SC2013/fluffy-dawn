@@ -59,7 +59,7 @@ fn plan(executable: &Path, box_id: Option<u64>) -> Result<openscp_sdk::launch::L
     };
     LaunchPlan::direct(executable, target, Options::default()).map_err(|e| e.to_string())
 }
-pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<u32, String> {
+pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<(), String> {
     let mut command = launch_command(executable, box_id)?;
     if !executable.is_file() {
         return Err("SimCity.exe is missing".into());
@@ -74,9 +74,8 @@ pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<u32, String
 
 /// Direct launches run on a worker. Watch briefly for a loader error before
 /// handing long-running games to the background reaper. EA handoffs use elevate.
-pub fn spawn_direct(mut command: std::process::Command) -> Result<u32, String> {
+pub fn spawn_direct(mut command: std::process::Command) -> Result<(), String> {
     let mut child = command.spawn().map_err(launch_io_error)?;
-    let pid = child.id();
     for _ in 0..10 {
         std::thread::sleep(std::time::Duration::from_millis(100));
         if let Ok(Some(status)) = child.try_wait() {
@@ -86,13 +85,13 @@ pub fn spawn_direct(mut command: std::process::Command) -> Result<u32, String> {
                 ));
             }
             // A successful short-lived process may have handed off to another PID.
-            return Ok(pid);
+            return Ok(());
         }
     }
     std::thread::spawn(move || {
         let _ = child.wait();
     });
-    Ok(pid)
+    Ok(())
 }
 
 // The installer verifies map-runtime executables before passing them here.

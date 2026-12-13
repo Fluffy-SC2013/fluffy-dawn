@@ -23,17 +23,9 @@ pub struct GameInstance {
 }
 
 impl GameInstance {
-    /// User-supplied edition remarks select the SDK's local browsing convention,
-    /// not an inferred account or proof of game authorization.
+    /// Remarks are free text. Only an explicit choice binds a save group.
     pub fn effective_save_identity(&self) -> Option<&str> {
-        if let Some(binding) = self.save_identity.as_deref() {
-            return Some(binding);
-        }
-        match self.version_label.trim() {
-            "正版" | "正版游戏" | "retail" | "Retail" => Some("other"),
-            "离线版游戏" | "离线版" | "1911" | "Razor1911" => Some("1911"),
-            _ => None,
-        }
+        self.save_identity.as_deref().filter(|value| !value.is_empty())
     }
 }
 
@@ -304,7 +296,7 @@ mod tests {
 mod save_identity_policy_tests {
     use super::*;
     #[test]
-    fn known_remarks_select_browsing_policy_but_binding_has_priority() {
+    fn edition_remarks_never_select_a_save_group() {
         let mut instance = GameInstance {
             id: "test".into(),
             name: "arbitrary".into(),
@@ -315,9 +307,9 @@ mod save_identity_policy_tests {
             icon: 0,
             custom_icon: None,
         };
-        assert_eq!(instance.effective_save_identity(), Some("other"));
+        assert_eq!(instance.effective_save_identity(), None);
         instance.version_label = "离线版游戏".into();
-        assert_eq!(instance.effective_save_identity(), Some("1911"));
+        assert_eq!(instance.effective_save_identity(), None);
         instance.save_identity = Some("0000000000000001".into());
         assert_eq!(instance.effective_save_identity(), Some("0000000000000001"));
         instance.save_identity = None;

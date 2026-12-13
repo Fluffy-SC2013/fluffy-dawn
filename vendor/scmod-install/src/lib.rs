@@ -75,11 +75,91 @@ pub fn ensure_game_closed() -> Result<(), String> {
     }
     Ok(())
 }
+pub const STOCK_EXECUTABLES: &[&str] = &[
+    "SimCity.exe",
+    "SimCity/SimCity.exe",
+    "SimCityUserData/Patches/UpdatedApp/SimCity.exe",
+];
+
+/// Only a polling hint. Launch and removal still require hash verification.
+fn recorded_runtime(root: &Path) -> Option<PathBuf> {
+    let receipt = root.join(".openscp-map-runtime.json");
+    check_file(&receipt).ok()?;
+    if fs::metadata(&receipt).ok()?.len() > 65536 {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(&fs::read(receipt).ok()?).ok()?;
+    if value["format"] != "openscp.map-runtime/1" {
+        return None;
+    }
+    let path = Path::new(value["executable"].as_str()?);
+    if !path.extension()?.eq_ignore_ascii_case("exe") {
+        return None;
+    }
+    let canonical_root = root.canonicalize().ok()?;
+    let relative = path.strip_prefix(root).or_else(|_| path.strip_prefix(&canonical_root)).ok()?;
+    if !relative.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let path = path.canonicalize().ok()?;
+    path.starts_with(canonical_root).then_some(path)
+}
+
+/// Use the same exact process names for playtime, launch and every write guard.
+/// A prefix query would also select SimCityLauncher.exe and unrelated helpers.
+pub fn scan_installation_process(root: &Path) -> Result<sc_launch::process::ProcessSnapshot, String> {
+    use sc_launch::process::{ProcessScanner, ProcessSnapshot, ProcessState};
+    let failure = |e: std::io::Error| format!("launch.scan_failed: {e}");
+    if !root.is_absolute()
+        || !root.try_exists().map_err(failure)?
+        || !fs::metadata(root).map_err(failure)?.is_dir()
+    {
+        return Err("launch.invalid_installation".into());
+    }
+    let mut snapshot = ProcessSnapshot {
+        state: ProcessState::NotRunning,
+        processes: Vec::new(),
+        unresolved_pids: Vec::new(),
+    };
+    let runtimes = bundled::PROVIDERS.iter().filter_map(|(id, path)| {
+        (*id == map_runtime::EXTENSION).then_some(*path)
+    });
+    let candidates = STOCK_EXECUTABLES.iter().copied().chain(runtimes)
+        .map(|relative| root.join(relative));
+    let mut seen = std::collections::BTreeSet::new();
+    for path in candidates.chain(recorded_runtime(root)) {
+        if !path.try_exists().map_err(failure)? {
+            continue;
+        }
+        if !seen.insert(path.canonicalize().map_err(failure)?) {
+            continue;
+        }
+        let scanner = ProcessScanner::for_executable(path)
+            .map_err(|e| format!("launch.scan_failed: {e}"))?;
+        let query = || scanner.scan().map_err(|e| format!("launch.scan_failed: {e}"));
+        let mut scan = query()?;
+        // A process can exit between enumeration and opening its query handle.
+        if scan.state == ProcessState::Unknown {
+            scan = query()?;
+        }
+        snapshot.processes.extend(scan.processes);
+        snapshot.unresolved_pids.extend(scan.unresolved_pids);
+    }
+    snapshot.state = if !snapshot.processes.is_empty() {
+        ProcessState::Running
+    } else if snapshot.unresolved_pids.is_empty() {
+        ProcessState::NotRunning
+    } else {
+        ProcessState::Unknown
+    };
+    Ok(snapshot)
+}
+
 /// Shared SDK write protection for one installation, never all same-name games.
 pub fn ensure_installation_closed(root: &Path) -> Result<(), String> {
     #[cfg(windows)]
-    sc_launch::process::ProcessScanner::for_installation(root)
-        .and_then(|scanner| scanner.ensure_stopped())
+    scan_installation_process(root)?
+        .ensure_stopped()
         .map_err(|e| format!("{}: {e}", e.code()))?;
     #[cfg(not(windows))]
     let _ = root;

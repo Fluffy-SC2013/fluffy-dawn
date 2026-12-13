@@ -20,7 +20,7 @@ pub use dawn_store::GameInstance;
 pub use playsets::PlaysetDraft;
 pub use runtime_review::RuntimeReview;
 pub use scmod::launch_error;
-pub use scmod::{StartedGame, installer_capability, installer_capability_supported};
+pub use scmod::{installer_capability, installer_capability_supported};
 
 use dawn_domain::{
     DiagnosticItem, DiagnosticLevel, GameInstallation, PlaysetSummary, SaveRegion, ScanSnapshot,
@@ -483,12 +483,7 @@ impl DawnState {
 
         let snapshot = dawn_scp::ScpSnapshot {
             generated_at_ms: now,
-            game: dawn_scp::ScpGame {
-                id: "simcity-2013".to_string(),
-                data_dir: relative_data_dir(&root_canon, &game),
-                build_id: None,
-                products: game.products.clone(),
-            },
+            game: current_game_metadata(&root_canon, &game),
             active_playset: Some(active_id.clone()),
             package_set_hash: active_hash,
             installed: installed.clone(),
@@ -712,12 +707,7 @@ impl DawnState {
 
         let snapshot = dawn_scp::ScpSnapshot {
             generated_at_ms: now,
-            game: dawn_scp::ScpGame {
-                id: "simcity-2013".to_string(),
-                data_dir: relative_data_dir(&root_canon, &game),
-                build_id: None,
-                products: game.products.clone(),
-            },
+            game: current_game_metadata(&root_canon, &game),
             active_playset: Some(active_id),
             package_set_hash: active_hash,
             installed: installed.clone(),
@@ -821,10 +811,13 @@ impl DawnState {
             }
         }
         // Remove the map receipt along with its last owned executable.
-        if paths.iter().any(|p| {
-            p.file_name()
-                .is_some_and(|n| n == "SimCity-HalfCoast-8192-Frontage.exe")
-        }) {
+        if paths.iter().any(|path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        })
+            && let Ok(runtime) = dawn_sdk::effective_executable(Path::new(&game.data_dir), None)
+            && paths.contains(&runtime)
+        {
             let receipt = root_canon.join(".openscp-map-runtime.json");
             if receipt.exists() {
                 let canonical = receipt.canonicalize().map_err(|e| e.to_string())?;
@@ -844,6 +837,8 @@ impl DawnState {
                 paths.push(receipt);
             }
         }
+        // Verifying large mod files may take long enough for an external launch.
+        self.ensure_selected_game_stopped()?;
         fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
         let mut backups: Vec<(PathBuf, PathBuf)> = Vec::new();
         for (index, source) in paths.iter().enumerate() {
@@ -878,12 +873,7 @@ impl DawnState {
             .unwrap_or_else(dawn_scp::empty_package_set_hash);
         let snapshot = dawn_scp::ScpSnapshot {
             generated_at_ms: platform::format::now_ms(),
-            game: dawn_scp::ScpGame {
-                id: "simcity-2013".to_string(),
-                data_dir: relative_data_dir(&root_canon, &game),
-                build_id: None,
-                products: game.products.clone(),
-            },
+            game: current_game_metadata(&root_canon, &game),
             active_playset: active_id.clone(),
             package_set_hash: active_hash,
             installed: installed.clone(),
@@ -1187,6 +1177,16 @@ fn package_hash_for(playset: &dawn_scp::Playset, installed: &[dawn_scp::Installe
         }
     }
     dawn_scp::package_set_hash(&entries)
+}
+
+fn current_game_metadata(root: &Path, game: &GameInstallation) -> dawn_scp::ScpGame {
+    let data = Path::new(&game.data_dir);
+    dawn_scp::ScpGame {
+        id: "simcity-2013".into(),
+        data_dir: relative_data_dir(root, game),
+        build_id: platform::installation_build(data),
+        products: platform::installation_products(data),
+    }
 }
 
 fn relative_data_dir(root: &Path, game: &GameInstallation) -> String {

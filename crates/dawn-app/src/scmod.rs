@@ -1,6 +1,9 @@
 use super::*;
 
 pub fn launch_error(error: &str) -> String {
+    if error.starts_with("launch.") {
+        return error.to_owned();
+    }
     if error.contains("os error 1223") {
         return "已取消 Windows 授权。要启动游戏，请重试并确认授权。".into();
     }
@@ -29,11 +32,6 @@ pub fn installer_capability_supported(id: &str, version: &str) -> bool {
         .is_some_and(|supported| dawn_sdk::matches_version(version, supported))
 }
 
-#[derive(Debug)]
-pub struct StartedGame {
-    pub pid: u32,
-    pub executable: PathBuf,
-}
 impl DawnState {
     pub fn scmod_dialog(&self) -> rfd::AsyncFileDialog {
         rfd::AsyncFileDialog::new()
@@ -156,24 +154,21 @@ impl DawnState {
     pub fn content_text<'a>(&self, values: &'a BTreeMap<String, String>) -> &'a str {
         dawn_sdk::localized(values, &self.settings.locale)
     }
-    pub fn launch(&mut self, box_id: Option<u64>) -> Result<u32, String> {
+    pub fn launch(&mut self, box_id: Option<u64>) -> Result<(), String> {
         let result = self.execute_launch(box_id);
         self.record_launch_result(result)
     }
-    pub fn record_launch_result(
-        &mut self,
-        result: Result<StartedGame, String>,
-    ) -> Result<u32, String> {
+    pub fn record_launch_result(&mut self, result: Result<(), String>) -> Result<(), String> {
         let instance = self.active_instance().map(|i| i.name.clone());
         self.record_launch_result_for_instance(result, instance)
     }
     pub fn record_launch_result_for_instance(
         &mut self,
-        result: Result<StartedGame, String>,
+        result: Result<(), String>,
         instance: Option<String>,
-    ) -> Result<u32, String> {
+    ) -> Result<(), String> {
         match result {
-            Ok(started) => {
+            Ok(()) => {
                 self.status = "正在等待游戏打开，请留意 Windows 或 EA 的提示。".into();
                 self.notify_event_for_instance(
                     NotificationCategory::Game,
@@ -182,7 +177,7 @@ impl DawnState {
                     self.status.clone(),
                     instance,
                 );
-                Ok(started.pid)
+                Ok(())
             }
             Err(error) => {
                 self.status = error.clone();
@@ -210,18 +205,19 @@ impl DawnState {
         }
         Ok(exe)
     }
-    pub fn execute_launch(&self, box_id: Option<u64>) -> Result<StartedGame, String> {
+    pub fn execute_launch(&self, box_id: Option<u64>) -> Result<(), String> {
         self.execute_launch_authorized(box_id, false)
     }
     pub fn execute_launch_authorized(
         &self,
         box_id: Option<u64>,
         authorized: bool,
-    ) -> Result<StartedGame, String> {
+    ) -> Result<(), String> {
         let _guard = CONTENT_WRITE_LOCK
             .try_lock()
             .map_err(|_| "Another content operation is in progress".to_string())?;
         let stock = self.checked_game_exe()?;
+        self.ensure_selected_game_stopped()?;
         let game = self.game().ok_or("请先添加游戏")?;
         let environment = if let Some(box_id) = box_id {
             let matches: Vec<_> = self
@@ -280,7 +276,7 @@ impl DawnState {
         )?;
         #[cfg(not(windows))]
         let _ = authorized;
-        let pid = if let Some(box_id) = box_id {
+        if let Some(box_id) = box_id {
             let context = self.selected_save_context()?;
             let (region, city) = self
                 .scan
@@ -307,24 +303,21 @@ impl DawnState {
                     .args()
                     .map(|a| a.to_string_lossy().into_owned())
                     .collect::<Vec<_>>();
-                let pid = platform::launcher::elevate(&executable, &args)?;
-                return Ok(StartedGame { pid, executable });
+                return platform::launcher::elevate(&executable, &args);
             }
             let mut command = std::process::Command::new(&executable);
             command
                 .current_dir(executable.parent().ok_or("Missing executable directory")?)
                 .args(plan.args());
-            dawn_sdk::spawn_direct(command)?
+            dawn_sdk::spawn_direct(command)
         } else {
             #[cfg(windows)]
             if authorized {
                 let args = dawn_sdk::launch_arguments(&stock, None)?;
-                let pid = platform::launcher::elevate(&executable, &args)?;
-                return Ok(StartedGame { pid, executable });
+                return platform::launcher::elevate(&executable, &args);
             }
-            dawn_sdk::launch_game(&executable, None)?
-        };
-        Ok(StartedGame { pid, executable })
+            dawn_sdk::launch_game(&executable, None)
+        }
     }
     pub fn install_scmod(&mut self, hash: &str) -> Result<(), String> {
         self.install_scmod_event(hash).map(|_| ())
@@ -375,16 +368,11 @@ impl DawnState {
             .as_ref()
             .map(|r| r.installed.clone())
             .unwrap_or_default();
+        let metadata = current_game_metadata(&root, &game);
         let environment = dawn_sdk::manager::Environment {
             platform: "windows-x86".into(),
-            build_id: match existing
-                .as_ref()
-                .and_then(|r| r.manifest.game.build_id.clone())
-            {
-                Some(id) => id,
-                None => observed_build(&target),
-            },
-            products: game.products.iter().cloned().collect(),
+            build_id: metadata.build_id.clone().unwrap_or_default(),
+            products: metadata.products.iter().cloned().collect(),
         };
         let mut targets = dawn_sdk::InstallTargets {
             game_data: PathBuf::from(&game.data_dir),
@@ -569,14 +557,7 @@ impl DawnState {
                 refresh_package_hashes(&mut playsets, &installed);
                 let snapshot = dawn_scp::ScpSnapshot {
                     generated_at_ms: now,
-                    game: dawn_scp::ScpGame {
-                        id: "simcity-2013".into(),
-                        data_dir: relative_data_dir(&root, &game),
-                        build_id: existing
-                            .as_ref()
-                            .and_then(|r| r.manifest.game.build_id.clone()),
-                        products: game.products.clone(),
-                    },
+                    game: metadata,
                     active_playset: Some(active),
                     package_set_hash: playsets[pos].package_set_hash.clone(),
                     installed,
@@ -629,21 +610,6 @@ impl DawnState {
 }
 
 // Preserve the observed data build. A missing build cannot satisfy an explicit pin.
-fn observed_build(data: &Path) -> String {
-    fs::read_to_string(data.join("version_data.txt"))
-        .ok()
-        .and_then(|text| {
-            text.lines().find_map(|line| {
-                let (key, value) = line.split_once(':')?;
-                if key.trim() != "Build Version" {
-                    return None;
-                }
-                value.split_whitespace().next().map(str::to_owned)
-            })
-        })
-        .unwrap_or_default()
-}
-
 /// Publish without replacing any existing file, then commit the inventory.
 /// Rollback only removes paths published by this transaction.
 #[cfg(test)]
@@ -1545,7 +1511,14 @@ mod runtime_lifecycle_tests {
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::write(&exe, b"synthetic runtime").unwrap();
         let receipt = game.join(".openscp-map-runtime.json");
-        fs::write(&receipt, b"synthetic receipt").unwrap();
+        fs::write(
+            &receipt,
+            serde_json::to_vec(&serde_json::json!({
+                "format":"openscp.map-runtime/1", "executable":exe, "sha256":refs[0].sha256
+            }))
+            .unwrap(),
+        )
+        .unwrap();
         let mut executable = refs[0].clone();
         executable.install_name = "SimCity-HalfCoast-8192-Frontage.exe".into();
         executable.install_path = "SimCity/SimCity-HalfCoast-8192-Frontage.exe".into();

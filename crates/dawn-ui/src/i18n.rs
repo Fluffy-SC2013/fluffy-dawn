@@ -32,6 +32,18 @@ pub fn tr(text: &str) -> &str {
         "请检查文件夹是否可以读写。" => {
             "Check that you can read and write to the folder."
         }
+        "这个模组要求指定的游戏版本。未能识别当前版本，请检查游戏安装文件夹。" => {
+            "This mod requires a specific game version. We couldn't detect yours. Check your game folder."
+        }
+        "这个模组不支持当前游戏版本，请选择匹配的模组版本。" => {
+            "This mod doesn't support your game version. Choose a compatible mod release."
+        }
+        "没有找到模组所需的资料片，请检查是否已安装。" => {
+            "A required expansion wasn't found. Check that it's installed."
+        }
+        "这个模组不支持当前游戏平台。" => {
+            "This mod doesn't support your game platform."
+        }
         "模组与当前游戏不兼容，请核对游戏版本和所需资料片。" => {
             "This mod is incompatible. Check the game version and required expansions."
         }
@@ -41,8 +53,8 @@ pub fn tr(text: &str) -> &str {
         "没有权限打开文件，请检查文件夹权限。" => {
             "Access denied. Check folder permissions."
         }
-        "文件正被占用，请关闭游戏后重试。" => {
-            "File in use. Close the game and try again."
+        "文件正被占用，请关闭使用它的程序后重试。" => {
+            "File in use. Close the app using it and try again."
         }
         "找不到文件，请检查文件位置后重试。" => {
             "File not found. Check its location and try again."
@@ -87,7 +99,22 @@ pub fn tr(text: &str) -> &str {
         "正在检查游戏文件，请稍候。" => "Checking game files. Please wait.",
         "正在检查文件" => "Checking files",
         "模组卸载失败" => "Could not uninstall mod",
-        "请关闭游戏后再试。" => "Close the game and try again.",
+        "请重新扫描模组后再试。" => "Scan your mods again and retry.",
+        "检测到 SimCity 正在运行，请退出游戏后重试。" => {
+            "SimCity is running. Exit the game and retry."
+        }
+        "发现游戏进程，但看不到它的位置。请在任务管理器中检查 SimCity 是否已退出。" => {
+            "A game process was found but its location is unavailable. Check Task Manager for SimCity."
+        }
+        "暂时无法读取游戏状态，请稍后再试。" => {
+            "Could not check game status. Try again shortly."
+        }
+        "模组文件已被修改。请先备份，再恢复原文件后卸载。" => {
+            "The mod file changed. Back it up and restore the original before uninstalling."
+        }
+        "找不到安装记录，请重新扫描模组。" => {
+            "Installation record missing. Scan your mods again."
+        }
         "模组已卸载" => "Mod uninstalled",
         "需要时可以重新安装。" => "You can reinstall it later.",
         "需要时可以重新导入。" => "You can import it again later.",
@@ -208,9 +235,6 @@ pub fn tr(text: &str) -> &str {
         "还没看到游戏打开" => "Still waiting for the game",
         "请检查任务栏里的授权或登录提示。如果游戏一闪就关，请用原来的快捷方式试一次。" => {
             "Check the taskbar for permission or sign-in prompts. If the game closes immediately, try your usual shortcut."
-        }
-        "无法确认这个版本的游戏文件是否完整。请检查 SimCity 文件夹里的 1911.dll，或修复游戏。" => {
-            "Cannot verify this edition. Check 1911.dll in the SimCity folder or repair your game."
         }
         "已取消 Windows 授权。要启动游戏，请重试并确认授权。" => {
             "Windows authorization was cancelled. Try again and approve the prompt to launch."
