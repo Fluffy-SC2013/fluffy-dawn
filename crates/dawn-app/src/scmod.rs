@@ -219,6 +219,7 @@ impl DawnState {
         let stock = self.checked_game_exe()?;
         self.ensure_selected_game_stopped()?;
         let game = self.game().ok_or("请先添加游戏")?;
+        self.check_map_entry(Path::new(&game.root))?;
         let environment = if let Some(box_id) = box_id {
             let matches: Vec<_> = self
                 .scan

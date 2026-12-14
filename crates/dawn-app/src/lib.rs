@@ -1,6 +1,8 @@
 //! Application state, local content management, and SDK-independent workflows.
 
 pub mod catalog;
+mod map_diagnostic;
+pub use map_diagnostic::MapCheck;
 mod instance_images;
 mod instances;
 pub use instances::check_installation;

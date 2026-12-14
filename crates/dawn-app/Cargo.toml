@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+object = { version = "0.40", default-features = false, features = ["read_core", "pe", "std"] }
 dawn-domain = { path = "../dawn-domain" }
 dawn-theme = { path = "../dawn-theme" }
 dawn-store = { path = "../dawn-store" }

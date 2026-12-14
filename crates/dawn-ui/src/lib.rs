@@ -3,6 +3,7 @@ mod confirmations;
 mod content_cache;
 mod gallery;
 mod loading;
+mod map_diagnostic;
 mod motion;
 pub use loading::Launcher;
 use motion::{PressFeedback, SmoothScroll};
@@ -35,6 +36,7 @@ use gpui::{
 pub struct DawnAppView {
     state: DawnState,
     page_generation: usize,
+    map_scan: Option<(usize, Option<String>, Option<dawn_app::MapCheck>)>,
     scrollers: motion::Scrollers,
     scroller_generation: usize,
     modal_closing: bool,
@@ -125,6 +127,7 @@ impl DawnAppView {
             onboarding_accent,
             onboarding_error: None,
             page_generation: 0,
+            map_scan: None,
             scrollers: Default::default(),
             scroller_generation: 0,
             modal_closing: false,
@@ -469,7 +472,7 @@ impl DawnAppView {
             Page::Mods => self.page_mods(cx),
             Page::Saves => self.page_saves(cx),
             Page::Playsets => self.page_playsets(window, cx),
-            Page::Diagnostics => self.page_diagnostics(),
+            Page::Diagnostics => self.page_diagnostics(cx),
             Page::Settings => self.page_settings(cx),
         }
     }
@@ -1701,17 +1704,20 @@ impl DawnAppView {
         root
     }
 
-    fn page_diagnostics(&self) -> Div {
+    fn page_diagnostics(&self, cx: &mut Context<Self>) -> Div {
         let t = self.state.theme.tokens;
+        let (map_card, level) = self.map_card(cx);
         let items = self.state.diagnostics();
         let ok = items
             .iter()
             .filter(|item| item.level == DiagnosticLevel::Ok)
-            .count();
+            .count()
+            + usize::from(level == DiagnosticLevel::Ok);
         let warn = items
             .iter()
             .filter(|item| matches!(item.level, DiagnosticLevel::Warn | DiagnosticLevel::Error))
-            .count();
+            .count()
+            + usize::from(matches!(level, DiagnosticLevel::Warn | DiagnosticLevel::Error));
 
         let mut root = div().flex().flex_col().gap(px(tk::space::XXL)).w_full();
 
@@ -1739,7 +1745,8 @@ impl DawnAppView {
                 tr("只读诊断"),
                 tr("环境检查仅读取文件系统与注册表，不会更改游戏文件。"),
                 t.info,
-            ));
+            ))
+            .child(map_card);
 
         let mut list = card(&self.state.theme)
             .p(px(tk::space::MD))
@@ -2390,6 +2397,9 @@ impl DawnAppView {
 
 impl Render for DawnAppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.state.page == Page::Diagnostics {
+            self.ensure_map_scan(cx);
+        }
         if self.scroller_generation != self.page_generation {
             motion::reset_page(&self.scrollers);
             self.scroller_generation = self.page_generation;
