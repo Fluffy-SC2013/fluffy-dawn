@@ -1,16 +1,30 @@
 <p align="center">
-
-当前预发布版本：**0.2.10-beta.1**。
-  <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
+  <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN" width="112" height="112">
 </p>
 
-**中文** | [English](README.en.md)
+**简体中文** | [English](README.en.md)
 
 # fluffy-dawn
 
-面向 SimCity (2013) 普通玩家的第三方启动器，使用 **Rust + GPUI** 构建。以 **存档管理** 与 **模组管理** 为核心，消费 [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) 生态的 `.scmod` 分发格式与 [`openscp-sdk 0.1.2`](https://docs.rs/openscp-sdk/0.1.2)。
+Dawn 是为 SimCity (2013) 玩家制作的第三方 Windows 启动器。你可以在同一个窗口里管理地图和模组、查看城市存档，或继续上次的游戏。
 
-> 状态：早期实现（2026-12-03）。已接入 OpenSCP SDK 0.1.2，支持 SCMOD 导入与基础安装、头像/画廊、存档元数据解析和直接启动游戏。已支持播放集新建、克隆、详情、编辑和删除；实际切换、存档编辑及自动依赖求解尚未开放。
+**当前预发布版本** [0.2.10-beta.1](docs/releases/0.2.10-beta.1.md) · [下载安装包](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [安装 8K 地图](#安装-8k-地图)
+
+## 界面预览
+
+以下截图来自中文版 Dawn，使用示例游戏、模组和存档数据。点击图片可查看原图。
+
+| 首页 · 启动游戏，查看最近的区域 | 模组 · 筛选内容，查看文件详情 |
+| :--- | :--- |
+| [![首页 · 启动游戏，查看最近的区域](docs/screenshots/zh-CN-home.webp)](docs/screenshots/zh-CN-home.webp) | [![模组 · 筛选内容，查看文件详情](docs/screenshots/zh-CN-mods.webp)](docs/screenshots/zh-CN-mods.webp) |
+
+| 存档 · 查看城市数据，继续游戏 | 播放集 · 为不同玩法整理模组 |
+| :--- | :--- |
+| [![存档 · 查看城市数据，继续游戏](docs/screenshots/zh-CN-saves.webp)](docs/screenshots/zh-CN-saves.webp) | [![播放集 · 为不同玩法整理模组](docs/screenshots/zh-CN-playsets.webp)](docs/screenshots/zh-CN-playsets.webp) |
+
+| 诊断 · 检查 8 km 大地图兼容性 | 设置 · 调整主题、强调色和动效 |
+| :--- | :--- |
+| [![诊断 · 检查 8 km 大地图兼容性](docs/screenshots/zh-CN-diagnostics.webp)](docs/screenshots/zh-CN-diagnostics.webp) | [![设置 · 调整主题、强调色和动效](docs/screenshots/zh-CN-settings.webp)](docs/screenshots/zh-CN-settings.webp) |
 
 ## 当前功能
 
@@ -21,7 +35,7 @@
 - **玩家界面**：沉浸式标题栏、完整 DAWN Logo、Windows 应用图标、随窗口铺满的布局，以及使用游戏截图的玻璃首页卡片。
 - **内容管理**：统一展示扫描文件与 `.scp` 登记内容，提供全部 / 地图 / 资产 / 模组 / 原版 / 其他分类、详情面板、名称 / 大小 / 更新时间排序及每页 10 / 20 / 50 项分页。
 - **分类依据**：优先使用 `.scp` 的 `content_kinds`，不根据文件名猜测；无明确类型记录的原生 `.package` 归入“原版”。登记内容与扫描路径去重，多文件模组显示为一个条目。
-- **SCMOD**：先导入并校验，再在详情中预览多语言名称/介绍、作者、许可、头像与可选画廊；确认后将内容寻址的 package 安装到 SimCityData 并更新 `.scp`。媒体仅保存在 Dawn 缓存中。画廊以 3×3 缩略图展示；超过九张时第九格显示省略入口，点击后在大图弹窗浏览全部图片，支持左右键与 Esc。安装检查声明依赖/冲突与产品要求，不自动下载依赖；游戏构建兼容性显示为未验证。需要地图优先加载命名策略或存档族部署的包目前会拒绝安装。
+- **SCMOD**：先导入并校验，再在详情中预览多语言名称/介绍、作者、许可、头像与可选画廊；确认后将内容寻址的 package 安装到 SimCityData 并更新 `.scp`。媒体仅保存在 Dawn 缓存中。画廊以 3×3 缩略图展示；超过九张时第九格显示省略入口，点击后在大图弹窗浏览全部图片，支持左右键与 Esc。安装检查声明依赖/冲突与产品要求，不自动下载依赖；游戏构建兼容性显示为未验证。
 - **城市与启动**：使用 SDK 读取区域和城市名称、人口、资金、市长支持率与槽位身份。首页启动到主菜单；城市页使用城市 Box ID 继续指定城市，槽位 UID 不作为启动参数。缺失字段显示为未知。
 - **原生包操作**：选择文件与目标目录后安装 `.package`，维护 `.scp` 元数据；移除 Dawn 登记的原生包时保留备份。未登记文件不会被静默删除或覆盖。
 - **存档与环境**：扫描区域 / 城市存档，查看状态、定位目录并检查本地环境。
@@ -78,7 +92,7 @@ cargo run -p dawn
 
 首次构建需要编译 GPUI 依赖，耗时取决于硬件与缓存。默认深色 + OpenSCP Blue；设置页可切换深/浅与强调色。
 
-扫描本身为只读；显式安装原生包会修改游戏目录并更新 `.scp`；SCMOD 按 SDK 安装计划写入游戏或存档目标，游戏数据载荷登记到 `.scp`。游戏运行时禁止安装写入。多个实例选择相同存档目录时会共享存档；实例配置不会重定向游戏自身的存档写入位置。真实游戏启动由用户手动验收，自动测试只检查启动参数。SCMOD 的文件命名、安装器能力、存档族与回滚由 SDK 0.1.2 安装计划处理；Dawn 校验安装目标并登记游戏数据载荷。存档写入、播放集切换、自动依赖求解和完整资源冲突扫描尚未开放。启动成功仅表示已创建游戏进程，不保证城市加载成功。
+扫描本身为只读；显式安装原生包会修改游戏目录并更新 `.scp`；SCMOD 按 SDK 安装计划写入游戏或存档目标，游戏数据载荷登记到 `.scp`。游戏运行时禁止安装写入。多个实例选择相同存档目录时会共享存档；实例配置不会重定向游戏自身的存档写入位置。真实游戏启动由用户手动验收，自动测试只检查启动参数。SCMOD 的文件命名、安装器能力、存档族与回滚由 SDK 0.3.9 安装计划处理；Dawn 校验安装目标并登记游戏数据载荷。存档写入、播放集切换、自动依赖求解和完整资源冲突扫描尚未开放。启动成功仅表示已创建游戏进程，不保证城市加载成功。
 
 ## 设计文档
 
@@ -111,6 +125,8 @@ cargo run -p dawn
 | **M3** | 在线内容目录、播放集分享、SDK 存档编辑、启动器自更新 |
 
 ## 开发状态
+
+Dawn 使用 **Rust + GPUI** 构建，通过 [`openscp-sdk 0.3.9`](https://docs.rs/openscp-sdk/0.3.9) 读取存档并处理 [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) 的 `.scmod` 文件。
 
 Rust workspace、GPUI 界面和 Windows 图标构建脚本已建立。设计文档中仍包含未来功能，当前可用范围以本 README 的“当前功能”为准。
 
