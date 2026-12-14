@@ -505,7 +505,7 @@ pub fn tr(text: &str) -> &str {
         "请先不要进入城市或保存。退出游戏，检查图形插件和地图是否启用，然后重新安装大地图。" => "Do not enter a city or save. Exit the game, check graphics plug-ins and the active map, then reinstall the map.",
         "大地图已加载，图形插件未加载" => "Map loaded without the graphics plug-in",
         "上次启动使用了系统图形接口。请检查插件是否支持 32 位游戏。" => "The last launch used system graphics. Check whether the plug-in supports 32-bit games.",
-        "大地图启动文件缺失或已被替换。请在「诊断」中查看大地图兼容性，修复后再启动。" => "Large map support is missing or has changed. Open Diagnostics and resolve the large map issue before launching.",
+        "大地图启动文件缺失或已被替换。请在「诊断」中查看大地图兼容性，修复后再启动。" => "Large map support is missing or has changed. Open Help and check Large map compatibility before trying again.",
         "声明依赖" => "Declared dependencies",
         "Dawn 未登记" => "Not registered with Dawn",
 
