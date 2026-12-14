@@ -6,7 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 pub(super) enum PreviewState {
     Loading,
     Ready {
-        preview: dawn_sdk::CityPreview,
+        preview: Box<dawn_sdk::CityPreview>,
         images: Vec<GalleryImage>,
     },
     Failed(String),
@@ -42,16 +42,16 @@ impl DawnAppView {
         }
         self.expanded_cities.insert(key.clone());
         // Bound retained images. Evicted panels collapse and can be reopened.
-        if self.save_previews.len() >= 8 && !self.save_previews.contains_key(&key) {
-            if let Some(old) = self
+        if self.save_previews.len() >= 8
+            && !self.save_previews.contains_key(&key)
+            && let Some(old) = self
                 .save_previews
                 .iter()
                 .find(|(_, v)| !matches!(v, PreviewState::Loading))
                 .map(|(k, _)| k.clone())
-            {
-                self.save_previews.remove(&old);
-                self.expanded_cities.remove(&old);
-            }
+        {
+            self.save_previews.remove(&old);
+            self.expanded_cities.remove(&old);
         }
         // Limit expensive simultaneous decompressions without blocking the UI.
         if self
@@ -88,7 +88,10 @@ impl DawnAppView {
                 let value = match result {
                     Ok(mut preview) => {
                         let images = city_images(preview.city_map.take(), &mut preview.resources);
-                        PreviewState::Ready { preview, images }
+                        PreviewState::Ready {
+                            preview: Box::new(preview),
+                            images,
+                        }
                     }
                     Err(error) => PreviewState::Failed(error),
                 };

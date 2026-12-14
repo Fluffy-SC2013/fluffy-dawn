@@ -303,7 +303,7 @@ fn discoverable(f: &mut File) -> io::Result<bool> {
         return Ok(false);
     }
     let (mut bootstrap, mut found) = (false, false);
-    for row in idx[8..].chunks_exact(28) {
+    for row in idx[8..].as_chunks::<28>().0 {
         bootstrap |= word(row, 0) == 0x08068aed;
         if word(row, 0) != 0x03e421f0 || word(row, 2) != 0x8238c400 || word(row, 5) != 0x200014 {
             continue;

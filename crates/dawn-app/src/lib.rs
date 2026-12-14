@@ -201,7 +201,7 @@ impl DawnState {
         let store = SettingsStore::new(settings_path.clone());
         let settings = store.load();
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
-        (theme.clone(), settings.motion, move || {
+        (theme, settings.motion, move || {
             let scan = instances::scan_selected(&settings);
             let (scp, native_mods, installed) = read_scp(&scan);
             let (playsets, playset) = playsets::load_selected(&scan);
@@ -560,9 +560,7 @@ impl DawnState {
         let Some(game) = self.scan.game.clone() else {
             return Err("尚未检测到游戏安装目录".to_string());
         };
-        if let Err(message) = self.ensure_selected_game_stopped() {
-            return Err(message);
-        }
+        self.ensure_selected_game_stopped()?;
 
         if !source.is_file()
             || !source

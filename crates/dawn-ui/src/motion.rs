@@ -53,11 +53,9 @@ pub(super) fn popup<E: IntoElement + gpui::Styled + 'static>(
         .bg(glass_background(theme, true))
         .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(10.)))
         .relative()
-        .with_animation(
-            (key, closing as usize),
-            overlay(closing),
-            move |el, d| el.top(px(if closing { 4. * d } else { 8. * (1. - d) })),
-        )
+        .with_animation((key, closing as usize), overlay(closing), move |el, d| {
+            el.top(px(if closing { 4. * d } else { 8. * (1. - d) }))
+        })
 }
 // Stopping event propagation alone leaves background hitboxes hoverable.
 pub(super) fn mask() -> Div {
@@ -65,11 +63,9 @@ pub(super) fn mask() -> Div {
 }
 
 pub(super) fn modal_layer(element: Div, key: &'static str, closing: bool) -> impl IntoElement {
-    element.with_animation(
-        (key, closing as usize),
-        overlay(closing),
-        move |el, d| el.opacity(if closing { 1. - d } else { d }),
-    )
+    element.with_animation((key, closing as usize), overlay(closing), move |el, d| {
+        el.opacity(if closing { 1. - d } else { d })
+    })
 }
 // Native scrolling applies the input delta immediately and schedules its own
 // redraw. It must not drive a second, whole-view easing/render loop.
@@ -103,6 +99,42 @@ pub(super) trait SmoothScroll: gpui::StatefulInteractiveElement + Sized {
     }
 }
 impl<T: gpui::StatefulInteractiveElement> SmoothScroll for T {}
+
+pub(super) trait PressFeedback:
+    gpui::StatefulInteractiveElement + gpui::Styled + Sized
+{
+    fn press_feedback(self) -> Self {
+        self.relative()
+            .top(px(0.))
+            .active(|style| style.top(px(1.)).opacity(0.86))
+            .transitions(|s| {
+                s.top(motion::transition(110))
+                    .opacity(motion::transition(130))
+                    .bg(motion::transition(220))
+                    .text_color(motion::transition(220))
+                    .border_color(motion::transition(220))
+            })
+    }
+}
+impl<T: gpui::StatefulInteractiveElement + gpui::Styled> PressFeedback for T {}
+
+pub(super) fn cancel(_scrollers: &Scrollers) {}
+pub(super) fn animating(_scrollers: &Scrollers) -> bool {
+    false
+}
+pub(super) fn reset_page(scrollers: &Scrollers) {
+    if let Some(scroll) = scrollers.borrow().get("main-page") {
+        scroll.handle.set_offset(gpui::point(px(0.), px(0.)));
+    }
+}
+pub(super) fn clear_modal(scrollers: &Scrollers) {
+    scrollers.borrow_mut().retain(|key, _| {
+        !matches!(
+            key.as_str(),
+            "instance-form" | "playset-details" | "playset-form" | "notification-history"
+        )
+    });
+}
 
 #[cfg(test)]
 mod tests {
@@ -152,40 +184,4 @@ mod tests {
             }
         }
     }
-}
-
-pub(super) trait PressFeedback:
-    gpui::StatefulInteractiveElement + gpui::Styled + Sized
-{
-    fn press_feedback(self) -> Self {
-        self.relative()
-            .top(px(0.))
-            .active(|style| style.top(px(1.)).opacity(0.86))
-            .transitions(|s| {
-                s.top(motion::transition(110))
-                    .opacity(motion::transition(130))
-                    .bg(motion::transition(220))
-                    .text_color(motion::transition(220))
-                    .border_color(motion::transition(220))
-            })
-    }
-}
-impl<T: gpui::StatefulInteractiveElement + gpui::Styled> PressFeedback for T {}
-
-pub(super) fn cancel(_scrollers: &Scrollers) {}
-pub(super) fn animating(_scrollers: &Scrollers) -> bool {
-    false
-}
-pub(super) fn reset_page(scrollers: &Scrollers) {
-    if let Some(scroll) = scrollers.borrow().get("main-page") {
-        scroll.handle.set_offset(gpui::point(px(0.), px(0.)));
-    }
-}
-pub(super) fn clear_modal(scrollers: &Scrollers) {
-    scrollers.borrow_mut().retain(|key, _| {
-        !matches!(
-            key.as_str(),
-            "instance-form" | "playset-details" | "playset-form" | "notification-history"
-        )
-    });
 }

@@ -168,7 +168,7 @@ impl DawnAppView {
                                 .max_w_full()
                                 .text_size(px(24.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .wrapped_text(&i18n::collection_name(
+                                .wrapped_text(i18n::collection_name(
                                     &playset.name,
                                     playset.id == "default" && playset.name == "原版体验",
                                 )),
@@ -201,7 +201,7 @@ impl DawnAppView {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(t.text_muted))
-                        .wrapped_text(&format!("{}: {}", tr("配方哈希"), playset.package_set_hash)),
+                        .wrapped_text(format!("{}: {}", tr("配方哈希"), playset.package_set_hash)),
                 );
             if playset.members.is_empty() {
                 body = body.child(div().p(px(18.)).child(tr("空播放集")));
@@ -841,10 +841,10 @@ impl DawnAppView {
                                     move |this, event: &gpui::KeyDownEvent, _, cx| {
                                         if matches!(event.keystroke.key.as_str(), "enter" | "space")
                                         {
-                                            if let Some(form) = &mut this.playset_form {
-                                                if !form.disabled.remove(&enable_key_id) {
-                                                    form.disabled.insert(enable_key_id.clone());
-                                                }
+                                            if let Some(form) = &mut this.playset_form
+                                                && !form.disabled.remove(&enable_key_id)
+                                            {
+                                                form.disabled.insert(enable_key_id.clone());
                                             }
                                             cx.stop_propagation();
                                             cx.notify();
@@ -852,10 +852,10 @@ impl DawnAppView {
                                     },
                                 ))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(form) = &mut this.playset_form {
-                                        if !form.disabled.remove(&enable_id) {
-                                            form.disabled.insert(enable_id.clone());
-                                        }
+                                    if let Some(form) = &mut this.playset_form
+                                        && !form.disabled.remove(&enable_id)
+                                    {
+                                        form.disabled.insert(enable_id.clone());
                                     }
                                     cx.stop_propagation();
                                     cx.notify();

@@ -396,12 +396,11 @@ impl DawnState {
             if item.id != id || item.archive_hash != digest {
                 return Err("Cached archive changed".into());
             }
-            if let Some(old) = installed.iter().find(|m| m.id == id) {
-                if old.origin != dawn_scp::ModOrigin::Scmod
-                    || !dawn_sdk::installed_receipt(&target, id).is_file()
-                {
-                    return Err(format!("Missing SDK ownership: {id}"));
-                }
+            if let Some(old) = installed.iter().find(|m| m.id == id)
+                && (old.origin != dawn_scp::ModOrigin::Scmod
+                    || !dawn_sdk::installed_receipt(&target, id).is_file())
+            {
+                return Err(format!("Missing SDK ownership: {id}"));
             }
             if item.has_save_payloads {
                 targets.saves = self

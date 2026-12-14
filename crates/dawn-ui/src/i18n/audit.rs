@@ -58,16 +58,14 @@ impl<'ast> Visit<'ast> for Audit {
         }
     }
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        if call.method == "child" {
-            if let Some(syn::Expr::Lit(value)) = call.args.first() {
-                if let syn::Lit::Str(text) = &value.lit {
-                    let text = text.value();
-                    if text.chars().any(|c| ('一'..='鿿').contains(&c)) && text != "简体中文"
-                    {
-                        self.missing
-                            .insert(format!("Unlocalized child literal: {text}"));
-                    }
-                }
+        if call.method == "child"
+            && let Some(syn::Expr::Lit(value)) = call.args.first()
+            && let syn::Lit::Str(text) = &value.lit
+        {
+            let text = text.value();
+            if text.chars().any(|c| ('一'..='鿿').contains(&c)) && text != "简体中文" {
+                self.missing
+                    .insert(format!("Unlocalized child literal: {text}"));
             }
         }
         syn::visit::visit_expr_method_call(self, call);

@@ -45,21 +45,19 @@ pub fn persist_presentation(
             .canonicalize()
             .is_ok_and(|p| p.starts_with(&destination))
         && fs::metadata(&record).is_ok_and(|m| m.len() <= 2 << 20)
+        && let Ok(bytes) = fs::read(&record)
+        && let Ok(old) = serde_json::from_slice::<ImportedMod>(&bytes)
     {
-        if let Ok(bytes) = fs::read(&record) {
-            if let Ok(old) = serde_json::from_slice::<ImportedMod>(&bytes) {
-                let same = serde_json::to_value(&old).ok() == serde_json::to_value(package).ok();
-                if same
-                    && old
-                        .presentation
-                        .avatar
-                        .iter()
-                        .chain(&old.presentation.gallery)
-                        .all(|m| media_path(&media_root, m).is_some())
-                {
-                    return Ok(());
-                }
-            }
+        let same = serde_json::to_value(&old).ok() == serde_json::to_value(package).ok();
+        if same
+            && old
+                .presentation
+                .avatar
+                .iter()
+                .chain(&old.presentation.gallery)
+                .all(|m| media_path(&media_root, m).is_some())
+        {
+            return Ok(());
         }
     }
     // Reconstruct authors, description and media from a verified archive, not cached JSON.

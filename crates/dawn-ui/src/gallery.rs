@@ -53,8 +53,8 @@ impl ImageTransform {
     fn zoom_to(&mut self, zoom: f32, anchor: [f32; 2], base: [f32; 2], viewport: [f32; 2]) {
         let zoom = zoom.clamp(1., 4.);
         let ratio = zoom / self.zoom;
-        for axis in 0..2 {
-            self.pan[axis] = anchor[axis] - (anchor[axis] - self.pan[axis]) * ratio;
+        for (pan, center) in self.pan.iter_mut().zip(anchor) {
+            *pan = center - (center - *pan) * ratio;
         }
         self.zoom = zoom;
         self.clamp(base, viewport);
@@ -386,13 +386,13 @@ impl DawnAppView {
                         })
                         .on_prepaint(move |layout, _, cx| {
                             let _ = entity.update(cx, |this, cx| {
-                                if let Some(v) = &mut this.gallery {
-                                    if v.viewport != Some(layout.bounds) {
-                                        v.viewport = Some(layout.bounds);
-                                        let (base, viewport) = v.sizes();
-                                        v.transform.clamp(base, viewport);
-                                        cx.notify();
-                                    }
+                                if let Some(v) = &mut this.gallery
+                                    && v.viewport != Some(layout.bounds)
+                                {
+                                    v.viewport = Some(layout.bounds);
+                                    let (base, viewport) = v.sizes();
+                                    v.transform.clamp(base, viewport);
+                                    cx.notify();
                                 }
                             });
                         })
@@ -431,17 +431,18 @@ impl DawnAppView {
                                             v.drag_last = None;
                                             cx.notify();
                                         }
-                                        if event.dragging() && v.transform.zoom > 1. {
-                                            if let Some(last) = v.drag_last {
-                                                v.transform.pan[0] +=
-                                                    f32::from(event.position.x - last.x);
-                                                v.transform.pan[1] +=
-                                                    f32::from(event.position.y - last.y);
-                                                let (base, viewport) = v.sizes();
-                                                v.transform.clamp(base, viewport);
-                                                v.drag_last = Some(event.position);
-                                                cx.notify();
-                                            }
+                                        if event.dragging()
+                                            && v.transform.zoom > 1.
+                                            && let Some(last) = v.drag_last
+                                        {
+                                            v.transform.pan[0] +=
+                                                f32::from(event.position.x - last.x);
+                                            v.transform.pan[1] +=
+                                                f32::from(event.position.y - last.y);
+                                            let (base, viewport) = v.sizes();
+                                            v.transform.clamp(base, viewport);
+                                            v.drag_last = Some(event.position);
+                                            cx.notify();
                                         }
                                     }
                                 });

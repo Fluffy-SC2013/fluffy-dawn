@@ -920,7 +920,10 @@ impl DawnAppView {
                     .gap(px(12.))
                     .cursor_pointer()
                     .hover(move |s| s.bg(rgb(t.surface_hover)))
-                    .transitions(|s| s.bg(motion::transition(220)).border_color(motion::transition(220)))
+                    .transitions(|s| {
+                        s.bg(motion::transition(220))
+                            .border_color(motion::transition(220))
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.content_selected = Some(id.clone());
                         cx.notify();
@@ -1717,7 +1720,10 @@ impl DawnAppView {
             .iter()
             .filter(|item| matches!(item.level, DiagnosticLevel::Warn | DiagnosticLevel::Error))
             .count()
-            + usize::from(matches!(level, DiagnosticLevel::Warn | DiagnosticLevel::Error));
+            + usize::from(matches!(
+                level,
+                DiagnosticLevel::Warn | DiagnosticLevel::Error
+            ));
 
         let mut root = div().flex().flex_col().gap(px(tk::space::XXL)).w_full();
 
