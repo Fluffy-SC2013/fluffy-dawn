@@ -30,6 +30,7 @@ pub struct CityPreview {
     pub map_count: usize,
     pub matches_metadata: Option<bool>,
     pub note: Option<String>,
+    pub city_map: Option<Vec<u8>>,
     pub resources: Vec<ResourcePreview>,
 }
 fn bounded_read(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
@@ -97,6 +98,7 @@ pub fn read_scoped_city_environment(
     ))
 }
 pub fn read_scoped_city_preview(
+    game_data: &Path,
     context: &crate::save_context::Context,
     region: &Path,
     slot: u64,
@@ -105,7 +107,7 @@ pub fn read_scoped_city_preview(
     let save = context
         .preview_city(&city, Default::default(), Limits::default())
         .map_err(|e| format!("{}: {e}", e.code()))?;
-    read_city_impl(region, slot, true, Some(save))
+    read_city_impl(region, slot, true, Some((save, game_data)))
 }
 fn read_city(region: &Path, slot_uid: u64, images: bool) -> Result<CityPreview, String> {
     read_city_impl(region, slot_uid, images, None)
@@ -114,7 +116,7 @@ fn read_city_impl(
     region: &Path,
     slot_uid: u64,
     images: bool,
-    scoped: Option<Save>,
+    scoped: Option<(Save, &Path)>,
 ) -> Result<CityPreview, String> {
     let root = region.canonicalize().map_err(|e| e.to_string())?;
     let summary = RegionSummary::parse(
@@ -142,6 +144,7 @@ fn read_city_impl(
         map_count: 0,
         matches_metadata: None,
         note: None,
+        city_map: None,
         resources: vec![],
     };
     if city.claimed != Some(true) {
@@ -179,8 +182,9 @@ fn read_city_impl(
     if !path.starts_with(&dir) {
         return Err("Snapshot resolves outside the city directory".into());
     }
+    let game_data = scoped.as_ref().map(|(_, data)| *data);
     let save = match scoped {
-        Some(save) => save,
+        Some((save, _)) => save,
         None => Save::parse(&bounded_read(&path, 128 << 20)?, Limits::default())
             .map_err(|e| format!("{}: {e}", e.code()))?,
     };
@@ -196,6 +200,9 @@ fn read_city_impl(
     preview.map_count = snapshot.maps.len();
     if !images {
         return Ok(preview);
+    }
+    if let Some(data) = game_data {
+        preview.city_map = render_city_map(&save, snapshot.header.environment, data);
     }
     for grid in snapshot.resource_grids() {
         if let Some(output) = snapshot
@@ -220,9 +227,76 @@ fn read_city_impl(
     Ok(preview)
 }
 
+// Optional and read-only. Match the actual save environment, never the package name.
+fn render_city_map(save: &Save, environment: u32, data: &Path) -> Option<Vec<u8>> {
+    use openscp_sdk::{ResourceId, package::Package, restoration, save_visualization::Scene};
+
+    let terrain = ResourceId {
+        type_id: 0x03e421f0,
+        group: environment,
+        instance: 0x8238c400,
+    };
+    let sources: Vec<_> = restoration::package_paths(data)
+        .ok()?
+        .into_iter()
+        .filter_map(|path| Package::open(path).ok())
+        .collect();
+    // Preserve SDK search order. A malformed override should not hide a valid terrain.
+    let scene = sources
+        .iter()
+        .filter(|p| p.entries().iter().any(|e| e.id == terrain))
+        .find_map(|map| Scene::read(save, map, &sources, 2_000_000, [0; 3]).ok())?;
+    scene.png(scene.overview(1536)).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn overview_requires_matching_terrain_and_ignores_bad_packages() {
+        use openscp_sdk::package::{OverlayEntry, ResourceId, write_uncompressed_overlay_to_path};
+        let dir = std::env::temp_dir().join(format!(
+            "dawn-overview-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let env = 0x12345678;
+        let mut words: Vec<u32> = vec![20, 12, 34, 0, env, 0, 56, 78, 1, 3, 0xD779C976, 128 * 128];
+        words.resize(words.len() + 128 * 128, 0);
+        words.extend([0, 0, 0, 13, 6]);
+        words.extend([0; 11]);
+        let bytes: Vec<_> = words.into_iter().flat_map(u32::to_be_bytes).collect();
+        let save = Save::parse(&bytes, Limits::default()).unwrap();
+        let mut height: Vec<_> = [0u32, 256, 256, 7, 131072]
+            .into_iter()
+            .flat_map(u32::to_be_bytes)
+            .collect();
+        height.resize(131092, 0);
+        let add_map = |name: &str, group| {
+            let id = ResourceId {
+                type_id: 0x03e421f0,
+                group,
+                instance: 0x8238c400,
+            };
+            write_uncompressed_overlay_to_path(
+                dir.join(name),
+                &[OverlayEntry::new(id, height.clone())],
+            )
+            .unwrap();
+        };
+        fs::write(dir.join("bad.package"), b"bad").unwrap();
+        add_map("other.package", env + 1);
+        assert!(render_city_map(&save, env, &dir).is_none());
+        add_map("selected.package", env);
+        let png = render_city_map(&save, env, &dir).unwrap();
+        let image = image::load_from_memory(&png).unwrap();
+        assert_eq!((image.width(), image.height()), (1536, 1536));
+        fs::remove_dir_all(dir).unwrap();
+    }
     fn fixture() -> Vec<u8> {
         let words: Vec<u32> = vec![
             20, 12, 34, 0, 0xc04182e4, 0, 56, 78, 1, 3, 0xD779C976, 4, 0, 0, 0, 0, 0,

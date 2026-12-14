@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "scmod-install"
-version = "0.2.7"
+version = "0.2.9"
 build = false
 include = [
     "src/**",
@@ -72,10 +72,10 @@ version = "1"
 version = "=0.1.3"
 
 [dependencies.sc-properties]
-version = "=0.12.0"
+version = "=0.12.1"
 
 [dependencies.sc-save]
-version = "=0.2.0"
+version = "=0.2.1"
 
 [dependencies.scmod]
 version = "=0.2.2"

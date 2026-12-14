@@ -318,6 +318,9 @@ pub fn tr(text: &str) -> &str {
         "工业代理数" => "Industrial agents",
         "界面资金" => "Displayed treasury",
 
+        "城市地图" => "City map",
+        "城市地图 · 根据存档生成，部分建筑可能未显示。" => "City map · Generated from the save. Some buildings may be missing.",
+        "暂时无法生成城市地图。请确认当前游戏已安装此存档使用的地图，再收起并重新展开详情。" => "City map unavailable. Check that the map used by this save is installed for the selected game, then collapse and reopen the details.",
         "煤炭" => "Coal",
         "矿石" => "Ore",
         "石油" => "Oil",
@@ -347,8 +350,8 @@ pub fn tr(text: &str) -> &str {
         "环境" => "Environment",
         "脚本版本" => "Script version",
         "位置" => "Position",
-        "元数据与快照 tick 不一致；以下资源图来自所选最新快照。" => {
-            "Metadata and snapshot ticks differ; resource images use the latest selected snapshot."
+        "元数据与快照 tick 不一致；以下图片来自所选最新快照。" => {
+            "Metadata and snapshot ticks differ; images use the latest selected snapshot."
         }
         "尚无城市快照，仅显示元数据。" => {
             "No city snapshot yet; showing metadata only."
@@ -714,8 +717,8 @@ pub fn tr(text: &str) -> &str {
         "人口" => "Population",
         "市长支持率" => "Mayor rating",
         "继续城市" => "Continue city",
-        "已接入 openscp-sdk 0.3.9：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
-            "OpenSCP SDK 0.3.9 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
+        "已接入 openscp-sdk 0.3.11：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。" => {
+            "OpenSCP SDK 0.3.11 integrated: SCMOD import, avatars and galleries, declared dependency checks, save information and game launch. Save editing and collection switching are not enabled."
         }
         "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64" => {
             "fluffy-dawn v0.1.0 · OpenSCP SDK 0.2.1 · Windows x64"

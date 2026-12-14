@@ -8,14 +8,23 @@ pub(super) struct GalleryImage {
 #[derive(Clone)]
 pub(super) enum GalleryCaption {
     Content(String),
+    CityMap,
     Resource {
         kind: String,
         statistics: dawn_sdk::ResourceStatistics,
     },
 }
 impl GalleryCaption {
+    pub(super) fn label(&self) -> &str {
+        match self {
+            Self::CityMap => tr("城市地图"),
+            Self::Resource { kind, .. } => i18n::resource_name(kind),
+            Self::Content(text) => text,
+        }
+    }
     fn localized(&self) -> String {
         match self {
+            Self::CityMap => tr("城市地图 · 根据存档生成，部分建筑可能未显示。").into(),
             Self::Content(text) => text.clone(),
             Self::Resource { kind, statistics } => i18n::resource_caption(kind, statistics),
         }
@@ -76,7 +85,7 @@ impl Viewer {
         });
         let base = if matches!(
             self.images[self.index].caption,
-            GalleryCaption::Resource { .. }
+            GalleryCaption::CityMap | GalleryCaption::Resource { .. }
         ) {
             [viewport[0].min(viewport[1]); 2]
         } else {
@@ -124,7 +133,9 @@ impl DawnAppView {
         }
         self.modal_closing = true;
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(millis(motion::CLOSE_MS)).await;
+            cx.background_executor()
+                .timer(millis(motion::CLOSE_MS))
+                .await;
             let _ = this.update(cx, |this, cx| {
                 this.finish_modal_close();
                 cx.notify();

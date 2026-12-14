@@ -324,6 +324,8 @@ impl DawnState {
         region: &Path,
         slot: u64,
     ) -> Result<dawn_sdk::CityPreview, String> {
-        dawn_sdk::read_scoped_city_preview(&self.selected_save_context()?, region, slot)
+        let context = self.selected_save_context()?;
+        let game = self.game().ok_or("游戏文件夹不可用")?;
+        dawn_sdk::read_scoped_city_preview(Path::new(&game.data_dir), &context, region, slot)
     }
 }

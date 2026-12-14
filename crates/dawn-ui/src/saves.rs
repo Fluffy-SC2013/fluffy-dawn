@@ -11,6 +11,29 @@ pub(super) enum PreviewState {
     },
     Failed(String),
 }
+fn city_images(
+    map: Option<Vec<u8>>,
+    resources: &mut [dawn_sdk::ResourcePreview],
+) -> Vec<GalleryImage> {
+    use gallery::GalleryCaption;
+    let image = |png, caption| GalleryImage {
+        path: Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)).into(),
+        caption,
+    };
+    map.into_iter()
+        .map(|png| image(png, GalleryCaption::CityMap))
+        .chain(resources.iter_mut().map(|resource| {
+            image(
+                std::mem::take(&mut resource.png),
+                GalleryCaption::Resource {
+                    kind: resource.kind.clone(),
+                    statistics: resource.statistics.clone(),
+                },
+            )
+        }))
+        .collect()
+}
+
 impl DawnAppView {
     fn toggle_city(&mut self, key: String, region: PathBuf, slot: u64, cx: &mut Context<Self>) {
         if self.expanded_cities.remove(&key) {
@@ -64,21 +87,7 @@ impl DawnAppView {
                 }
                 let value = match result {
                     Ok(mut preview) => {
-                        let images = preview
-                            .resources
-                            .iter_mut()
-                            .map(|resource| GalleryImage {
-                                path: Arc::new(gpui::Image::from_bytes(
-                                    gpui::ImageFormat::Png,
-                                    std::mem::take(&mut resource.png),
-                                ))
-                                .into(),
-                                caption: gallery::GalleryCaption::Resource {
-                                    kind: resource.kind.clone(),
-                                    statistics: resource.statistics.clone(),
-                                },
-                            })
-                            .collect();
+                        let images = city_images(preview.city_map.take(), &mut preview.resources);
                         PreviewState::Ready { preview, images }
                     }
                     Err(error) => PreviewState::Failed(error),
@@ -366,7 +375,7 @@ impl DawnAppView {
                         div()
                             .text_size(px(12.))
                             .text_color(rgb(t.warning))
-                            .child(tr("元数据与快照 tick 不一致；以下资源图来自所选最新快照。")),
+                            .child(tr("元数据与快照 tick 不一致；以下图片来自所选最新快照。")),
                     );
                 }
                 if let Some(note) = &preview.note {
@@ -381,66 +390,74 @@ impl DawnAppView {
                             }),
                     );
                 }
+                if preview.snapshot_ticks.is_some()
+                    && !matches!(
+                        images.first().map(|i| &i.caption),
+                        Some(gallery::GalleryCaption::CityMap)
+                    )
+                {
+                    details = details.child(div().text_size(px(12.)).text_color(rgb(t.text_muted))
+                        .wrapped_text(tr("暂时无法生成城市地图。请确认当前游戏已安装此存档使用的地图，再收起并重新展开详情。")));
+                }
                 let mut resources = div().flex().flex_wrap().gap(px(12.));
                 for (image_index, image) in images.iter().enumerate() {
                     let all = images.clone();
                     let keyboard_images = all.clone();
-                    resources =
-                        resources.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .id(("save-resource", index * 8 + image_index))
-                                        .role(gpui::Role::Button)
-                                        .aria_label(i18n::resource_name(
-                                            &preview.resources[image_index].kind,
-                                        ))
-                                        .focusable()
-                                        .tab_stop(true)
-                                        .size(px(104.))
-                                        .rounded_lg()
-                                        .overflow_hidden()
-                                        .cursor_pointer()
-                                        .border_1()
-                                        .border_color(rgb(t.border))
-                                        .hover(move |s| s.border_color(rgb(t.primary)))
-                                        .focus(move |s| s.border_color(rgb(t.primary)))
-                                        .child(rounded_image(image.path.clone()).size_full())
-                                        .on_key_down(cx.listener(
-                                            move |this, event: &gpui::KeyDownEvent, window, cx| {
-                                                if matches!(
-                                                    event.keystroke.key.as_str(),
-                                                    "enter" | "space"
-                                                ) {
-                                                    this.open_resource_gallery(
-                                                        keyboard_images.clone(),
-                                                        image_index,
-                                                        window,
-                                                        cx,
-                                                    );
-                                                    cx.stop_propagation();
-                                                }
-                                            },
-                                        ))
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.open_resource_gallery(
-                                                all.clone(),
-                                                image_index,
-                                                window,
-                                                cx,
-                                            )
-                                        })),
-                                )
-                                .child(div().text_size(px(12.)).child(i18n::resource_name(
-                                    &preview.resources[image_index].kind,
-                                ))),
-                        );
+                    resources = resources.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .id(("save-resource", index * 8 + image_index))
+                                    .role(gpui::Role::Button)
+                                    .aria_label(image.caption.label().to_owned())
+                                    .focusable()
+                                    .tab_stop(true)
+                                    .size(px(104.))
+                                    .rounded_lg()
+                                    .overflow_hidden()
+                                    .cursor_pointer()
+                                    .border_1()
+                                    .border_color(rgb(t.border))
+                                    .hover(move |s| s.border_color(rgb(t.primary)))
+                                    .focus(move |s| s.border_color(rgb(t.primary)))
+                                    .child(rounded_image(image.path.clone()).size_full())
+                                    .on_key_down(cx.listener(
+                                        move |this, event: &gpui::KeyDownEvent, window, cx| {
+                                            if matches!(
+                                                event.keystroke.key.as_str(),
+                                                "enter" | "space"
+                                            ) {
+                                                this.open_resource_gallery(
+                                                    keyboard_images.clone(),
+                                                    image_index,
+                                                    window,
+                                                    cx,
+                                                );
+                                                cx.stop_propagation();
+                                            }
+                                        },
+                                    ))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_resource_gallery(
+                                            all.clone(),
+                                            image_index,
+                                            window,
+                                            cx,
+                                        )
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .child(image.caption.label().to_owned()),
+                            ),
+                    );
                 }
                 details = details.child(resources);
-                if images.is_empty() && preview.note.is_none() {
+                if preview.resources.is_empty() && preview.note.is_none() {
                     details = details.child(
                         div()
                             .text_size(px(12.))
@@ -512,6 +529,35 @@ fn extra_resource_label(
 #[cfg(test)]
 mod detail_tests {
     use super::*;
+    #[test]
+    fn city_map_precedes_resources_and_captions_follow_locale() {
+        let coal = || dawn_sdk::ResourcePreview {
+            kind: "coal".into(),
+            png: vec![1],
+            statistics: dawn_sdk::ResourceStatistics {
+                map_id: 1,
+                side: 128,
+                minimum: 0,
+                maximum: 0,
+                signed_total: 0,
+                positive_cells: 0,
+                negative_cells: 0,
+            },
+        };
+        let images = city_images(Some(vec![2]), &mut [coal()]);
+        let fallback = city_images(None, &mut [coal()]);
+        assert_eq!(images.len(), 2);
+        assert_eq!(fallback.len(), 1);
+        for (locale, map, resource) in
+            [("zh-CN", "城市地图", "煤炭"), ("en-US", "City map", "Coal")]
+        {
+            i18n::set_locale(locale);
+            assert_eq!(images[0].caption.label(), map);
+            assert_eq!(images[1].caption.label(), resource);
+            assert_eq!(fallback[0].caption.label(), resource);
+        }
+        i18n::set_locale("zh-CN");
+    }
     #[test]
     fn summary_fields_are_not_repeated_and_distinct_balances_are_preserved() {
         i18n::set_locale("zh-CN");
