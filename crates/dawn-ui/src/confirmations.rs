@@ -126,7 +126,7 @@ impl DawnAppView {
             (false, true) => "Remove",
             (false, false) => "移除",
         };
-        gallery::modal_backdrop().occlude().child(motion::popup(
+        gallery::modal_backdrop().child(motion::popup(
             div().id("uninstall-confirmation").role(gpui::Role::Dialog)
                 .track_focus(&self.modal_focus)
                 .w(px(width)).p(px(24.)).rounded_xl()
@@ -254,7 +254,7 @@ impl DawnAppView {
             .as_ref()
             .expect("launch confirmation");
         let t = self.state.theme.tokens;
-        gallery::modal_backdrop().occlude().child(motion::popup(
+        gallery::modal_backdrop().child(motion::popup(
             div()
                 .id("launch-authorization")
                 .role(gpui::Role::Dialog)

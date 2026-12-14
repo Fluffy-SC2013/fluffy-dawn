@@ -421,8 +421,8 @@ const MESSAGES: &[(&str, &str)] = &[
         "Uninstalling may affect saves using this mod, causing missing content or loading failures. It will be removed from all collections. You can install it again.",
     ),
     (
-        "已接入 OpenSCP SDK 0.3.9：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
-        "OpenSCP SDK 0.3.9 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
+        "已接入 OpenSCP SDK 0.3.11：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。",
+        "OpenSCP SDK 0.3.11 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled.",
     ),
     ("游戏文件夹不可用", "Game folder unavailable"),
     ("游戏程序不存在", "Game executable not found"),
@@ -434,11 +434,10 @@ pub(super) fn translate(text: &str) -> Option<String> {
     if let Some((status, count)) = text
         .strip_suffix(" 个警告")
         .and_then(|s| s.rsplit_once(" · "))
+        && count.parse::<usize>().is_ok()
     {
-        if count.parse::<usize>().is_ok() {
-            let status = translate(status).unwrap_or_else(|| status.to_owned());
-            return Some(format!("{status} · {count} warnings"));
-        }
+        let status = translate(status).unwrap_or_else(|| status.to_owned());
+        return Some(format!("{status} · {count} warnings"));
     }
     for &(zh, en) in MESSAGES {
         let parts: Vec<_> = zh.split("{}").collect();
@@ -485,6 +484,13 @@ pub(super) fn translate(text: &str) -> Option<String> {
     None
 }
 
+pub(super) fn static_translation(text: &str) -> Option<&'static str> {
+    MESSAGES
+        .iter()
+        .find(|(zh, _)| *zh == text && !zh.contains("{}"))
+        .map(|(_, en)| *en)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -501,11 +507,4 @@ mod tests {
             assert_eq!(translate(&input), Some(expected), "Template failed: {zh}");
         }
     }
-}
-
-pub(super) fn static_translation(text: &str) -> Option<&'static str> {
-    MESSAGES
-        .iter()
-        .find(|(zh, _)| *zh == text && !zh.contains("{}"))
-        .map(|(_, en)| *en)
 }

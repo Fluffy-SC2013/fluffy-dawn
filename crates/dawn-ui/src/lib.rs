@@ -3,6 +3,7 @@ mod confirmations;
 mod content_cache;
 mod gallery;
 mod loading;
+mod map_diagnostic;
 mod motion;
 pub use loading::Launcher;
 use motion::{PressFeedback, SmoothScroll};
@@ -29,12 +30,13 @@ use dawn_domain::{DiagnosticLevel, Health, SaveRegion};
 use dawn_theme::{AccentPreset, Look, Palette, Theme, mix, ui as tk};
 use gpui::{
     Animation, AnimationExt, Context, Div, FontWeight, IntoElement, Render, Window, div,
-    ease_out_quint, linear_color_stop, linear_gradient, millis, prelude::*, px, relative, rgb,
+    linear_color_stop, linear_gradient, millis, prelude::*, px, relative, rgb,
 };
 
 pub struct DawnAppView {
     state: DawnState,
     page_generation: usize,
+    map_scan: Option<(usize, Option<String>, Option<dawn_app::MapCheck>)>,
     scrollers: motion::Scrollers,
     scroller_generation: usize,
     modal_closing: bool,
@@ -125,6 +127,7 @@ impl DawnAppView {
             onboarding_accent,
             onboarding_error: None,
             page_generation: 0,
+            map_scan: None,
             scrollers: Default::default(),
             scroller_generation: 0,
             modal_closing: false,
@@ -469,7 +472,7 @@ impl DawnAppView {
             Page::Mods => self.page_mods(cx),
             Page::Saves => self.page_saves(cx),
             Page::Playsets => self.page_playsets(window, cx),
-            Page::Diagnostics => self.page_diagnostics(),
+            Page::Diagnostics => self.page_diagnostics(cx),
             Page::Settings => self.page_settings(cx),
         }
     }
@@ -917,7 +920,10 @@ impl DawnAppView {
                     .gap(px(12.))
                     .cursor_pointer()
                     .hover(move |s| s.bg(rgb(t.surface_hover)))
-                    .transitions(|s| s.bg(millis(140)).border_color(millis(140)))
+                    .transitions(|s| {
+                        s.bg(motion::transition(220))
+                            .border_color(motion::transition(220))
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.content_selected = Some(id.clone());
                         cx.notify();
@@ -1701,17 +1707,23 @@ impl DawnAppView {
         root
     }
 
-    fn page_diagnostics(&self) -> Div {
+    fn page_diagnostics(&self, cx: &mut Context<Self>) -> Div {
         let t = self.state.theme.tokens;
+        let (map_card, level) = self.map_card(cx);
         let items = self.state.diagnostics();
         let ok = items
             .iter()
             .filter(|item| item.level == DiagnosticLevel::Ok)
-            .count();
+            .count()
+            + usize::from(level == DiagnosticLevel::Ok);
         let warn = items
             .iter()
             .filter(|item| matches!(item.level, DiagnosticLevel::Warn | DiagnosticLevel::Error))
-            .count();
+            .count()
+            + usize::from(matches!(
+                level,
+                DiagnosticLevel::Warn | DiagnosticLevel::Error
+            ));
 
         let mut root = div().flex().flex_col().gap(px(tk::space::XXL)).w_full();
 
@@ -1739,7 +1751,8 @@ impl DawnAppView {
                 tr("只读诊断"),
                 tr("环境检查仅读取文件系统与注册表，不会更改游戏文件。"),
                 t.info,
-            ));
+            ))
+            .child(map_card);
 
         let mut list = card(&self.state.theme)
             .p(px(tk::space::MD))
@@ -2313,7 +2326,7 @@ impl DawnAppView {
                         .text_size(px(tk::text::SMALL))
                         .line_height(relative(1.55))
                         .text_color(rgb(t.text_muted))
-                        .child(tr("已接入 openscp-sdk 0.3.9：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
+                        .child(tr("已接入 openscp-sdk 0.3.11：SCMOD 导入、头像与画廊、声明依赖检查、存档信息与游戏启动。存档写入和播放集切换尚未开放。")),
                 )
                 .child(
                     div()
@@ -2390,6 +2403,9 @@ impl DawnAppView {
 
 impl Render for DawnAppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.state.page == Page::Diagnostics {
+            self.ensure_map_scan(cx);
+        }
         if self.scroller_generation != self.page_generation {
             motion::reset_page(&self.scrollers);
             self.scroller_generation = self.page_generation;
@@ -2409,7 +2425,7 @@ impl Render for DawnAppView {
                 .child(self.titlebar())
                 .child(self.onboarding(cx).with_animation(
                     "welcome-enter",
-                    Animation::new(millis(320)).with_easing(ease_out_quint()),
+                    Animation::new(motion::transition(480)),
                     |el, delta| el.opacity(delta),
                 ));
         }
@@ -2497,7 +2513,7 @@ impl Render for DawnAppView {
         };
         let page = page.with_animation(
             ("page", self.page_generation * 2 + usize::from(loading)),
-            Animation::new(millis(120)).with_easing(ease_out_quint()),
+            Animation::new(motion::transition(300)),
             |element, delta| element.opacity(delta),
         );
 
@@ -2612,6 +2628,7 @@ impl Render for DawnAppView {
                         (f32::from(window.viewport_size().height) - 180.).max(160.)
                     ))
                     .id("notification-toast")
+                    .occlude()
                     .p(px(tk::space::LG))
                     .rounded_lg()
                     .bg(motion::glass_background(&self.state.theme, true))
@@ -2746,10 +2763,7 @@ impl Render for DawnAppView {
             root = root
                 .capture_key_down(|_, _, cx| cx.stop_propagation())
                 .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .occlude()
+                    motion::mask()
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_scroll_wheel(|_, _, cx| cx.stop_propagation()),
                 );
@@ -3057,10 +3071,10 @@ fn primary_button(theme: &Theme, label: &str) -> Div {
         .hover(move |style| style.bg(rgb(t.primary_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .whitespace_nowrap()
         .child(single_line(label.to_string()))
@@ -3109,10 +3123,10 @@ fn secondary_button(theme: &Theme, label: &str) -> Div {
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .whitespace_nowrap()
         .child(single_line(label.to_string()))
@@ -3150,7 +3164,7 @@ fn text_button(theme: &Theme, label: &str) -> Div {
         .relative()
         .top(px(0.))
         .hover(move |style| style.text_color(rgb(t.primary_hover)))
-        .transitions(|transitions| transitions.text_color(millis(tk::motion::FAST)))
+        .transitions(|transitions| transitions.text_color(motion::transition(220)))
         .whitespace_nowrap()
         .child(single_line(label.to_string()))
 }
@@ -3188,10 +3202,10 @@ fn segment_button(theme: &Theme, label: &str, selected: bool) -> Div {
         })
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .whitespace_nowrap()
         .child(single_line(label.to_string()));
@@ -3220,10 +3234,10 @@ fn swatch_tile(theme: &Theme, accent: AccentPreset, selected: bool) -> Div {
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .child(
             div()
@@ -3372,10 +3386,10 @@ fn region_row(theme: &Theme, region: &SaveRegion) -> Div {
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .child(
             div()

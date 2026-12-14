@@ -170,16 +170,15 @@ pub fn select_launch_executable(
         .ok_or("Missing game root")?
         .join(".openscp-map-runtime.json");
     let mut required = map_environments.contains(&environment);
-    if receipt.is_file() && std::fs::metadata(&receipt).is_ok_and(|m| m.len() <= 65536) {
-        if let Ok(bytes) = std::fs::read(&receipt) {
-            if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-                if value["format"] == "openscp.map-runtime/1" {
-                    required |= value["environments"].as_array().is_some_and(|envs| {
-                        envs.iter().any(|v| v.as_u64() == Some(environment as u64))
-                    });
-                }
-            }
-        }
+    if receipt.is_file()
+        && std::fs::metadata(&receipt).is_ok_and(|m| m.len() <= 65536)
+        && let Ok(bytes) = std::fs::read(&receipt)
+        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && value["format"] == "openscp.map-runtime/1"
+    {
+        required |= value["environments"]
+            .as_array()
+            .is_some_and(|envs| envs.iter().any(|v| v.as_u64() == Some(environment as u64)));
     }
     if !required {
         return Ok(stock);

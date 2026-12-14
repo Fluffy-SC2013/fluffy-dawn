@@ -51,14 +51,14 @@ impl DawnAppView {
                         state.content_item_media(item, media),
                     );
                 }
-                if let (Some(hash), Some(game)) = (&item.archive_hash, state.game()) {
-                    if dawn_sdk::sdk_archive_installed(
+                if let (Some(hash), Some(game)) = (&item.archive_hash, state.game())
+                    && dawn_sdk::sdk_archive_installed(
                         std::path::Path::new(&game.data_dir),
                         &item.id,
                         hash,
-                    ) {
-                        cache.deployed.insert(hash.clone());
-                    }
+                    )
+                {
+                    cache.deployed.insert(hash.clone());
                 }
             }
 

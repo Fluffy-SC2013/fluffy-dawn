@@ -1,6 +1,8 @@
 //! Application state, local content management, and SDK-independent workflows.
 
 pub mod catalog;
+mod map_diagnostic;
+pub use map_diagnostic::MapCheck;
 mod instance_images;
 mod instances;
 pub use instances::check_installation;
@@ -199,7 +201,7 @@ impl DawnState {
         let store = SettingsStore::new(settings_path.clone());
         let settings = store.load();
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
-        (theme.clone(), settings.motion, move || {
+        (theme, settings.motion, move || {
             let scan = instances::scan_selected(&settings);
             let (scp, native_mods, installed) = read_scp(&scan);
             let (playsets, playset) = playsets::load_selected(&scan);
@@ -558,9 +560,7 @@ impl DawnState {
         let Some(game) = self.scan.game.clone() else {
             return Err("尚未检测到游戏安装目录".to_string());
         };
-        if let Err(message) = self.ensure_selected_game_stopped() {
-            return Err(message);
-        }
+        self.ensure_selected_game_stopped()?;
 
         if !source.is_file()
             || !source
@@ -1063,7 +1063,7 @@ impl DawnState {
         items.push(DiagnosticItem {
             level: DiagnosticLevel::Ok,
             title: "OpenSCP SDK".to_string(),
-            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.3.9 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.3.9：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
+            detail: if self.settings.locale=="en-US" {"OpenSCP SDK 0.3.11 integrated: SCMOD verification, presentation media, declared dependencies, save metadata and game launch. Save editing and collection switching are not enabled."} else {"已接入 OpenSCP SDK 0.3.11：SCMOD 校验、展示媒体、声明依赖检查、存档信息与游戏启动。存档编辑和播放集切换尚未开放。"}
                 .to_string(),
         });
 

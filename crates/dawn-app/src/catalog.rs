@@ -324,16 +324,15 @@ pub fn with_presentations(
         if let Some(module) = installed
             .iter()
             .find(|m| package_matches(m, &stored.package))
-        {
-            if let Some(item) = items.iter_mut().find(|i| {
+            && let Some(item) = items.iter_mut().find(|i| {
                 i.managed
                     && i.id == module.id
                     && presentation_quality(&stored.package.presentation)
                         > presentation_quality(&i.presentation)
-            }) {
-                item.presentation = stored.package.presentation.clone();
-                item.media_root = Some(stored.media_root.clone());
-            }
+            })
+        {
+            item.presentation = stored.package.presentation.clone();
+            item.media_root = Some(stored.media_root.clone());
         }
     }
     items

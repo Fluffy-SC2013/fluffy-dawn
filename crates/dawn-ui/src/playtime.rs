@@ -66,11 +66,10 @@ impl DawnAppView {
                                         }
                                     }
                                 }
-                                dawn_app::launch_status::LaunchEvent::Exited => {
-                                    if this.tray_sessions.remove(&id) && this.tray_sessions.is_empty() {
+                                dawn_app::launch_status::LaunchEvent::Exited
+                                    if this.tray_sessions.remove(&id) && this.tray_sessions.is_empty() => {
                                         dawn_platform::launcher::restore();
                                     }
-                                }
                                 _ => {}
                             }
                             match event {

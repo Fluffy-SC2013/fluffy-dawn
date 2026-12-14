@@ -224,12 +224,12 @@ impl DawnState {
             fs::write(&staging, bytes)?;
             fs::rename(staging, self.data_dir.join("notifications.json"))
         })();
-        if let Err(error) = result {
-            if let Some(toast) = &mut self.toast {
-                toast.detail.push_str(&format!(
-                    "\nNotification history could not be saved: {error}"
-                ));
-            }
+        if let Err(error) = result
+            && let Some(toast) = &mut self.toast
+        {
+            toast.detail.push_str(&format!(
+                "\nNotification history could not be saved: {error}"
+            ));
         }
     }
 }

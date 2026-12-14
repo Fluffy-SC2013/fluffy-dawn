@@ -9,23 +9,22 @@ pub(super) fn load(
 ) {
     let root = data.join("scmod");
     let mut library = dawn_sdk::load_library(&root);
-    if let Some(legacy) = platform::legacy_app_data_dir().map(|p| p.join("scmod")) {
-        if legacy != root {
-            for package in dawn_sdk::load_library(&legacy) {
-                if installed
+    if let Some(legacy) = platform::legacy_app_data_dir().map(|p| p.join("scmod"))
+        && legacy != root
+    {
+        for package in dawn_sdk::load_library(&legacy) {
+            if installed
+                .iter()
+                .any(|m| catalog::package_matches(m, &package))
+                && !library
                     .iter()
-                    .any(|m| catalog::package_matches(m, &package))
-                    && !library
-                        .iter()
-                        .any(|p| p.archive_hash == package.archive_hash)
-                {
-                    if let Ok(verified) = dawn_sdk::import_archive(
-                        &legacy.join(&package.archive_hash).join("content.scmod"),
-                        &root,
-                    ) {
-                        library.push(verified);
-                    }
-                }
+                    .any(|p| p.archive_hash == package.archive_hash)
+                && let Ok(verified) = dawn_sdk::import_archive(
+                    &legacy.join(&package.archive_hash).join("content.scmod"),
+                    &root,
+                )
+            {
+                library.push(verified);
             }
         }
     }

@@ -1,16 +1,30 @@
 <p align="center">
-
-Current prerelease: **0.2.7-beta.1**.
-  <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN logo" width="160" height="160">
+  <img src="crates/dawn-ui/assets/dawn-logo.png" alt="DAWN" width="112" height="112">
 </p>
 
-[中文](README.md) | **English**
+[简体中文](README.md) | **English**
 
 # fluffy-dawn
 
-A third-party launcher for SimCity (2013), built with **Rust + GPUI** and focused on **save management** and **mod management**. It consumes the `.scmod` distribution format from the [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) ecosystem and [`openscp-sdk 0.1.2`](https://docs.rs/openscp-sdk/0.1.2).
+Dawn is a third-party Windows launcher for SimCity (2013). Manage maps and mods, check your cities and pick up where you left off, all in one window.
 
-> Status: early implementation (2026-12-03). OpenSCP SDK 0.1.2 is integrated for SCMOD import and basic installation, avatars/galleries, save metadata, and direct game launch. Collection creation, duplication, details, editing and deletion are available. Activation, save editing and automatic dependency resolution are not enabled.
+**Current prerelease** [0.2.11-beta.1](docs/releases/0.2.11-beta.1.md) · [Download installers](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [Install 8K maps](#installing-8k-maps)
+
+## Screenshots
+
+These screenshots show Dawn in English with sample game, mod and save data. Select any image to see it at full resolution.
+
+| Home · Launch the game and revisit regions | Mods · Filter content and inspect files |
+| :--- | :--- |
+| [![Home · Launch the game and revisit regions](docs/screenshots/en-US-home.webp)](docs/screenshots/en-US-home.webp) | [![Mods · Filter content and inspect files](docs/screenshots/en-US-mods.webp)](docs/screenshots/en-US-mods.webp) |
+
+| Cities · Check city stats and resume a save | Collections · Organize mods by play style |
+| :--- | :--- |
+| [![Cities · Check city stats and resume a save](docs/screenshots/en-US-saves.webp)](docs/screenshots/en-US-saves.webp) | [![Collections · Organize mods by play style](docs/screenshots/en-US-playsets.webp)](docs/screenshots/en-US-playsets.webp) |
+
+| Help · Check support for 8 km maps | Settings · Customize colors and motion |
+| :--- | :--- |
+| [![Help · Check support for 8 km maps](docs/screenshots/en-US-diagnostics.webp)](docs/screenshots/en-US-diagnostics.webp) | [![Settings · Customize colors and motion](docs/screenshots/en-US-settings.webp)](docs/screenshots/en-US-settings.webp) |
 
 ## Available now
 
@@ -21,7 +35,8 @@ On first launch, choose a language and accent color before entering the home pag
 - **Player interface**: an integrated title bar, the complete DAWN logo, a Windows application icon, layouts that fill the window, and a glass-style home card using a game screenshot.
 - **Content management**: a combined catalog of scanned files and `.scp` records, with All / Maps / Assets / Mods / Original / Other tabs, a details panel, sorting by name / size / update time, and 10 / 20 / 50 items per page.
 - **Classification**: types come from `.scp` `content_kinds`, never filename guesses. Native `.package` files without a recorded specific type appear under Original. Recorded paths are deduplicated against scanned files; a mod with multiple files appears as one item.
-- **SCMOD**: import and verify, preview localized names/descriptions, authors, license, avatar, and optional ordered gallery, then explicitly install content-addressed packages into SimCityData and update `.scp`. Presentation images stay in the Dawn cache. Galleries use a 3×3 thumbnail grid; with more than nine images, the ninth tile opens the remaining images in a large viewer. All images can be browsed with the arrow keys; Esc closes the viewer. Installation checks declared dependencies/conflicts and required products; dependencies are not downloaded automatically. Game build compatibility remains unverified. Packages requiring map-priority naming or save-family deployment are currently rejected.
+- **SCMOD**: import and verify, preview localized names/descriptions, authors, license, avatar, and optional ordered gallery, then explicitly install content-addressed packages into SimCityData and update `.scp`. Presentation images stay in the Dawn cache. Galleries use a 3×3 thumbnail grid; with more than nine images, the ninth tile opens the remaining images in a large viewer. All images can be browsed with the arrow keys; Esc closes the viewer. Installation checks declared dependencies/conflicts and required products; dependencies are not downloaded automatically. Game build compatibility remains unverified.
+- **City map** Open a city’s details in Cities to see a map generated from the save and the selected game’s terrain. Select the first thumbnail to zoom in, then use the arrow keys to browse resource layers. Resource layers remain available without matching terrain.
 - **Cities and launch**: the SDK supplies region/city names, population, funds, mayor rating, and slot identity. Home launches the main menu; Cities resumes a selected city using its Box ID, never its slot UID. Missing fields remain unknown.
 - **Native packages**: install a chosen `.package` into a selected game folder and maintain its `.scp` record; removing a Dawn-registered native package keeps a backup. Unregistered files are never silently deleted or overwritten.
 - **Saves and environment**: scan regions and cities, inspect their status, open folders, and check the local environment.
@@ -60,7 +75,7 @@ Release builds store launcher data in `<installation folder>\data`, including se
 
 If the map needs a different `d3d9.dll`, choose **Back up and switch** to use the map’s file. Some effects may stop working until Dawn restores the original after you uninstall the last mod using the new file. **Keep original** continues installation, but the map may not work. You can also cancel.
 
-Dawn recognizes native runtime releases R5 through R8. You can skip intermediate releases. Installing an older map keeps a newer recognized runtime.
+Dawn recognizes native runtime releases R5 through R10. You can skip intermediate releases. Installing an older map keeps a newer recognized runtime.
 
 For a new compatible release, compare the SHA-256 fingerprint shown by Dawn with one published independently by OpenSCP. Cancel if you cannot verify it. Dawn remembers the exact version and file for your Windows account. It rejects different bytes under a known version and incompatible installer interfaces.
 
@@ -78,7 +93,7 @@ cargo run -p dawn
 
 The first build compiles GPUI dependencies; its duration depends on hardware and build caches. It starts in dark mode with OpenSCP Blue; Settings switches between light/dark and accent colors.
 
-Scanning is read-only. Native-package installation writes to the game folder and updates `.scp`. SCMOD installation follows the SDK plan for game or save targets, and game-data payloads are recorded in `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SDK 0.1.2 plans SCMOD naming, installer capabilities, save-family targets and transactional rollback; Dawn validates targets and records game-data payloads. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
+Scanning is read-only. Native-package installation writes to the game folder and updates `.scp`. SCMOD installation follows the SDK plan for game or save targets, and game-data payloads are recorded in `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SDK 0.3.11 plans SCMOD naming, installer capabilities, save-family targets and transactional rollback; Dawn validates targets and records game-data payloads. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
 
 ## Design documents
 
@@ -111,6 +126,8 @@ The design documents are currently written in Chinese:
 | **M3** | Online catalog, playset sharing, SDK save editing, launcher self-update |
 
 ## Development status
+
+Dawn uses **Rust + GPUI** and [`openscp-sdk 0.3.11`](https://docs.rs/openscp-sdk/0.3.11) to read saves and handle [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) `.scmod` files.
 
 The Rust workspace, GPUI interface, and Windows icon build script are implemented. Design documents still include future features; the Available now section above describes the current scope.
 

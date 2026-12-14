@@ -219,6 +219,7 @@ impl DawnState {
         let stock = self.checked_game_exe()?;
         self.ensure_selected_game_stopped()?;
         let game = self.game().ok_or("请先添加游戏")?;
+        self.check_map_entry(Path::new(&game.root))?;
         let environment = if let Some(box_id) = box_id {
             let matches: Vec<_> = self
                 .scan
@@ -395,12 +396,11 @@ impl DawnState {
             if item.id != id || item.archive_hash != digest {
                 return Err("Cached archive changed".into());
             }
-            if let Some(old) = installed.iter().find(|m| m.id == id) {
-                if old.origin != dawn_scp::ModOrigin::Scmod
-                    || !dawn_sdk::installed_receipt(&target, id).is_file()
-                {
-                    return Err(format!("Missing SDK ownership: {id}"));
-                }
+            if let Some(old) = installed.iter().find(|m| m.id == id)
+                && (old.origin != dawn_scp::ModOrigin::Scmod
+                    || !dawn_sdk::installed_receipt(&target, id).is_file())
+            {
+                return Err(format!("Missing SDK ownership: {id}"));
             }
             if item.has_save_payloads {
                 targets.saves = self

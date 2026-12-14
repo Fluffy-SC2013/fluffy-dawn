@@ -162,6 +162,28 @@ impl DawnState {
     }
 }
 
+impl DawnState {
+    pub fn selected_save_context(&self) -> Result<dawn_sdk::save_context::Context, String> {
+        let instance = self.active_instance().ok_or("请先选择游戏")?;
+        let game = self.game().ok_or("游戏文件夹不可用")?;
+        dawn_sdk::resolve_save_context(
+            Path::new(game.exe.as_deref().ok_or("游戏程序不存在")?),
+            Path::new(&game.data_dir),
+            Path::new(&instance.save_root),
+            instance.effective_save_identity(),
+        )
+    }
+    pub fn preview_scoped_city(
+        &self,
+        region: &Path,
+        slot: u64,
+    ) -> Result<dawn_sdk::CityPreview, String> {
+        let context = self.selected_save_context()?;
+        let game = self.game().ok_or("游戏文件夹不可用")?;
+        dawn_sdk::read_scoped_city_preview(Path::new(&game.data_dir), &context, region, slot)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,25 +327,5 @@ mod tests {
         assert!(state.scan.saves.is_empty());
         assert!(state.scan.packages.is_empty());
         assert!(root.join("B/SimCityData/B.package").is_file());
-    }
-}
-
-impl DawnState {
-    pub fn selected_save_context(&self) -> Result<dawn_sdk::save_context::Context, String> {
-        let instance = self.active_instance().ok_or("请先选择游戏")?;
-        let game = self.game().ok_or("游戏文件夹不可用")?;
-        dawn_sdk::resolve_save_context(
-            Path::new(game.exe.as_deref().ok_or("游戏程序不存在")?),
-            Path::new(&game.data_dir),
-            Path::new(&instance.save_root),
-            instance.effective_save_identity(),
-        )
-    }
-    pub fn preview_scoped_city(
-        &self,
-        region: &Path,
-        slot: u64,
-    ) -> Result<dawn_sdk::CityPreview, String> {
-        dawn_sdk::read_scoped_city_preview(&self.selected_save_context()?, region, slot)
     }
 }

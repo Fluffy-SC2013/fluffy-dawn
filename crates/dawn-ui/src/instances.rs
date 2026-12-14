@@ -664,7 +664,7 @@ impl DawnAppView {
             .bottom(px(RAIL_MARGIN))
             .w(px(if expanded { 268. } else { RAIL_WIDTH }))
             .when(self.state.settings.motion, |s| {
-                s.transitions(|tr| tr.w(millis(160)))
+                s.transitions(|tr| tr.w(motion::transition(220)))
             })
             .occlude()
             .overflow_hidden()

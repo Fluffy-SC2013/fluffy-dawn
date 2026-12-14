@@ -254,6 +254,13 @@ fn push_registry_candidates(out: &mut Vec<(PathBuf, String)>) {
     }
 }
 
+pub fn installation_executable(root: &Path) -> Option<PathBuf> {
+    dawn_sdk::STOCK_EXECUTABLES
+        .iter()
+        .map(|relative| root.join(relative))
+        .find(|candidate| candidate.is_file())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,11 +318,4 @@ mod tests {
         assert!(!path.exists());
         assert!(detect(Some(path.to_str().unwrap())).is_none());
     }
-}
-
-pub fn installation_executable(root: &Path) -> Option<PathBuf> {
-    dawn_sdk::STOCK_EXECUTABLES
-        .iter()
-        .map(|relative| root.join(relative))
-        .find(|candidate| candidate.is_file())
 }
