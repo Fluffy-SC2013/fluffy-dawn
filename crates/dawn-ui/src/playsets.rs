@@ -113,9 +113,7 @@ impl DawnAppView {
                     .child(tr(label)),
             );
         }
-        div()
-            .absolute()
-            .inset_0()
+        motion::mask()
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, _, window, cx| {

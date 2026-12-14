@@ -30,7 +30,7 @@ use dawn_domain::{DiagnosticLevel, Health, SaveRegion};
 use dawn_theme::{AccentPreset, Look, Palette, Theme, mix, ui as tk};
 use gpui::{
     Animation, AnimationExt, Context, Div, FontWeight, IntoElement, Render, Window, div,
-    ease_out_quint, linear_color_stop, linear_gradient, millis, prelude::*, px, relative, rgb,
+    linear_color_stop, linear_gradient, millis, prelude::*, px, relative, rgb,
 };
 
 pub struct DawnAppView {
@@ -920,7 +920,7 @@ impl DawnAppView {
                     .gap(px(12.))
                     .cursor_pointer()
                     .hover(move |s| s.bg(rgb(t.surface_hover)))
-                    .transitions(|s| s.bg(millis(140)).border_color(millis(140)))
+                    .transitions(|s| s.bg(motion::transition(220)).border_color(motion::transition(220)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.content_selected = Some(id.clone());
                         cx.notify();
@@ -2419,7 +2419,7 @@ impl Render for DawnAppView {
                 .child(self.titlebar())
                 .child(self.onboarding(cx).with_animation(
                     "welcome-enter",
-                    Animation::new(millis(320)).with_easing(ease_out_quint()),
+                    Animation::new(motion::transition(480)),
                     |el, delta| el.opacity(delta),
                 ));
         }
@@ -2507,7 +2507,7 @@ impl Render for DawnAppView {
         };
         let page = page.with_animation(
             ("page", self.page_generation * 2 + usize::from(loading)),
-            Animation::new(millis(120)).with_easing(ease_out_quint()),
+            Animation::new(motion::transition(300)),
             |element, delta| element.opacity(delta),
         );
 
@@ -2622,6 +2622,7 @@ impl Render for DawnAppView {
                         (f32::from(window.viewport_size().height) - 180.).max(160.)
                     ))
                     .id("notification-toast")
+                    .occlude()
                     .p(px(tk::space::LG))
                     .rounded_lg()
                     .bg(motion::glass_background(&self.state.theme, true))
@@ -2756,10 +2757,7 @@ impl Render for DawnAppView {
             root = root
                 .capture_key_down(|_, _, cx| cx.stop_propagation())
                 .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .occlude()
+                    motion::mask()
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_scroll_wheel(|_, _, cx| cx.stop_propagation()),
                 );
@@ -3067,10 +3065,10 @@ fn primary_button(theme: &Theme, label: &str) -> Div {
         .hover(move |style| style.bg(rgb(t.primary_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .whitespace_nowrap()
         .child(single_line(label.to_string()))
@@ -3119,10 +3117,10 @@ fn secondary_button(theme: &Theme, label: &str) -> Div {
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .whitespace_nowrap()
         .child(single_line(label.to_string()))
@@ -3160,7 +3158,7 @@ fn text_button(theme: &Theme, label: &str) -> Div {
         .relative()
         .top(px(0.))
         .hover(move |style| style.text_color(rgb(t.primary_hover)))
-        .transitions(|transitions| transitions.text_color(millis(tk::motion::FAST)))
+        .transitions(|transitions| transitions.text_color(motion::transition(220)))
         .whitespace_nowrap()
         .child(single_line(label.to_string()))
 }
@@ -3198,10 +3196,10 @@ fn segment_button(theme: &Theme, label: &str, selected: bool) -> Div {
         })
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .whitespace_nowrap()
         .child(single_line(label.to_string()));
@@ -3230,10 +3228,10 @@ fn swatch_tile(theme: &Theme, accent: AccentPreset, selected: bool) -> Div {
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .child(
             div()
@@ -3382,10 +3380,10 @@ fn region_row(theme: &Theme, region: &SaveRegion) -> Div {
         .hover(move |style| style.bg(rgb(t.surface_hover)))
         .transitions(|transitions| {
             transitions
-                .bg(millis(160))
-                .opacity(millis(100))
-                .text_color(millis(160))
-                .border_color(millis(160))
+                .bg(motion::transition(220))
+                .opacity(motion::transition(140))
+                .text_color(motion::transition(220))
+                .border_color(motion::transition(220))
         })
         .child(
             div()

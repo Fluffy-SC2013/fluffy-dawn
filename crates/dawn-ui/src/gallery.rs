@@ -124,7 +124,7 @@ impl DawnAppView {
         }
         self.modal_closing = true;
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(millis(120)).await;
+            cx.background_executor().timer(millis(motion::CLOSE_MS)).await;
             let _ = this.update(cx, |this, cx| {
                 this.finish_modal_close();
                 cx.notify();
@@ -553,9 +553,7 @@ impl DawnAppView {
     }
 }
 pub(super) fn modal_backdrop() -> Div {
-    div()
-        .absolute()
-        .inset_0()
+    motion::mask()
         .bg(gpui::rgba(0x00000090))
         .when(motion::BACKDROP_BLUR, |el| el.backdrop_blur(px(3.)))
         .flex()

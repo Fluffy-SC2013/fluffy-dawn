@@ -1,7 +1,7 @@
 use super::*;
 
-const START_MS: u64 = 760;
-pub(super) const PAGE_MS: u64 = 360;
+const START_MS: u64 = 920;
+pub(super) const PAGE_MS: u64 = 460;
 
 pub struct Launcher {
     theme: Theme,
@@ -49,7 +49,7 @@ impl Render for Launcher {
 
 fn progress(time: f32, index: usize) -> f32 {
     let p = ((time - index as f32 * 0.13) / 0.56).clamp(0., 1.);
-    1. - (1. - p).powi(3)
+    motion::smooth(p)
 }
 
 pub(super) fn wordmark(theme: &Theme, motion: bool, duration: u64) -> Div {

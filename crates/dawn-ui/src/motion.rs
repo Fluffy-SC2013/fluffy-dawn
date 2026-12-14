@@ -29,6 +29,20 @@ pub(super) fn glass_background(theme: &Theme, floating: bool) -> gpui::Backgroun
         linear_color_stop(gpui::rgba((t.surface << 8) | alpha), 1.),
     )
 }
+pub(super) const CLOSE_MS: u64 = 190;
+
+pub(super) fn smooth(t: f32) -> f32 {
+    t * t * (3. - 2. * t)
+}
+
+pub(super) fn transition(ms: u64) -> gpui::Motion {
+    gpui::Motion::new(millis(ms)).with_easing(smooth)
+}
+
+fn overlay(closing: bool) -> Animation {
+    Animation::new(transition(if closing { CLOSE_MS } else { 320 }))
+}
+
 pub(super) fn popup<E: IntoElement + gpui::Styled + 'static>(
     element: E,
     key: &'static str,
@@ -41,14 +55,19 @@ pub(super) fn popup<E: IntoElement + gpui::Styled + 'static>(
         .relative()
         .with_animation(
             (key, closing as usize),
-            Animation::new(millis(if closing { 120 } else { 200 })).with_easing(ease_out_quint()),
+            overlay(closing),
             move |el, d| el.top(px(if closing { 4. * d } else { 8. * (1. - d) })),
         )
 }
+// Stopping event propagation alone leaves background hitboxes hoverable.
+pub(super) fn mask() -> Div {
+    div().absolute().inset_0().occlude()
+}
+
 pub(super) fn modal_layer(element: Div, key: &'static str, closing: bool) -> impl IntoElement {
     element.with_animation(
         (key, closing as usize),
-        Animation::new(millis(if closing { 120 } else { 180 })).with_easing(ease_out_quint()),
+        overlay(closing),
         move |el, d| el.opacity(if closing { 1. - d } else { d }),
     )
 }
@@ -88,6 +107,18 @@ impl<T: gpui::StatefulInteractiveElement> SmoothScroll for T {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn smooth_accelerates_then_settles_without_overshoot() {
+        assert_eq!(smooth(0.), 0.);
+        assert!(smooth(0.25) < 0.2);
+        assert_eq!(smooth(0.5), 0.5);
+        assert!(smooth(0.75) > 0.8);
+        assert_eq!(smooth(1.), 1.);
+        for i in 0..100 {
+            assert!(smooth(i as f32 / 100.) <= smooth((i + 1) as f32 / 100.));
+        }
+    }
+
     #[test]
     fn glass_keeps_the_surface_tone_across_all_theme_combinations() {
         for look in [Look::Dark, Look::Light] {
@@ -131,11 +162,11 @@ pub(super) trait PressFeedback:
             .top(px(0.))
             .active(|style| style.top(px(1.)).opacity(0.86))
             .transitions(|s| {
-                s.top(millis(80))
-                    .opacity(millis(90))
-                    .bg(millis(140))
-                    .text_color(millis(140))
-                    .border_color(millis(140))
+                s.top(motion::transition(110))
+                    .opacity(motion::transition(130))
+                    .bg(motion::transition(220))
+                    .text_color(motion::transition(220))
+                    .border_color(motion::transition(220))
             })
     }
 }

@@ -717,9 +717,7 @@ impl DawnAppView {
                         )
                     }),
             );
-        div()
-            .absolute()
-            .inset_0()
+        motion::mask()
             .bg(gpui::rgba(0x00000070))
             .flex()
             .items_start()

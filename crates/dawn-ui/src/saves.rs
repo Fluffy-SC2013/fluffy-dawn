@@ -457,7 +457,7 @@ impl DawnAppView {
         };
         panel = panel.child(detail.with_animation(
             ("city-detail-enter", index),
-            Animation::new(millis(140)).with_easing(ease_out_quint()),
+            Animation::new(motion::transition(280)),
             |el, d| el.opacity(d).relative().top(px(4. * (1. - d))),
         ));
         panel
