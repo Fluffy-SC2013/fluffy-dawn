@@ -242,10 +242,17 @@ fn render_city_map(save: &Save, environment: u32, data: &Path) -> Option<Vec<u8>
         .filter_map(|path| Package::open(path).ok())
         .collect();
     // Preserve SDK search order. A malformed override should not hide a valid terrain.
-    let scene = sources
+    let mut scene = sources
         .iter()
         .filter(|p| p.entries().iter().any(|e| e.id == terrain))
         .find_map(|map| Scene::read(save, map, &sources, 2_000_000, [0; 3]).ok())?;
+    // This camera looks straight down. Only depth changes, never the saved XY
+    // curve. Put centerlines at the SDK heightfield ceiling so the original
+    // terrain cannot hide tunnels or road cuts. Keep shaded buildings on top.
+    const TERRAIN_CEILING_M: f32 = 1024.0;
+    for point in &mut scene.geometry.lines {
+        point[2] = TERRAIN_CEILING_M;
+    }
     scene.png(scene.overview(1536)).ok()
 }
 
@@ -268,7 +275,16 @@ mod tests {
         let mut words: Vec<u32> = vec![20, 12, 34, 0, env, 0, 56, 78, 1, 3, 0xD779C976, 128 * 128];
         words.resize(words.len() + 128 * 128, 0);
         words.extend([0, 0, 0, 13, 6]);
-        words.extend([0; 11]);
+        // A single curved road below a flat heightfield. Its cubic midpoint is
+        // (0, 96), while a straight link between the endpoints crosses (0, 0).
+        words.extend([2, 0]);
+        words.extend([-256f32, 0., -100., 256., 0., -100.].map(f32::to_bits));
+        words.extend([2, 0]);
+        words.extend([512f32, 384., 0., 512., -384., 0.].map(f32::to_bits));
+        words.extend([1, 0, 0, 1, 0, 1, 0, 0, 0]);
+        words.extend([2, 0, 0, 0, 0, 0, 0, 0, 0]);
+        words.extend([1, 0, 0x017A430A, 0, 0, 1, u32::MAX, u32::MAX]);
+        words.extend([0, 0]);
         let bytes: Vec<_> = words.into_iter().flat_map(u32::to_be_bytes).collect();
         let save = Save::parse(&bytes, Limits::default()).unwrap();
         let mut height: Vec<_> = [0u32, 256, 256, 7, 131072]
@@ -276,6 +292,9 @@ mod tests {
             .flat_map(u32::to_be_bytes)
             .collect();
         height.resize(131092, 0);
+        for sample in height[20..].chunks_exact_mut(2) {
+            sample.copy_from_slice(&32768u16.to_le_bytes());
+        }
         let add_map = |name: &str, group| {
             let id = ResourceId {
                 type_id: 0x03e421f0,
@@ -295,6 +314,13 @@ mod tests {
         let png = render_city_map(&save, env, &dir).unwrap();
         let image = image::load_from_memory(&png).unwrap();
         assert_eq!((image.width(), image.height()), (1536, 1536));
+        let rgb = image.to_rgb8();
+        let is_road = |x, y| {
+            let [red, _, blue] = rgb.get_pixel(x, y).0;
+            red > blue
+        };
+        assert!(is_road(768, 696));
+        assert!(!is_road(768, 768));
         fs::remove_dir_all(dir).unwrap();
     }
     fn fixture() -> Vec<u8> {
