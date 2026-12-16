@@ -8,7 +8,7 @@
 
 Dawn 是为 SimCity (2013) 玩家制作的第三方 Windows 启动器。你可以在同一个窗口里管理地图和模组、查看城市存档，或继续上次的游戏。
 
-**当前预发布版本** [0.2.12-beta.1](docs/releases/0.2.12-beta.1.md) · [下载安装包](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [安装 8K 地图](#安装-8k-地图)
+**当前预发布版本** [0.2.13-beta.1](docs/releases/0.2.13-beta.1.md) · [下载安装包](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [安装 8K 地图](#安装-8k-地图)
 
 ## 界面预览
 
@@ -81,7 +81,7 @@ Dawn 是为 SimCity (2013) 玩家制作的第三方 Windows 启动器。你可�
 
 ## MSI 安装包
 
-在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.12-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
+在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.13-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
 
 ## 运行
 

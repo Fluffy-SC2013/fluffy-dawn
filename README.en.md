@@ -8,7 +8,7 @@
 
 Dawn is a third-party Windows launcher for SimCity (2013). Manage maps and mods, check your cities and pick up where you left off, all in one window.
 
-**Current prerelease** [0.2.12-beta.1](docs/releases/0.2.12-beta.1.md) · [Download installers](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [Install 8K maps](#installing-8k-maps)
+**Current prerelease** [0.2.13-beta.1](docs/releases/0.2.13-beta.1.md) · [Download installers](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [Install 8K maps](#installing-8k-maps)
 
 ## Screenshots
 
