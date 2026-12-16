@@ -485,8 +485,32 @@ pub fn resolve_install(
         let pins: BTreeMap<String, String> =
             serde_json::from_slice(&fs::read(path).map_err(error)?).map_err(error)?;
         for (contract, sha256) in pins {
-            releases.trust_release(&contract, &sha256)?;
+            apply_saved_release(releases, &contract, &sha256)?;
         }
     }
     Ok(graph)
+}
+
+// Early Dawn approvals used the previous date for the same R9 binary.
+// Normalize saved approvals only. Archive contracts still go through the SDK unchanged.
+pub fn apply_saved_release(
+    catalog: &mut crate::RuntimeCatalog,
+    contract: &str,
+    hash: &str,
+) -> Result<()> {
+    let contract = match contract {
+        "openscp.native-8k/2026-12-12-r9" => "openscp.native-8k/2026-12-13-r9",
+        other => other,
+    };
+    catalog.trust_release(contract, hash)
+}
+
+#[test]
+fn legacy_approval_requires_the_builtin_r9_digest() {
+    let mut catalog = crate::RuntimeCatalog::default();
+    let old = "openscp.native-8k/2026-12-12-r9";
+    let hash = openscp_sdk::distribution::install::native_8k::R9_DLL_SHA256;
+    apply_saved_release(&mut catalog, old, hash).unwrap();
+    assert!(apply_saved_release(&mut catalog, old, &"a".repeat(64)).is_err());
+    assert!(catalog.trust_release(old, hash).is_err());
 }

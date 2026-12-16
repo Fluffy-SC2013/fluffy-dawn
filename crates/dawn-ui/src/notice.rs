@@ -38,6 +38,7 @@ fn reason(raw: &str) -> Option<&'static str> {
             return Some("未能确认当前游戏是否已退出。请稍后重试，或在通知详情中查看程序名。");
         }
         "launch.scan_failed" => return Some("暂时无法读取游戏状态，请稍后再试。"),
+        "launch.invalid_executable" => return Some("未找到游戏主程序，请检查游戏安装文件夹。"),
         "launch.invalid_installation" => return Some("请在「游戏设置」里重新选择游戏安装文件夹。"),
         "Mod 文件已被修改，无法安全卸载" => {
             return Some("模组文件已被修改。请先备份，再恢复原文件后卸载。");

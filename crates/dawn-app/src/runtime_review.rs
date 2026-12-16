@@ -74,7 +74,7 @@ impl RuntimeReview {
         }
         if let Some(file) = &self.file {
             for (contract, hash) in read_pins(file)? {
-                catalog.trust_release(&contract, &hash)?;
+                dawn_sdk::apply_saved_release(catalog, &contract, &hash)?;
             }
         }
         for request in &self.approved {

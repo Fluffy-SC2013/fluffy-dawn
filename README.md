@@ -8,7 +8,7 @@
 
 Dawn 是为 SimCity (2013) 玩家制作的第三方 Windows 启动器。你可以在同一个窗口里管理地图和模组、查看城市存档，或继续上次的游戏。
 
-**当前预发布版本** [0.2.11-beta.1](docs/releases/0.2.11-beta.1.md) · [下载安装包](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [安装 8K 地图](#安装-8k-地图)
+**当前预发布版本** [0.2.12-beta.1](docs/releases/0.2.12-beta.1.md) · [下载安装包](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [安装 8K 地图](#安装-8k-地图)
 
 ## 界面预览
 
@@ -75,13 +75,13 @@ Dawn 是为 SimCity (2013) 玩家制作的第三方 Windows 启动器。你可�
 
 如果游戏里的 `d3d9.dll` 与地图需要的文件冲突，想玩新地图可选「备份并切换」。原画面效果可能暂时失效，卸载最后一个使用新文件的模组后会恢复原文件。选择「保留原文件」会继续安装，但地图可能无法运行。也可以取消安装。
 
-Dawn 可直接安装使用 R5 至 R10 运行库的地图，也可以跳过中间版本。安装旧地图会保留已识别的较新运行库。
+同一游戏目录中的原生 8K 地图共用一份运行库。Dawn 可直接识别 R5 至 R12，允许跨版本升级。例如，安装一张带 R11 的地图后，原有 R10 地图也会使用 R11，无需逐张重装。重装旧地图或卸载带 R11 的地图时，只要仍有地图需要这份运行库，就会保留 R11。
 
 首次遇到兼容的新版本时，Dawn 会显示文件指纹（SHA-256）。请与 OpenSCP 发布者独立公布的指纹核对，无法确认时选择取消。确认后，同一 Windows 用户再次安装使用相同版本和文件的地图时无需重复确认。版本相同但文件不同，或安装接口不兼容时，Dawn 会停止安装。
 
 ## MSI 安装包
 
-在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.11-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
+在 Windows 构建环境执行 `powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1`，生成中文安装包；英文包添加 `-Culture en-US`。输出为 `target/msi/DAWN-0.2.12-beta.1-x64-zh-CN.msi`，安装时可选择目录，升级或卸载保留 data。打包说明和手测步骤见 [Windows 安装包](packaging/windows/README.md)。
 
 ## 运行
 
@@ -93,7 +93,7 @@ cargo run -p dawn
 
 首次构建需要编译 GPUI 依赖，耗时取决于硬件与缓存。默认深色 + OpenSCP Blue；设置页可切换深/浅与强调色。
 
-扫描本身为只读；显式安装原生包会修改游戏目录并更新 `.scp`；SCMOD 按 SDK 安装计划写入游戏或存档目标，游戏数据载荷登记到 `.scp`。游戏运行时禁止安装写入。多个实例选择相同存档目录时会共享存档；实例配置不会重定向游戏自身的存档写入位置。真实游戏启动由用户手动验收，自动测试只检查启动参数。SCMOD 的文件命名、安装器能力、存档族与回滚由 SDK 0.3.11 安装计划处理；Dawn 校验安装目标并登记游戏数据载荷。存档写入、播放集切换、自动依赖求解和完整资源冲突扫描尚未开放。启动成功仅表示已创建游戏进程，不保证城市加载成功。
+扫描本身为只读；显式安装原生包会修改游戏目录并更新 `.scp`；SCMOD 按 SDK 安装计划写入游戏或存档目标，游戏数据载荷登记到 `.scp`。游戏运行时禁止安装写入。多个实例选择相同存档目录时会共享存档；实例配置不会重定向游戏自身的存档写入位置。真实游戏启动由用户手动验收，自动测试只检查启动参数。SCMOD 的文件命名、安装器能力、存档族与回滚由 SDK 0.3.12 安装计划处理；Dawn 校验安装目标并登记游戏数据载荷。存档写入、播放集切换、自动依赖求解和完整资源冲突扫描尚未开放。启动成功仅表示已创建游戏进程，不保证城市加载成功。
 
 ## 设计文档
 
@@ -127,7 +127,7 @@ cargo run -p dawn
 
 ## 开发状态
 
-Dawn 使用 **Rust + GPUI** 构建，通过 [`openscp-sdk 0.3.11`](https://docs.rs/openscp-sdk/0.3.11) 读取存档并处理 [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) 的 `.scmod` 文件。
+Dawn 使用 **Rust + GPUI** 构建，通过 [`openscp-sdk 0.3.12`](https://docs.rs/openscp-sdk/0.3.12) 读取存档并处理 [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) 的 `.scmod` 文件。
 
 Rust workspace、GPUI 界面和 Windows 图标构建脚本已建立。设计文档中仍包含未来功能，当前可用范围以本 README 的“当前功能”为准。
 

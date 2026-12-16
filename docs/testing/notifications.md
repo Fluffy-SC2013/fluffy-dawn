@@ -39,7 +39,7 @@
 ## 2026-12-04 notification and launch regression
 
 - Toasts show a shrinking progress bar and expire after 3 seconds. Burst notifications use a front card with up to two inset cards behind it; closing the front reveals a still-live notification. Expiration does not delete history.
-- Map runtime executables use names such as `SimCity-HalfCoast-8192-Frontage.exe`. The installer verifies the runtime receipt and hash; Dawn preserves that executable and its working directory while using the SDK to validate Box IDs and generate arguments. Sending the runtime directly to `LaunchPlan::direct` fails its strict `SimCity.exe` filename check.
+- For legacy standalone maps, city_executable checks the environment and executable digest. LaunchPlan::selected uses the verified path and working directory. Ordinary cities and the main menu use the original program.
 - `cargo check -p dawn-ui` and `cargo test -p dawn-app -p dawn-sdk --lib` pass. The real map installation test returns early unless `OPENSCP_MAP_SOURCE_DIR` and `OPENSCP_MAP_SCMOD` are configured; this run does not establish in-game map loading.
 - Manual acceptance: launch from the installed MSI, open an installed map, verify several simultaneous notifications and their countdown. Process creation alone does not establish successful map loading.
 

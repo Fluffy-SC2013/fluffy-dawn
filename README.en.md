@@ -8,7 +8,7 @@
 
 Dawn is a third-party Windows launcher for SimCity (2013). Manage maps and mods, check your cities and pick up where you left off, all in one window.
 
-**Current prerelease** [0.2.11-beta.1](docs/releases/0.2.11-beta.1.md) · [Download installers](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [Install 8K maps](#installing-8k-maps)
+**Current prerelease** [0.2.12-beta.1](docs/releases/0.2.12-beta.1.md) · [Download installers](https://github.com/Fluffy-SC2013/fluffy-dawn/releases) · [Install 8K maps](#installing-8k-maps)
 
 ## Screenshots
 
@@ -75,7 +75,7 @@ Release builds store launcher data in `<installation folder>\data`, including se
 
 If the map needs a different `d3d9.dll`, choose **Back up and switch** to use the map’s file. Some effects may stop working until Dawn restores the original after you uninstall the last mod using the new file. **Keep original** continues installation, but the map may not work. You can also cancel.
 
-Dawn recognizes native runtime releases R5 through R10. You can skip intermediate releases. Installing an older map keeps a newer recognized runtime.
+Native 8K maps in the same game folder share one runtime. Dawn recognizes R5 through R12 and can skip intermediate versions. Installing an R11 map upgrades all existing R10 maps to use R11 without reinstalling them. Reinstalling an older map or removing the R11 map keeps R11 while other maps still use it.
 
 For a new compatible release, compare the SHA-256 fingerprint shown by Dawn with one published independently by OpenSCP. Cancel if you cannot verify it. Dawn remembers the exact version and file for your Windows account. It rejects different bytes under a known version and incompatible installer interfaces.
 
@@ -93,7 +93,7 @@ cargo run -p dawn
 
 The first build compiles GPUI dependencies; its duration depends on hardware and build caches. It starts in dark mode with OpenSCP Blue; Settings switches between light/dark and accent colors.
 
-Scanning is read-only. Native-package installation writes to the game folder and updates `.scp`. SCMOD installation follows the SDK plan for game or save targets, and game-data payloads are recorded in `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SDK 0.3.11 plans SCMOD naming, installer capabilities, save-family targets and transactional rollback; Dawn validates targets and records game-data payloads. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
+Scanning is read-only. Native-package installation writes to the game folder and updates `.scp`. SCMOD installation follows the SDK plan for game or save targets, and game-data payloads are recorded in `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SDK 0.3.12 plans SCMOD naming, installer capabilities, save-family targets and transactional rollback; Dawn validates targets and records game-data payloads. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
 
 ## Design documents
 
@@ -127,7 +127,7 @@ The design documents are currently written in Chinese:
 
 ## Development status
 
-Dawn uses **Rust + GPUI** and [`openscp-sdk 0.3.11`](https://docs.rs/openscp-sdk/0.3.11) to read saves and handle [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) `.scmod` files.
+Dawn uses **Rust + GPUI** and [`openscp-sdk 0.3.12`](https://docs.rs/openscp-sdk/0.3.12) to read saves and handle [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) `.scmod` files.
 
 The Rust workspace, GPUI interface, and Windows icon build script are implemented. Design documents still include future features; the Available now section above describes the current scope.
 

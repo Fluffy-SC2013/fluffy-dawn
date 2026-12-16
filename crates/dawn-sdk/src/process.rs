@@ -10,7 +10,13 @@ pub fn scan_game_process(executable: &Path) -> Result<ProcessSnapshot, String> {
 }
 
 pub fn ensure_installation_stopped(root: &Path) -> Result<(), String> {
-    openscp_sdk::distribution::install::ensure_installation_closed(root)
+    ensure_selected_stopped(root, &[])
+}
+
+pub fn ensure_selected_stopped(root: &Path, selected: &[std::path::PathBuf]) -> Result<(), String> {
+    openscp_sdk::distribution::install::scan_selected_processes(root, selected)?
+        .ensure_stopped()
+        .map_err(|error| format!("{}: {error}", error.code()))
 }
 
 pub fn scan_installation_process(root: &Path) -> Result<ProcessSnapshot, String> {

@@ -1,21 +1,31 @@
 use crate::save_context::*;
 use std::path::Path;
+const CITY_OPTIONS: openscp_sdk::launch::Options = openscp_sdk::launch::Options {
+    no_updates: true,
+    user_id: None,
+};
+
+pub fn selected_city_plan(
+    context: &Context,
+    city: &City,
+    executable: &Path,
+) -> std::result::Result<openscp_sdk::launch::LaunchPlan, String> {
+    // Preserve the SDK's save identity and city checks before selecting a map runtime.
+    let verified = context
+        .launch_city(city, Default::default())
+        .map_err(|e| format!("{}: {e}", e.code()))?;
+    openscp_sdk::launch::LaunchPlan::selected(executable, verified.target(), CITY_OPTIONS)
+        .map_err(|e| format!("{}: {e}", e.code()))
+}
+
 pub fn resolve_save_context(
     exe: &Path,
     data: &Path,
     games: &Path,
     binding: Option<&str>,
 ) -> std::result::Result<Context, String> {
-    let instance = Instance::new(
-        exe,
-        data,
-        games,
-        openscp_sdk::launch::Options {
-            no_updates: true,
-            user_id: None,
-        },
-    )
-    .map_err(|e| format!("存档分组解析失败（{}）：{e}", e.code()))?;
+    let instance = Instance::new(exe, data, games, CITY_OPTIONS)
+        .map_err(|e| format!("存档分组解析失败（{}）：{e}", e.code()))?;
     let result = match binding {
         Some("1911") => instance
             .resolve_local_edition(LocalEdition::Razor1911, ScanLimits::default())

@@ -99,6 +99,9 @@ fn game_presence_follows_live_images_not_launcher_prefix_or_original_pid() {
     }
     let custom = bin.join("Community Map Edition.exe");
     let custom_game = start(&custom);
+    let selected = std::slice::from_ref(&custom);
+    assert!(dawn_sdk::ensure_selected_stopped(&game, selected).is_err());
+    assert!(dawn_sdk::ensure_selected_stopped(&game, &[other.join("SimCity.exe")]).is_err());
     let receipt = game.join(".openscp-map-runtime.json");
     let record = |path: &std::path::Path| {
         fs::write(
@@ -115,6 +118,7 @@ fn game_presence_follows_live_images_not_launcher_prefix_or_original_pid() {
     record(&custom);
     check(true);
     drop(custom_game);
+    dawn_sdk::ensure_selected_stopped(&game, selected).unwrap();
     check(false);
     drop((helper, unrelated));
     fs::remove_dir_all(game).unwrap();

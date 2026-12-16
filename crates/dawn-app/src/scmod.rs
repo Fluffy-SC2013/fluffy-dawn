@@ -295,9 +295,7 @@ impl DawnState {
                 Path::new(&region.path),
                 city.uid.ok_or("城市槽位不存在")? as u64,
             )?;
-            let plan = context
-                .launch_city(&handle, Default::default())
-                .map_err(|e| format!("{}: {e}", e.code()))?;
+            let plan = dawn_sdk::selected_city_plan(&context, &handle, &executable)?;
             #[cfg(windows)]
             if authorized {
                 let args = plan
@@ -306,15 +304,11 @@ impl DawnState {
                     .collect::<Vec<_>>();
                 return platform::launcher::elevate(&executable, &args);
             }
-            let mut command = std::process::Command::new(&executable);
-            command
-                .current_dir(executable.parent().ok_or("Missing executable directory")?)
-                .args(plan.args());
-            dawn_sdk::spawn_direct(command)
+            dawn_sdk::spawn_direct(plan.command())
         } else {
             #[cfg(windows)]
             if authorized {
-                let args = dawn_sdk::launch_arguments(&stock, None)?;
+                let args = dawn_sdk::launch_arguments(&executable, None)?;
                 return platform::launcher::elevate(&executable, &args);
             }
             dawn_sdk::launch_game(&executable, None)
@@ -1136,8 +1130,7 @@ mod tests {
         check_first_install(false)
     }
 
-    fn check_first_install(with_plugin: bool) -> Result<(), String> {
-        let (mut state, game, target, data_dir) = fixture_state();
+    fn copy_game_data(target: &Path) {
         let source =
             PathBuf::from(std::env::var_os("OPENSCP_FIXTURE").unwrap()).join("SimCityData");
         for name in [
@@ -1147,6 +1140,138 @@ mod tests {
         ] {
             fs::copy(source.join(name), target.join(name)).unwrap();
         }
+    }
+
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE, DAWN_CONFLICT_MAP and DAWN_SECOND_MAP"]
+    fn native_maps_both_orders() -> Result<(), String> {
+        let first = PathBuf::from(std::env::var_os("DAWN_CONFLICT_MAP").unwrap());
+        let second = PathBuf::from(std::env::var_os("DAWN_SECOND_MAP").unwrap());
+        let mut hashes = Vec::new();
+        for order in [[&first, &second], [&second, &first]] {
+            let (mut state, game, target, data_dir) = fixture_state();
+            copy_game_data(&target);
+            let stock = game.join("SimCity/SimCity.exe");
+            let original = dawn_sdk::hash_file(&stock)?;
+            let mut installed_maps = Vec::new();
+            for archive in order {
+                let pkg = dawn_sdk::import_archive(archive, &data_dir.join("scmod"))?;
+                let env = pkg.extensions["org.openscp.native-8k"]["environment"]
+                    .as_u64()
+                    .unwrap();
+                assert!(!installed_maps.contains(&pkg.id));
+                installed_maps.push(pkg.id.clone());
+                state.install_scmod_event(&pkg.archive_hash)?;
+                let ini = fs::read_to_string(game.join("SimCity/OpenSCP-map-runtime.ini"))
+                    .unwrap()
+                    .to_ascii_lowercase();
+                // The SDK switches the active environment but keeps both maps installed.
+                assert!(ini.contains(&format!("environment=0x{env:08x}")), "{ini}");
+                let record = dawn_scp::read(&game).unwrap();
+                for id in &installed_maps {
+                    let entry = record.installed.iter().find(|m| &m.id == id).unwrap();
+                    for file in &entry.files {
+                        assert_eq!(
+                            dawn_sdk::hash_file(&game.join(&file.install_path))?,
+                            file.sha256
+                        );
+                    }
+                }
+                assert_eq!(dawn_sdk::hash_file(&stock)?, original);
+            }
+            hashes.push(dawn_sdk::hash_file(&game.join("SimCity/d3d9.dll"))?);
+            fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        }
+        assert_eq!(hashes[0], hashes[1]);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires OPENSCP_FIXTURE, OPENSCP_STOCK_EXE, DAWN_CONFLICT_MAP (R10) and DAWN_SECOND_MAP (different R11 map)"]
+    fn shared_upgrade_ten_r10_owners() -> Result<(), String> {
+        let (mut state, game, target, data_dir) = fixture_state();
+        copy_game_data(&target);
+        let import = |key| {
+            let path = PathBuf::from(std::env::var_os(key).unwrap());
+            dawn_sdk::import_archive(&path, &data_dir.join("scmod"))
+        };
+        let old = import("DAWN_CONFLICT_MAP")?;
+        let new = import("DAWN_SECOND_MAP")?;
+        assert_ne!(old.id, new.id);
+        let dll = game.join("SimCity/d3d9.dll");
+        state.install_scmod_event(&old.archive_hash)?;
+        assert_eq!(
+            dawn_sdk::hash_file(&dll)?,
+            "ea090f31941a04239deb98ce36c38e0233de0082a0107ad361d375e8676508d5"
+        );
+
+        // One real R10 package plus nine prior Dawn owners of the same provider.
+        let mut record = dawn_scp::read(&game).unwrap();
+        let original = record.installed[0].clone();
+        for i in 1..10 {
+            let mut owner = original.clone();
+            owner.id = format!("org.dawn.oldmap{i}");
+            owner.files.clear();
+            owner.playsets.clear();
+            owner
+                .runtime_files
+                .retain(|f| f.install_path == "SimCity/d3d9.dll");
+            if i == 1 {
+                owner.runtime_files[0].install_path = "SimCity/D3D9.dll".into();
+            }
+            record.installed.push(owner);
+        }
+        dawn_scp::write(
+            &game,
+            &dawn_scp::ScpSnapshot {
+                generated_at_ms: record.manifest.generated_at_ms,
+                game: record.manifest.game,
+                active_playset: record.manifest.active_playset,
+                package_set_hash: record.manifest.package_set_hash,
+                installed: record.installed,
+                playsets: record.playsets,
+            },
+        )
+        .unwrap();
+        let check = |count| -> Result<(), String> {
+            let hash = dawn_sdk::hash_file(&dll)?;
+            assert_eq!(
+                hash,
+                "266b7278565a0f46116baecd7647e2b163034d37b8863e86c056aa0b25d46880"
+            );
+            let record = dawn_scp::read(&game).unwrap();
+            assert_eq!(record.installed.len(), count);
+            for owner in record.installed {
+                let provider = owner
+                    .runtime_files
+                    .iter()
+                    .find(|f| f.install_path.eq_ignore_ascii_case("SimCity/d3d9.dll"))
+                    .unwrap();
+                assert_eq!(provider.sha256, hash);
+                assert_eq!(provider.size, fs::metadata(&dll).unwrap().len());
+                assert_eq!(provider.role, "shared-runtime");
+            }
+            for file in &original.files {
+                assert_eq!(
+                    dawn_sdk::hash_file(&game.join(&file.install_path))?,
+                    file.sha256
+                );
+            }
+            Ok(())
+        };
+        state.install_scmod_event(&new.archive_hash)?;
+        check(11)?;
+        state.install_scmod_event(&old.archive_hash)?;
+        check(11)?;
+        state.uninstall_mod(&new.id)?;
+        check(10)?;
+        fs::remove_dir_all(game.parent().unwrap()).unwrap();
+        Ok(())
+    }
+
+    fn check_first_install(with_plugin: bool) -> Result<(), String> {
+        let (mut state, game, target, data_dir) = fixture_state();
+        copy_game_data(&target);
         let archive = PathBuf::from(std::env::var_os("DAWN_CONFLICT_MAP").unwrap());
         let pkg = dawn_sdk::import_archive(&archive, &data_dir.join("scmod"))?;
         let dll = game.join("SimCity/D3D9.dll");
@@ -1501,21 +1626,26 @@ fn sync_runtime_refs(
     let Some(current) = installed.iter().find(|m| m.id == id) else {
         return Ok(());
     };
-    let mut hashes = std::collections::BTreeMap::new();
+    let mut providers = std::collections::BTreeMap::new();
     for file in &current.runtime_files {
         let path = root.join(&file.install_path);
         if path.is_file() {
-            hashes.insert(file.install_path.clone(), dawn_sdk::hash_file(&path)?);
+            let size = fs::metadata(&path).map_err(|e| e.to_string())?.len();
+            providers.insert(
+                file.install_path.to_ascii_lowercase(),
+                (dawn_sdk::hash_file(&path)?, size),
+            );
         }
     }
     for module in installed {
         if module.id == id {
             module
                 .runtime_files
-                .retain(|f| hashes.contains_key(&f.install_path));
+                .retain(|f| providers.contains_key(&f.install_path.to_ascii_lowercase()));
         }
         for file in &mut module.runtime_files {
-            if let Some(hash) = hashes.get(&file.install_path) {
+            if let Some((hash, size)) = providers.get(&file.install_path.to_ascii_lowercase()) {
+                file.size = *size;
                 file.sha256.clone_from(hash);
             }
         }
@@ -1541,7 +1671,7 @@ fn runtime_references(
             let existing = installed
                 .iter()
                 .flat_map(|m| &m.runtime_files)
-                .find(|file| file.install_path == path);
+                .find(|file| file.install_path.eq_ignore_ascii_case(path));
             // Pre-existing files owned outside Dawn remain external across reinstalls.
             let external = root.join(path).exists()
                 && existing.is_none_or(|file| file.role == "external-runtime");
@@ -1651,6 +1781,17 @@ mod runtime_lifecycle_tests {
                 .unwrap()
             })
             .collect();
+        // A legacy owner may spell the same Windows DLL name differently.
+        let legacy = modules[1].runtime_files.last_mut().unwrap();
+        legacy.install_path = "SimCity/D3D9.dll".into();
+        legacy.sha256 = "0".repeat(64);
+        sync_runtime_refs(&game, &mut modules, "org.dawn.provider-user0").unwrap();
+        for owner in &modules {
+            let dll = owner.runtime_files.last().unwrap();
+            assert_eq!(dll.sha256, dawn_sdk::hash_file(&graphics).unwrap());
+            assert_eq!(dll.size, fs::metadata(&graphics).unwrap().len());
+            assert_eq!(dll.restore_sha256, refs.last().unwrap().restore_sha256);
+        }
         for index in 0..80 {
             let name = format!("plain{index}.package");
             let mut file = refs[0].clone();

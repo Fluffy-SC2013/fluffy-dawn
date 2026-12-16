@@ -176,7 +176,8 @@ fn metadata_preserves_names_basic_information_and_distinct_launch_identity() {
     );
     assert!(launch_arguments(&executable, None).unwrap().is_empty());
     assert!(launch_arguments(&executable, Some(0)).is_err());
-    assert!(launch_arguments(&root.join("other.exe"), None).is_err());
+    assert!(launch_arguments(&root.join("other.exe"), None).is_ok());
+    assert!(launch_arguments(&root.join("other.cmd"), None).is_err());
     // Planning did not execute a process or touch the save document.
     assert!(!executable.exists());
     assert_eq!(read_save_metadata(&path).unwrap().cities[0].slot_uid, 1026);
@@ -260,6 +261,14 @@ fn home_and_stock_saves_ignore_map_receipts_but_matching_map_saves_verify_fronta
         select_launch_executable(&data, &stock, Some(123), &[123]).unwrap(),
         runtime.canonicalize().unwrap()
     );
+    assert!(select_launch_executable(&data, &stock, Some(999), &[999]).is_err());
+    let renamed = bin.join("Community Edition.exe");
+    fs::write(&renamed, b"stock").unwrap();
+    assert_eq!(
+        select_launch_executable(&data, &renamed, Some(123), &[]).unwrap(),
+        renamed.canonicalize().unwrap()
+    );
+    assert!(select_launch_executable(&data, &std::env::current_exe().unwrap(), None, &[]).is_err());
     fs::write(&runtime, b"changed").unwrap();
     assert!(select_launch_executable(&data, &stock, Some(123), &[123]).is_err());
     fs::write(&receipt, b"broken receipt").unwrap();

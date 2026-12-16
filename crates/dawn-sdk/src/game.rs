@@ -57,12 +57,12 @@ fn plan(executable: &Path, box_id: Option<u64>) -> Result<openscp_sdk::launch::L
         Some(id) => Target::LoadBox(BoxId::try_from(id).map_err(|e| e.to_string())?),
         None => Target::MainMenu,
     };
-    LaunchPlan::direct(executable, target, Options::default()).map_err(|e| e.to_string())
+    LaunchPlan::selected(executable, target, Options::default()).map_err(|e| e.to_string())
 }
 pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<(), String> {
     let mut command = launch_command(executable, box_id)?;
     if !executable.is_file() {
-        return Err("SimCity.exe is missing".into());
+        return Err("未找到游戏主程序，请检查游戏安装文件夹。".into());
     }
     #[cfg(windows)]
     {
@@ -94,18 +94,8 @@ pub fn spawn_direct(mut command: std::process::Command) -> Result<(), String> {
     Ok(())
 }
 
-// The installer verifies map-runtime executables before passing them here.
-// Use the SDK for target validation and arguments, while retaining the actual
-// runtime path and working directory (map runtimes have a different filename).
 fn launch_command(executable: &Path, box_id: Option<u64>) -> Result<std::process::Command, String> {
-    if !executable.is_absolute() {
-        return Err("Expected an absolute game executable path".into());
-    }
-    let directory = executable.parent().ok_or("Missing executable directory")?;
-    let arguments = launch_arguments(&directory.join("SimCity.exe"), box_id)?;
-    let mut command = std::process::Command::new(executable);
-    command.current_dir(directory).args(arguments);
-    Ok(command)
+    Ok(plan(executable, box_id)?.command())
 }
 
 #[cfg(test)]
@@ -152,39 +142,13 @@ pub fn select_launch_executable(
     city_environment: Option<u32>,
     map_environments: &[u32],
 ) -> Result<std::path::PathBuf, String> {
-    let stock = stock
-        .canonicalize()
-        .map_err(|_| "未找到游戏主程序，请检查游戏安装文件夹。".to_string())?;
-    if !stock.is_file()
-        || !stock
-            .file_name()
-            .is_some_and(|n| n.eq_ignore_ascii_case("SimCity.exe"))
-    {
-        return Err("未找到游戏主程序，请检查游戏安装文件夹。".into());
-    }
-    let Some(environment) = city_environment else {
-        return Ok(stock);
-    };
-    let receipt = data
-        .parent()
-        .ok_or("Missing game root")?
-        .join(".openscp-map-runtime.json");
-    let mut required = map_environments.contains(&environment);
-    if receipt.is_file()
-        && std::fs::metadata(&receipt).is_ok_and(|m| m.len() <= 65536)
-        && let Ok(bytes) = std::fs::read(&receipt)
-        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
-        && value["format"] == "openscp.map-runtime/1"
-    {
-        required |= value["environments"]
-            .as_array()
-            .is_some_and(|envs| envs.iter().any(|v| v.as_u64() == Some(environment as u64)));
-    }
-    if !required {
-        return Ok(stock);
-    }
-    openscp_sdk::distribution::install::effective_executable(data, None).map_err(|_| {
-        "这座城市需要的地图程序缺失或无法通过检查。请重新安装这张地图的 SCMOD 文件。".to_owned()
+    let required = city_environment.filter(|id| map_environments.contains(id));
+    openscp_sdk::distribution::install::city_executable(data, stock, required).map_err(|_| {
+        if required.is_some() {
+            "这座城市需要的地图程序缺失或无法通过检查。请重新安装这张地图的 SCMOD 文件。".to_owned()
+        } else {
+            "未找到游戏主程序，请检查游戏安装文件夹。".to_owned()
+        }
     })
 }
 

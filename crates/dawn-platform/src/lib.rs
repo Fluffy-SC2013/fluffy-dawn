@@ -12,8 +12,9 @@ use std::path::PathBuf;
 
 pub use paths::{app_data_dir, default_save_root, is_portable, legacy_app_data_dir, open_path};
 
-pub fn ensure_game_stopped(root: &std::path::Path) -> Result<(), String> {
-    dawn_sdk::ensure_installation_stopped(root)
+pub fn ensure_game_stopped(game: &dawn_domain::GameInstallation) -> Result<(), String> {
+    let selected = game.exe.as_ref().map(PathBuf::from);
+    dawn_sdk::ensure_selected_stopped(std::path::Path::new(&game.root), selected.as_slice())
 }
 
 pub fn scan(game_root: Option<&str>, save_root: Option<&str>) -> ScanSnapshot {

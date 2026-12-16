@@ -30,15 +30,20 @@ powershell -ExecutionPolicy Bypass -File scripts/build-msi.ps1 -Culture en-US
 
 ## 发布前的模组首次安装回归
 
-在交给社区测试之前，先运行工作区和安装器测试，再使用同一个带 8K 运行库的地图包验证两种首次安装环境。准备三个环境变量，`OPENSCP_FIXTURE` 指向含 SimCityData 的游戏根目录，`OPENSCP_STOCK_EXE` 指向原游戏程序，`DAWN_CONFLICT_MAP` 指向测试用的 SCMOD 文件。只使用可信的本地测试包，测试会在临时目录内确认地图运行库。
+在交给社区测试之前，先运行工作区测试并核对安装器和启动库的依赖来源，再使用同一个带 8K 运行库的地图包验证两种首次安装环境。准备三个环境变量，`OPENSCP_FIXTURE` 指向含 SimCityData 的游戏根目录，`OPENSCP_STOCK_EXE` 指向原游戏程序，`DAWN_CONFLICT_MAP` 指向测试用的 SCMOD 文件。只使用可信的本地测试包，测试会在临时目录内确认地图运行库。
 
 ```powershell
 cargo test --workspace --locked
-cargo test -p scmod-install --lib --locked
+cargo tree --locked -i scmod-install
+cargo tree --locked -i sc-launch
 cargo test -p dawn-app --locked first_install_ -- --ignored --test-threads=1
 ```
 
 最后一条命令应有两项通过。干净目录应直接安装并能卸载。有模拟画面插件的目录应允许保留原文件或备份后切换，卸载后原文件和插件设置应保持完整。测试不启动游戏。缺少样本时应记录未覆盖的场景，不能把跳过当作通过。
+
+另将 `DAWN_SECOND_MAP` 指向另一张使用不同环境编号的 8K 地图。运行 `cargo test -p dawn-app --locked native_maps_both_orders -- --ignored` 以验证两个安装顺序都保留两张地图的文件，并将当前环境切换到最后安装的地图，最终运行库摘要一致，原游戏程序没有变化。
+
+验证共享运行库升级时，将 `DAWN_CONFLICT_MAP` 和 `DAWN_SECOND_MAP` 分别设为不同地图的 R10 和 R11 归档。运行 `cargo test -p dawn-app --locked shared_upgrade_ten_r10_owners -- --ignored`。测试使用一张真实 R10 地图和九条模拟共享记录，安装 R11 地图后再重装 R10、卸载 R11 地图，逐步核对运行库摘要、大小、共享记录及原地图文件。
 
 ## 新手独立操作验收
 
@@ -55,6 +60,14 @@ cargo test -p dawn-app --locked first_install_ -- --ignored --test-threads=1
 
 其他功能同样用玩家目标描述任务。记录版本、起始状态、第一次停住的位置、屏幕提示、是否求助、最终结果。需要提示才能完成算未通过。未实际观察的场景标记为未验证。下面的工程检查单不能代替新手验收。
 
+### 2026-12-16 SDK 0.3.12 回归记录
+
+Windows 隔离目录中，拉斯维加斯实包通过干净安装、卸载、保留模拟画面插件、备份切换和卸载恢复。旧金山与拉斯维加斯交换安装顺序后，两份地图文件摘要正确，当前环境随最后安装的地图切换，两个顺序的最终 DLL 摘要相同。旧版独立程序地图使用含 `org.openscp.map-runtime` 的归档验证。使用原程序的原生 8K 包不会生成独立程序回执。
+
+旧授权记录中的 R9 日期差异曾导致安装中止。修复后，旧记录通过内置摘要校验，错误摘要仍被拒绝。自动化还覆盖了改名程序的进程检查、回执环境不匹配和写入失败回滚。
+
+上表六项新手任务均未验证。没有观察到新手操作，无法记录首次停顿、求助情况或独立完成结果。真实游戏启动、进城、增强启动性能和其他平台也未验证。
+
 ## 手动验收
 
 本轮只构建、检查安装数据库及提取文件，不在开发机执行安装/卸载，也不测试游戏启动。
@@ -69,7 +82,7 @@ cargo test -p dawn-app --locked first_install_ -- --ignored --test-threads=1
 仅当需要静默安装时，可以由用户手动执行：
 
 ```powershell
-msiexec /i "DAWN-0.2.11-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
+msiexec /i "DAWN-0.2.12-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /l*v install.log
 ```
 
 `INSTALLFOLDER` 是安装包公开的目录属性。若使用系统账户或其他管理员账户集中部署，需由部署管理员核对最终使用者对 data 的权限。
@@ -84,4 +97,4 @@ msiexec /i "DAWN-0.2.11-beta.1-x64-zh-CN.msi" INSTALLFOLDER="D:\Apps\DAWN" /qn /
 
 ## MSI 升版规则
 
-应用版本和 MSI 文件名保留完整预发布标识。Windows Installer 的 ProductVersion 只取前三段数字，例如 0.2.11-beta.1 对应 0.2.11。每次重打 MSI（包括内部迭代）都要先递增数字版本，默认递增补丁号。同一次构建的中文和英文安装包共用一个版本。仅修改 beta 序号或文件名后缀不会提升 ProductVersion。
+应用版本和 MSI 文件名保留完整预发布标识。Windows Installer 的 ProductVersion 只取前三段数字，例如 0.2.12-beta.1 对应 0.2.12。每次重打 MSI（包括内部迭代）都要先递增数字版本，默认递增补丁号。同一次构建的中文和英文安装包共用一个版本。仅修改 beta 序号或文件名后缀不会提升 ProductVersion。
