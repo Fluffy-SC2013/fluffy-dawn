@@ -93,7 +93,7 @@ cargo run -p dawn
 
 The first build compiles GPUI dependencies; its duration depends on hardware and build caches. It starts in dark mode with OpenSCP Blue; Settings switches between light/dark and accent colors.
 
-Scanning is read-only. Native-package installation writes to the game folder and updates `.scp`. SCMOD installation follows the SDK plan for game or save targets, and game-data payloads are recorded in `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SDK 0.3.12 plans SCMOD naming, installer capabilities, save-family targets and transactional rollback; Dawn validates targets and records game-data payloads. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
+Scanning is read-only. Native-package installation writes to the game folder and updates `.scp`. SCMOD installation follows the SDK plan for game or save targets, and game-data payloads are recorded in `.scp`; installation is blocked while the game runs. Instances using the same save folder share those saves; instance settings do not redirect the game’s own save writes. Real game launch is tested manually by the user; automated tests inspect launch arguments only. SDK 0.3.13 plans SCMOD naming, installer capabilities, save-family targets and transactional rollback; Dawn validates targets and records game-data payloads. Save editing, collection switching, automatic dependency resolution, and full resource conflict scanning remain unavailable. Successful launch means process creation, not confirmed city loading.
 
 ## Design documents
 
@@ -127,7 +127,7 @@ The design documents are currently written in Chinese:
 
 ## Development status
 
-Dawn uses **Rust + GPUI** and [`openscp-sdk 0.3.12`](https://docs.rs/openscp-sdk/0.3.12) to read saves and handle [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) `.scmod` files.
+Dawn uses **Rust + GPUI** and [`openscp-sdk 0.3.13`](https://docs.rs/openscp-sdk/0.3.13) to read saves and handle [OpenSCP](https://github.com/FluffyChi-Xing/fluffy-open-scp) `.scmod` files.
 
 The Rust workspace, GPUI interface, and Windows icon build script are implemented. Design documents still include future features; the Available now section above describes the current scope.
 
