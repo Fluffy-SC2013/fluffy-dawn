@@ -35,7 +35,7 @@ internal static class RetailSwitch {
         Require(Digest(exe) == Bundle.Host, exe);
         Require(Digest(launcher) == Bundle.Launcher, launcher);
         string old = Digest(dll), target = Hash(next);
-        Require((old == Bundle.Nine || old == Bundle.Ten) && target == Bundle.Target, dll);
+        Require((old == Bundle.Previous || old == Bundle.Next) && target == Bundle.Target, dll);
         var utf = new UTF8Encoding(false,true);
         var list = utf.GetString(File.ReadAllBytes(installed));
         var pattern = new Regex("(\"install_path\"\\s*:\\s*\"SimCity/d3d9.dll\",\\s*\"sha256\"\\s*:\\s*\")" +
@@ -52,7 +52,7 @@ internal static class RetailSwitch {
         var newMeta = utf.GetBytes(field.Replace(meta, m => m.Groups[1].Value + Hash(updated) + "\""));
         var cfg = utf.GetString(File.ReadAllBytes(settings));
         var version = Bundle.Version + "-EA";
-        var newCfg = utf.GetBytes(Regex.Replace(cfg, "(\"(?:name|version_label)\"\\s*:\\s*\"(?:SimCity Dawn )?)(09|10)-EA\"",
+        var newCfg = utf.GetBytes(Regex.Replace(cfg, "(\"(?:name|version_label)\"\\s*:\\s*\"(?:SimCity Dawn )?)(09|10|11)-EA\"",
             m => m.Groups[1].Value + version + "\""));
         if (old == target && prior == Hash(updated) && Hash(newCfg)==Digest(settings)) return launcher;
         var archive = Path.Combine(root,"test-archive","switch-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff"));
@@ -88,7 +88,7 @@ internal static class RetailSwitch {
         try {
             using(var gate=new System.Threading.Mutex(false,"Local\\OpenSCP-Dawn-EA-Switch")) {
                 if(!gate.WaitOne(0))return;
-                foreach(var name in new[]{"SimCity","Dawn","Dawn-09-EA","Dawn-10-EA"})
+                foreach(var name in new[]{"SimCity","Dawn","Dawn-09-EA","Dawn-10-EA","Dawn-11-EA"})
                     if(Process.GetProcessesByName(name).Length!=0)
                         throw new IOException(zh?"请先关闭游戏和 Dawn。":"Close SimCity and Dawn first.");
                 using(var s=typeof(RetailSwitch).Assembly.GetManifestResourceStream("runtime"))
