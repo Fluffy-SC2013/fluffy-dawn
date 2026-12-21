@@ -202,7 +202,7 @@ impl DawnState {
         let mut settings = store.load();
         if option_env!("DAWN_INTERNAL_X86_PAIR").is_some()
             && let Some(root) = data_dir.parent()
-            && let Some(instance) = settings.instances.iter_mut().find(|i| i.id == "sdk-07")
+            && let Some(instance) = settings.instances.iter_mut().find(|i| i.id == "sdk-08")
         {
             instance.game_root = root.to_string_lossy().into_owned();
             if let Some(saves) = platform::default_save_root() {

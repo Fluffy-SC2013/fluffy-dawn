@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path $FixtureRoot).Path
 $dir=Join-Path $root 'SimCity'
-$launcher=Join-Path $root 'Dawn-x86-07.exe'
+$launcher=Join-Path $root 'Dawn-x86-08.exe'
 if(!(Test-Path "$dir/OpenSCP-map-runtime.ini") -or !(Test-Path "$root/SimCityData")){throw 'Incomplete fixture'}
 if(Test-Path "$root/data/config/settings.json"){throw 'Use an unconfigured fixture'}
 # A fresh offline installation cannot download missing simulation scripts.
@@ -74,7 +74,7 @@ try {
     cargo build --locked --offline --release -p dawn --target-dir $TargetDir
     if($LASTEXITCODE){throw 'Dawn build failed'}
     $save=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SimCity/Games'
-    $instance=@{id='sdk-07';name='SimCity SDK x86 07';game_root=$root;save_root=$save;version_label='DW-9'}
+    $instance=@{id='sdk-08';name='SimCity SDK x86 08';game_root=$root;save_root=$save;version_label='DW-9'}
     $config=@{schema=3;onboarding_complete=$true;instances=@($instance);active_instance=$instance.id}
     $null=New-Item -ItemType Directory -Force "$root/data/config"
     [IO.File]::WriteAllText("$root/data/config/settings.json",($config | ConvertTo-Json -Depth 4))
