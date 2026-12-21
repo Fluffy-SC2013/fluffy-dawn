@@ -202,7 +202,7 @@ impl DawnState {
         let mut settings = store.load();
         if option_env!("DAWN_INTERNAL_X86_PAIR").is_some()
             && let Some(root) = data_dir.parent()
-            && let Some(instance) = settings.instances.iter_mut().find(|i| i.id == "sdk-05")
+            && let Some(instance) = settings.instances.iter_mut().find(|i| i.id == "sdk-06")
         {
             instance.game_root = root.to_string_lossy().into_owned();
             if let Some(saves) = platform::default_save_root() {
@@ -212,6 +212,11 @@ impl DawnState {
         }
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
         (theme, settings.motion, move || {
+            if option_env!("DAWN_INTERNAL_X86_PAIR").is_some()
+                && let Some(root) = data_dir.parent()
+            {
+                dawn_sdk::warm_menu_indexes(root);
+            }
             let scan = instances::scan_selected(&settings);
             let (scp, native_mods, installed) = read_scp(&scan);
             let (playsets, playset) = playsets::load_selected(&scan);

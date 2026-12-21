@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path $FixtureRoot).Path
 $dir=Join-Path $root 'SimCity'
-$launcher=Join-Path $root 'Dawn-x86-05.exe'
+$launcher=Join-Path $root 'Dawn-x86-06.exe'
 if(!(Test-Path "$dir/OpenSCP-map-runtime.ini") -or !(Test-Path "$root/SimCityData")){throw 'Incomplete fixture'}
 if(Test-Path "$root/data/config/settings.json"){throw 'Use an unconfigured fixture'}
 # A fresh offline installation cannot download missing simulation scripts.
@@ -26,6 +26,43 @@ $ledger=foreach($file in $files){
 [IO.File]::WriteAllLines("$root/EcoGame.sha256",[string[]]$ledger)
 $exe=(Get-FileHash "$dir/SimCity.exe").Hash.ToLowerInvariant()
 $dll=(Get-FileHash "$dir/d3d9.dll").Hash.ToLowerInvariant()
+# Internal builds use a clean target and a local, previously exited installation.
+# Do not transfer profile, browser, or save data. Require identical assets first.
+$baseline=(Resolve-Path $GameSource).Path
+if($root -eq $baseline){throw 'Expected separate target'}
+function Get-StartupManifest([string]$folder) {
+    Get-Content (Join-Path $folder 'SimCityUserData/Preferences/Preferences.prop') |
+        Where-Object {$_ -notmatch '^scOfflineLastPlayedBoxId '}
+    foreach($relative in 'SimCity/SimCity.exe'){
+        "$relative $((Get-FileHash (Join-Path $folder $relative)).Hash)"
+    }
+    foreach($relative in 'SimCityData','SimCityUserData/Packages'){
+        $base=Join-Path $folder $relative
+        foreach($item in Get-ChildItem -LiteralPath $base -Filter '*.package' -File -Recurse){
+            "$relative/$($item.FullName.Substring($base.Length+1)) $((Get-FileHash -LiteralPath $item.FullName).Hash)"
+        }
+    }
+}
+$cache='SimCityUserData/GraphicsCache.package'
+$from=Join-Path $baseline $cache
+$to=Join-Path $root $cache
+if((Test-Path $from) -and !(Test-Path $to)){
+    $assets=@(Get-StartupManifest $baseline)
+    if(Compare-Object $assets @(Get-StartupManifest $root)){throw 'Cache inputs differ'}
+    if((Get-Item $from).Length -gt 64MB){throw 'Unexpected graphics cache size'}
+    $bytes=[IO.File]::ReadAllBytes($from)
+    $count=[BitConverter]::ToUInt32($bytes,36)
+    $size=[BitConverter]::ToUInt32($bytes,40)
+    $offset=[BitConverter]::ToUInt64($bytes,56)
+    if([Text.Encoding]::ASCII.GetString($bytes,0,4) -ne 'DBBF' -or
+       [BitConverter]::ToUInt32($bytes,4) -ne 2 -or $count -eq 0 -or
+       $offset -lt 96 -or $offset+$size -gt $bytes.Length -or $size -ne 8+32*$count -or
+       [BitConverter]::ToUInt32($bytes,$offset) -ne 4){throw 'Invalid graphics cache index'}
+    $hash=(Get-FileHash $from).Hash
+    [IO.File]::Copy($from,$to,$false)
+    if((Get-FileHash $to).Hash -ne $hash){throw 'Graphics cache changed'}
+    Write-Output "Graphics cache $count entries, $hash"
+}
 $previous=$env:DAWN_INTERNAL_X86_PAIR
 Push-Location "$PSScriptRoot/.."
 try {
@@ -33,7 +70,7 @@ try {
     cargo build --locked --offline --release -p dawn --target-dir $TargetDir
     if($LASTEXITCODE){throw 'Dawn build failed'}
     $save=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SimCity/Games'
-    $instance=@{id='sdk-05';name='SimCity SDK x86 05';game_root=$root;save_root=$save;version_label='DW-9'}
+    $instance=@{id='sdk-06';name='SimCity SDK x86 06';game_root=$root;save_root=$save;version_label='DW-9'}
     $config=@{schema=3;onboarding_complete=$true;instances=@($instance);active_instance=$instance.id}
     $null=New-Item -ItemType Directory -Force "$root/data/config"
     [IO.File]::WriteAllText("$root/data/config/settings.json",($config | ConvertTo-Json -Depth 4))

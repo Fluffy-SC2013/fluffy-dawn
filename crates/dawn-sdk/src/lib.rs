@@ -3,6 +3,8 @@ mod distribution;
 mod presentation;
 pub use presentation::*;
 mod game;
+mod startup;
+pub use startup::warm_menu_indexes;
 mod process;
 mod saves;
 pub use distribution::*;
