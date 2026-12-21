@@ -1,12 +1,14 @@
-param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12)
+param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13)
 $ErrorActionPreference='Stop'
 $root='D:\real-ea\SimCity'
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 function Get-BundleDigest([string]$Path){(Get-FileHash -LiteralPath $Path).Hash.ToLowerInvariant()}
 $old=Get-BundleDigest "$root\SimCity\d3d9.dll"
 $new=Get-BundleDigest $Runtime
-if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent) -gt 1){throw 'Select one installed version'}
-$base,$next,$expected=if($From12){
+if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent) -gt 1){throw 'Select one installed version'}
+$base,$next,$expected=if($From13){
+    '13','14','1e3401bf1011fc8f39e4ec21ebd995be7f235ac4b5b8b9fee5cc8511c4383d7a'
+}elseif($From12){
     '12','13','0e27e7c05cea84014649c4ccf8aaf2dc6ce2e4d0df0ab20fd69eed4706517c6c'
 }elseif($From11){
     '11','12','05d93f5bd980057e4fa3eab5b50cbe2914f30efeb3aac2045f42be9054db98bf'
