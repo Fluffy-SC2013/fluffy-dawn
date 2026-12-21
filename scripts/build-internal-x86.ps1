@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path $FixtureRoot).Path
 $dir=Join-Path $root 'SimCity'
-$launcher=Join-Path $root 'Dawn-x86-06.exe'
+$launcher=Join-Path $root 'Dawn-x86-07.exe'
 if(!(Test-Path "$dir/OpenSCP-map-runtime.ini") -or !(Test-Path "$root/SimCityData")){throw 'Incomplete fixture'}
 if(Test-Path "$root/data/config/settings.json"){throw 'Use an unconfigured fixture'}
 # A fresh offline installation cannot download missing simulation scripts.
@@ -29,6 +29,10 @@ $dll=(Get-FileHash "$dir/d3d9.dll").Hash.ToLowerInvariant()
 # Internal builds use a clean target and a local, previously exited installation.
 # Do not transfer profile, browser, or save data. Require identical assets first.
 $baseline=(Resolve-Path $GameSource).Path
+# The host is an immutable input, including builds without a graphics cache.
+if($exe -ne (Get-FileHash "$baseline/SimCity/SimCity.exe").Hash.ToLowerInvariant()){
+    throw 'Host executable differs from the unmodified source'
+}
 if($root -eq $baseline){throw 'Expected separate target'}
 function Get-StartupManifest([string]$folder) {
     Get-Content (Join-Path $folder 'SimCityUserData/Preferences/Preferences.prop') |
@@ -70,13 +74,16 @@ try {
     cargo build --locked --offline --release -p dawn --target-dir $TargetDir
     if($LASTEXITCODE){throw 'Dawn build failed'}
     $save=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SimCity/Games'
-    $instance=@{id='sdk-06';name='SimCity SDK x86 06';game_root=$root;save_root=$save;version_label='DW-9'}
+    $instance=@{id='sdk-07';name='SimCity SDK x86 07';game_root=$root;save_root=$save;version_label='DW-9'}
     $config=@{schema=3;onboarding_complete=$true;instances=@($instance);active_instance=$instance.id}
     $null=New-Item -ItemType Directory -Force "$root/data/config"
     [IO.File]::WriteAllText("$root/data/config/settings.json",($config | ConvertTo-Json -Depth 4))
     [IO.File]::WriteAllText("$root/portable.flag",'')
     [IO.File]::Copy("$TargetDir/release/dawn.exe",$launcher,$false)
     if((Get-FileHash $launcher).Hash -ne (Get-FileHash "$TargetDir/release/dawn.exe").Hash){throw 'Launcher mismatch'}
+    if($exe -ne (Get-FileHash "$dir/SimCity.exe").Hash.ToLowerInvariant()){
+        throw 'Host executable changed during packaging'
+    }
     Get-FileHash $launcher,"$dir/SimCity.exe","$dir/d3d9.dll"
 } finally {
     $env:DAWN_INTERNAL_X86_PAIR=$previous
