@@ -1,12 +1,22 @@
 param(
     [Parameter(Mandatory)][string]$FixtureRoot,
     [Parameter(Mandatory)][string]$GameSource,
-    [Parameter(Mandatory)][string]$TargetDir
+    [Parameter(Mandatory)][string]$TargetDir,
+    [switch]$EaRetail
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path $FixtureRoot).Path
 $dir=Join-Path $root 'SimCity'
 $launcher=Join-Path $root 'Dawn-x86-08.exe'
+$baseline=(Resolve-Path $GameSource).Path
+if($root -eq $baseline){throw 'Expected separate target'}
+if($EaRetail){
+    $launcher=Join-Path $root 'Dawn-08-EA.exe'
+    $expected='4e5f136a7bf58a52c4b97ed9c9a615a118d4a696e13aa8caa6a0a51fd4516d35'
+    if($baseline -ne 'D:\real-ea\SimCity' -or (Get-FileHash "$baseline/SimCity/SimCity.exe").Hash -ne $expected){
+        throw 'Unexpected EA source installation'
+    }
+}
 if(!(Test-Path "$dir/OpenSCP-map-runtime.ini") -or !(Test-Path "$root/SimCityData")){throw 'Incomplete fixture'}
 if(Test-Path "$root/data/config/settings.json"){throw 'Use an unconfigured fixture'}
 # A fresh offline installation cannot download missing simulation scripts.
@@ -28,12 +38,10 @@ $exe=(Get-FileHash "$dir/SimCity.exe").Hash.ToLowerInvariant()
 $dll=(Get-FileHash "$dir/d3d9.dll").Hash.ToLowerInvariant()
 # Internal builds use a clean target and a local, previously exited installation.
 # Do not transfer profile, browser, or save data. Require identical assets first.
-$baseline=(Resolve-Path $GameSource).Path
 # The host is an immutable input, including builds without a graphics cache.
 if($exe -ne (Get-FileHash "$baseline/SimCity/SimCity.exe").Hash.ToLowerInvariant()){
     throw 'Host executable differs from the unmodified source'
 }
-if($root -eq $baseline){throw 'Expected separate target'}
 function Get-StartupManifest([string]$folder) {
     Get-Content (Join-Path $folder 'SimCityUserData/Preferences/Preferences.prop') |
         Where-Object {$_ -notmatch '^scOfflineLastPlayedBoxId '}
@@ -75,6 +83,7 @@ try {
     if($LASTEXITCODE){throw 'Dawn build failed'}
     $save=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SimCity/Games'
     $instance=@{id='sdk-08';name='SimCity SDK x86 08';game_root=$root;save_root=$save;version_label='DW-9'}
+    if($EaRetail){$instance.name="SimCity Dawn 08-EA";$instance.version_label="08-EA"}
     $config=@{schema=3;onboarding_complete=$true;instances=@($instance);active_instance=$instance.id}
     $null=New-Item -ItemType Directory -Force "$root/data/config"
     [IO.File]::WriteAllText("$root/data/config/settings.json",($config | ConvertTo-Json -Depth 4))
