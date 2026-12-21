@@ -199,7 +199,17 @@ impl DawnState {
         let _ = std::fs::create_dir_all(&config_dir);
         let settings_path = config_dir.join("settings.json");
         let store = SettingsStore::new(settings_path.clone());
-        let settings = store.load();
+        let mut settings = store.load();
+        if option_env!("DAWN_INTERNAL_X86_PAIR").is_some()
+            && let Some(root) = data_dir.parent()
+            && let Some(instance) = settings.instances.iter_mut().find(|i| i.id == "sdk-05")
+        {
+            instance.game_root = root.to_string_lossy().into_owned();
+            if let Some(saves) = platform::default_save_root() {
+                instance.save_root = saves.to_string_lossy().into_owned();
+            }
+            settings.sync_instance_paths();
+        }
         let theme = Theme::resolve(settings.look, settings.accent).with_palette(settings.palette);
         (theme, settings.motion, move || {
             let scan = instances::scan_selected(&settings);

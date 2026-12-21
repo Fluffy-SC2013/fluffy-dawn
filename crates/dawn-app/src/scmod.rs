@@ -1,5 +1,22 @@
 use super::*;
 
+// DW-9. Request an ordinary existing-file handle, then immediately drop it.
+// No creation, truncation, data writes, permission changes or retained locks.
+fn check_delta_access(region: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(region)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if name.starts_with("sldelta") && name.ends_with(".mfs") && entry.file_type()?.is_file() {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(entry.path())
+                .map_err(|e| std::io::Error::new(e.kind(), format!("{name} ({e})")))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn launch_error(error: &str) -> String {
     if error.starts_with("launch.") {
         return error.to_owned();
@@ -299,6 +316,18 @@ impl DawnState {
                 } else {
                     "请选择内测版自带的游戏目录。如果游戏或运行库已更换，请恢复原内测包。"
                 }.into());
+            }
+            for region in &self.scan.saves {
+                if box_id.is_some_and(|id| !region.cities.iter().any(|c| c.box_id == Some(id))) {
+                    continue;
+                }
+                if let Err(err) = check_delta_access(Path::new(&region.path)) {
+                    return Err(if self.settings.locale == "en-US" {
+                        format!("Dawn cannot open the save for reading and writing. Close any other game window and check folder permissions. No save was changed.\n{err}")
+                    } else {
+                        format!("无法以读写方式打开存档。请关闭其他游戏窗口并检查目录权限。存档未改动。\n{err}")
+                    });
+                }
             }
         }
         if let Some(box_id) = box_id {
