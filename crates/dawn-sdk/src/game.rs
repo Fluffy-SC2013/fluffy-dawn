@@ -76,7 +76,7 @@ pub fn launch_game(executable: &Path, box_id: Option<u64>) -> Result<(), String>
 /// handing long-running games to the background reaper. EA handoffs use elevate.
 pub fn spawn_direct(mut command: std::process::Command) -> Result<(), String> {
     if option_env!("DAWN_INTERNAL_X86_PAIR").is_some() {
-        command.env("OPENSCP_X86_PRELOAD", "1");
+        command.env_remove("OPENSCP_X86_PRELOAD");
     }
     let mut child = command.spawn().map_err(launch_io_error)?;
     for _ in 0..10 {
