@@ -277,6 +277,30 @@ impl DawnState {
         )?;
         #[cfg(not(windows))]
         let _ = authorized;
+        // DW-9 portable build only. Both the city and menu paths must use
+        // the exact pair staged next to this launcher, including UAC retry.
+        if let Some(pair) = option_env!("DAWN_INTERNAL_X86_PAIR") {
+            let matches = std::env::current_exe().ok().is_some_and(|launcher| {
+                launcher.parent().is_some_and(|root| {
+                    let dir = root.join("SimCity");
+                    executable.canonicalize().is_ok_and(|path| {
+                        dir.join("SimCity.exe").canonicalize().ok().as_ref() == Some(&path)
+                    })
+                        && pair.split_once('/').is_some_and(|(exe, dll)| {
+                            dawn_sdk::hash_file(&executable).ok().as_deref() == Some(exe)
+                                && dawn_sdk::hash_file(&dir.join("d3d9.dll")).ok().as_deref() == Some(dll)
+                                && dir.join("OpenSCP-map-runtime.ini").is_file()
+                        })
+                })
+            });
+            if !matches {
+                return Err(if self.settings.locale == "en-US" {
+                    "Select the game folder bundled with this internal build. If the game or runtime has changed, restore the original test bundle."
+                } else {
+                    "请选择内测版自带的游戏目录。如果游戏或运行库已更换，请恢复原内测包。"
+                }.into());
+            }
+        }
         if let Some(box_id) = box_id {
             let context = self.selected_save_context()?;
             let (region, city) = self
