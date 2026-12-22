@@ -1,12 +1,14 @@
-param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19)
+param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19,[switch]$From20,[string]$Rollback19)
 $ErrorActionPreference='Stop'
 $root='D:\real-ea\SimCity'
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 function Get-BundleDigest([string]$Path){(Get-FileHash -LiteralPath $Path).Hash.ToLowerInvariant()}
 $old=Get-BundleDigest "$root\SimCity\d3d9.dll"
 $new=Get-BundleDigest $Runtime
-if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent) -gt 1){throw 'Select one installed version'}
-$base,$next,$expected=if($From19){
+if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent + [int]$From20.IsPresent) -gt 1){throw 'Select one installed version'}
+$base,$next,$expected=if($From20){
+    '20','21','40a41f5179f5734414fc86e46c378d91aadcc3896381133394317b0a78fd2198'
+}elseif($From19){
     '19','20','7a2d950e88a6de50c83c1b590bff0ee726c31a0c87479ce7461f3421c6c05032'
 }elseif($From18){
     '18','19','d226da3fec17fd1175c1f347a79af4d6f090aeb937c2b8cddffc200defdf4a1d'
@@ -30,14 +32,23 @@ $base,$next,$expected=if($From19){
     '09','10','6871692d70bb58fad39c462af31be3c7845e1dff2f7de15db4dc20ed474ef3e0'
 }
 if($old -ne $expected){throw "Expected EA $base"}
+$rollback=$old
+$previousRuntime="$root\SimCity\d3d9.dll"
+if($From20){
+    # Never offer the crashing worker build as a rollback target.
+    $rollback=Get-BundleDigest $Rollback19
+    if($rollback -ne '7a2d950e88a6de50c83c1b590bff0ee726c31a0c87479ce7461f3421c6c05032'){throw 'Expected verified EA 19 rollback DLL'}
+    $base='19'
+    $previousRuntime=$Rollback19
+}
 foreach($version in $base,$next){
-    $payload=if($version -eq $base){"$root\SimCity\d3d9.dll"}else{$Runtime}
+    $payload=if($version -eq $base){$previousRuntime}else{$Runtime}
     $launcher=if($version -eq $base){"$root\Dawn-$base-EA.exe"}else{$Dawn}
     $bundle="$Output\Bundle$version.cs"
     @"
 internal static class Bundle {
     internal const string Root=@"$root", Version="$version", Launcher="$(Get-BundleDigest $launcher)";
-    internal const string Previous="$old", Next="$new", Target="$(Get-BundleDigest $payload)";
+    internal const string Previous="$old", Rollback="$rollback", Next="$new", Target="$(Get-BundleDigest $payload)";
     internal const string Host="4e5f136a7bf58a52c4b97ed9c9a615a118d4a696e13aa8caa6a0a51fd4516d35";
     internal const string Legacy="93a8ebe4c77dd0d56304ee76ab8d457c0ff101577fbb0e6a212a21c4e562f715";
     internal const string Initial="5442a16cc21891c8b377935473239526d6810ab81e738350d71c1352e974d240";
