@@ -1,12 +1,14 @@
-param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19,[switch]$From20,[switch]$From21,[string]$Rollback19)
+param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19,[switch]$From20,[switch]$From21,[switch]$From22,[string]$Rollback19)
 $ErrorActionPreference='Stop'
 $root='D:\real-ea\SimCity'
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 function Get-BundleDigest([string]$Path){(Get-FileHash -LiteralPath $Path).Hash.ToLowerInvariant()}
 $old=Get-BundleDigest "$root\SimCity\d3d9.dll"
 $new=Get-BundleDigest $Runtime
-if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent + [int]$From20.IsPresent + [int]$From21.IsPresent) -gt 1){throw 'Select one installed version'}
-$base,$next,$expected=if($From21){
+if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent + [int]$From20.IsPresent + [int]$From21.IsPresent + [int]$From22.IsPresent) -gt 1){throw 'Select one installed version'}
+$base,$next,$expected=if($From22){
+    '22','23','fac6cdd53ef628416e1d72196c188960006c15366ce40546c452af0b8d5dc219'
+}elseif($From21){
     '21','22','f7f1584bbb893bf73ca72b65b27fb50e56dfa0a1c8c555e7d8c792457327416d'
 }elseif($From20){
     '20','21','40a41f5179f5734414fc86e46c378d91aadcc3896381133394317b0a78fd2198'
