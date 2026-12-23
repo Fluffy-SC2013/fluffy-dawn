@@ -1,12 +1,14 @@
-param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19,[switch]$From20,[switch]$From21,[switch]$From22,[switch]$From23,[switch]$From24,[switch]$From25,[switch]$From26,[switch]$From27,[string]$Rollback19)
+param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19,[switch]$From20,[switch]$From21,[switch]$From22,[switch]$From23,[switch]$From24,[switch]$From25,[switch]$From26,[switch]$From27,[switch]$From28,[string]$Rollback19)
 $ErrorActionPreference='Stop'
 $root='D:\real-ea\SimCity'
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 function Get-BundleDigest([string]$Path){(Get-FileHash -LiteralPath $Path).Hash.ToLowerInvariant()}
 $old=Get-BundleDigest "$root\SimCity\d3d9.dll"
 $new=Get-BundleDigest $Runtime
-if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent + [int]$From20.IsPresent + [int]$From21.IsPresent + [int]$From22.IsPresent + [int]$From23.IsPresent + [int]$From24.IsPresent + [int]$From25.IsPresent + [int]$From26.IsPresent + [int]$From27.IsPresent) -gt 1){throw 'Select one installed version'}
-$base,$next,$expected=if($From27){
+if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent + [int]$From20.IsPresent + [int]$From21.IsPresent + [int]$From22.IsPresent + [int]$From23.IsPresent + [int]$From24.IsPresent + [int]$From25.IsPresent + [int]$From26.IsPresent + [int]$From27.IsPresent + [int]$From28.IsPresent) -gt 1){throw 'Select one installed version'}
+$base,$next,$expected=if($From28){
+    '28','29','87c930ed1392c0015c71586a6c5909af999269a033ce749c74474776c6030411'
+}elseif($From27){
     '27','28','24ba436345d2d263f90019b806c93824f46ffde258d8f04e93cebc933292ce2d'
 }elseif($From26){
     '26','27','b2d32a26c6e0842136ff1346626ec27a1bb1fc0c0944fafb6d703b72b0415f55'
