@@ -1,12 +1,14 @@
-param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19,[switch]$From20,[switch]$From21,[switch]$From22,[switch]$From23,[string]$Rollback19)
+param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][Alias("Runtime10")][string]$Runtime,[Parameter(Mandatory)][Alias("Dawn10")][string]$Dawn,[switch]$From10,[switch]$From11,[switch]$From12,[switch]$From13,[switch]$From14,[switch]$From15,[switch]$From16,[switch]$From16To18,[switch]$From18,[switch]$From19,[switch]$From20,[switch]$From21,[switch]$From22,[switch]$From23,[switch]$From24,[string]$Rollback19)
 $ErrorActionPreference='Stop'
 $root='D:\real-ea\SimCity'
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 function Get-BundleDigest([string]$Path){(Get-FileHash -LiteralPath $Path).Hash.ToLowerInvariant()}
 $old=Get-BundleDigest "$root\SimCity\d3d9.dll"
 $new=Get-BundleDigest $Runtime
-if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent + [int]$From20.IsPresent + [int]$From21.IsPresent + [int]$From22.IsPresent + [int]$From23.IsPresent) -gt 1){throw 'Select one installed version'}
-$base,$next,$expected=if($From23){
+if(([int]$From10.IsPresent + [int]$From11.IsPresent + [int]$From12.IsPresent + [int]$From13.IsPresent + [int]$From14.IsPresent + [int]$From15.IsPresent + [int]$From16.IsPresent + [int]$From16To18.IsPresent + [int]$From18.IsPresent + [int]$From19.IsPresent + [int]$From20.IsPresent + [int]$From21.IsPresent + [int]$From22.IsPresent + [int]$From23.IsPresent + [int]$From24.IsPresent) -gt 1){throw 'Select one installed version'}
+$base,$next,$expected=if($From24){
+    '24','25','4809589d5534800e701b91c33632e61a538f561dbf5b436e6acfd041b3d8b890'
+}elseif($From23){
     '23','24','2dfe4482b96fe958303dd3c492a8e8a7184be2ad6c90ca9ff1a8ced77cbca1c5'
 }elseif($From22){
     '22','23','fac6cdd53ef628416e1d72196c188960006c15366ce40546c452af0b8d5dc219'
